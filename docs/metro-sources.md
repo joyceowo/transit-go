@@ -8,6 +8,12 @@
 - 使用者觸發後才查詢[異常公告](https://data.taipei/dataset/detail?id=d884a9c6-f86c-4854-8da7-e6516ddbe612)與[預排保養](https://data.taipei/dataset/detail?id=4f8b6fcd-5508-48fd-9b2f-98308ad1b0c4)。當日保養保守排除整日。異常站避開轉乘，起訖站若無可辨識的其他出口或停機位置不明，提示換站。結果不保證設備可用，缺少跨樓層連通資料及現場驗證。
 - 夜間公車使用[212夜](https://ebus.gov.taipei/EBus/VsSimpleMap?rid=16132)和[265夜](https://ebus.gov.taipei/EBus/VsSimpleMap?gb=1&routeid=0100026540)官方頁確認當日資訊。
 
+## 第八階段跨系統站序
+
+依[新北捷運淡海輕軌車站](https://www.ntmetro.com.tw/basic/?mode=detail&node=451)、[淡海共線範圍](https://www.ntmetro.com.tw/basic/?node=10005)、[安坑輕軌車站](https://www.ntmetro.com.tw/basic/?node=10137)與[桃園捷運乘車指南](https://www.tymetro.com.tw/tymetro-new/tw/_pages/travel-guide/road.html)手動整理於 `mobile/lib/regional.dart`。淡海兩支線共用 V01–V09，安坑涵蓋 K01–K09，機捷只收錄 A1–A9 普通車，包含通往林口途中的 A7、A8，不含機場航廈。營運變更時須人工核對並重新建置。
+
+跨系統以同名站銜接，每段相鄰站計 1，換車另加 4，以較少停站與轉乘為優先。此分數不換算時間。未驗證站外步行、無障礙動線、直達車、班次及跨系統票價。307、235、939 只按既有示意樞紐提供起訖查詢捷徑，規劃結果不限該公車。北捷原有時間、全票和電梯改道仍使用獨立資料。
+
 ## 更新方式
 
 在專案根目錄執行 PowerShell 7 的 `./scripts/import-metro.ps1 -Download`。省略參數可重用 mobile/build 中的來源快取。原檔為 JSON 及 Big5 CSV。資料規模、站名或票價不一致時應先檢查來源格式，勿略過檢核。產物為 mobile/lib/metro_data.dart，隨 APK 出貨。於 mobile 執行 `dart format lib/metro_data.dart`、`flutter test test/metro_test.dart`。更新資料須重新建置。

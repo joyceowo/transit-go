@@ -56,7 +56,16 @@ Map<String, List<(String, String, int)>> _makeTrack() {
 
 // Keep the arriving service in the search state so a closed interchange
 // can still be passed without changing trains.
-(int, List<MetroLeg>)? metroRoute(String a, String b, Set<String> avoid) {
+(int, List<MetroLeg>)? metroRoute(String a, String b, Set<String> avoid) =>
+    _route(a, b, avoid, _track, 300);
+
+(int, List<MetroLeg>)? _route(
+  String a,
+  String b,
+  Set<String> avoid,
+  Map<String, List<(String, String, int)>> track,
+  int transferCost,
+) {
   if (a == b || avoid.contains(a) || avoid.contains(b)) return null;
   final start = (a, '');
   final cost = {start: 0}, parent = <_Node, _Node>{};
@@ -79,11 +88,11 @@ Map<String, List<(String, String, int)>> _makeTrack() {
       }
       return (cost[u]!, legs);
     }
-    for (final e in _track[u.$1] ?? const <(String, String, int)>[]) {
+    for (final e in track[u.$1] ?? const <(String, String, int)>[]) {
       final change = u != start && e.$2 != u.$2;
       if (change && avoid.contains(u.$1)) continue;
       final v = (e.$1, e.$2);
-      final next = cost[u]! + e.$3 + (change ? 300 : 0);
+      final next = cost[u]! + e.$3 + (change ? transferCost : 0);
       if (next < (cost[v] ?? 1 << 30)) {
         cost[v] = next;
         parent[v] = u;

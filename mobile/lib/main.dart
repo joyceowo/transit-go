@@ -16,6 +16,8 @@ part 'ride.dart';
 part 'lifts.dart';
 part 'metro_data.dart';
 part 'metro.dart';
+part 'regional.dart';
+part 'live_details.dart';
 part 'commute_tools.dart';
 part 'screens.dart';
 part 'preview.dart';
@@ -933,6 +935,24 @@ class _BoardState extends State<_Board> {
                 clearStop();
                 pattern = v ?? '';
               }),
+            ),
+          if (bus && mode != 2)
+            FilledButton.tonalIcon(
+              icon: Icon(
+                mode == 0 ? Icons.map_outlined : Icons.groups_outlined,
+              ),
+              label: Text(mode == 0 ? '公車車輛位置' : '月臺與車廂擁擠度'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => LiveDetailPage(
+                    query: widget.query,
+                    path: boardPath,
+                    direction: direction,
+                    pattern: patterns.length > 1 ? selected : null,
+                  ),
+                ),
+              ),
             ),
           if (bus && mode == 0 && result != null)
             Padding(

@@ -40,6 +40,7 @@ if (!string.IsNullOrEmpty(redis))
 services.AddSingleton<Boards>();
 services.AddSingleton<Maas>();
 services.AddSingleton<RailBoards>();
+services.AddSingleton<LiveDetails>();
 if (config.GetValue<bool>("RefreshEnabled")) services.AddHostedService<RefreshWorker>();
 
 var app = builder.Build();
@@ -73,6 +74,17 @@ app.MapGet("/api/v1/bus/{city}/{number}", async (string city, string number, Boa
     var route = GreenWay.Route.Supported.FirstOrDefault(r => r.City == city && r.Number == number);
     if (route == null) return Results.NotFound();
     return Results.Ok(await boards.Get(route, ct));
+});
+app.MapGet("/api/v1/bus/{city}/{number}/vehicles", async (string city, string number, LiveDetails details, CancellationToken ct) =>
+{
+    var route = GreenWay.Route.Supported.FirstOrDefault(r => r.City == city && r.Number == number);
+    if (route == null) return Results.NotFound();
+    return Results.Ok(await details.Vehicles(route, ct));
+});
+app.MapGet("/api/v1/rail/TRTC/{station}/crowding", async (string station, LiveDetails details, CancellationToken ct) =>
+{
+    if (!RailBoards.Valid("TRTC", station)) return Results.NotFound();
+    return Results.Ok(await details.Crowding(station, ct));
 });
 app.MapGet("/api/v1/stops/nearby", async (double lat, double lng, int? radius, IStops stops, CancellationToken ct) =>
 {

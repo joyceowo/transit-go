@@ -6,6 +6,39 @@ Future<Json> previewQuery(String path, Json? body) async {
   String at(int minutes) =>
       now.add(Duration(minutes: minutes)).toIso8601String();
   if (body == null) {
+    if (path.endsWith('/vehicles')) {
+      final line = _busLines.firstWhere((l) => l.$1 == path.split('/')[2]);
+      return {
+        'source': 'Demo',
+        'rows': [
+          for (final d in [0, 1])
+            for (final (i, hub) in line.$2.take(2).indexed)
+              {
+                ..._BoardState.hubs[hub],
+                'plate': 'DEMO-$d$i',
+                'direction': d,
+                'updatedAt': at(0),
+              },
+        ],
+      };
+    }
+    if (path.endsWith('/crowding')) {
+      final id = path.split('/')[2];
+      return {
+        'source': 'Demo',
+        'rows': [
+          for (final d in [1, 2])
+            {
+              'stationId': id == 'ALL' ? 'BL12' : id,
+              'destination': '示範方向 $d',
+              'platform': '$d',
+              'platformLevel': d == 1 ? 2 : null,
+              'cars': d == 1 ? [1, 2, 3, 4, null, 2] : [3, 2, 1, 2, 3, 4],
+              'updatedAt': at(0),
+            },
+        ],
+      };
+    }
     final bus = path.startsWith('bus/');
     final tra = path.contains('/TRA/');
     final code = path.split('/').last;

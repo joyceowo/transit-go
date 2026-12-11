@@ -3,6 +3,12 @@
 GET {{base}}/health
 
 ###
+GET {{base}}/api/v1/bus/Taipei/307/vehicles
+
+###
+GET {{base}}/api/v1/rail/TRTC/BL12/crowding
+
+###
 GET {{base}}/api/v1/rail/TRTC/ALL
 
 ###

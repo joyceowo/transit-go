@@ -138,6 +138,26 @@ Check(JsonSerializer.SerializeToElement(RailBoards.Project(train, train.UpdatedA
     "stale train delay suppressed");
 Check(!RailBoards.Valid("TRA", "BL12") && !RailBoards.Valid("TRTC", "1000"), "rail station whitelist");
 
+var instant = DateTimeOffset.Parse("2026-12-11T08:00:00+08:00");
+object Gps(string plate, string number, int age, int duty = 0, double lat = 25.04) => new {
+    PlateNumb = plate, RouteName = new { Zh_tw = number }, GPSTime = instant.AddSeconds(-age),
+    BusPosition = new { PositionLat = lat, PositionLon = 121.52 }, Direction = 1, DutyStatus = duty, SubRouteUID = "TPE1"
+};
+var gps = JsonSerializer.SerializeToElement(new[] {
+    Gps("ok","307",60), Gps("ok","307",5), Gps("expired","307",91), Gps("other","307區",0),
+    Gps("ended","307",0,2), Gps("zero","307",0,0,0), Gps("future","307",-20)
+});
+var vehicle = LiveDetails.ParseVehicles(gps, "307", instant).Single();
+Check(vehicle.Plate == "ok" && vehicle.Direction == 1 && vehicle.UpdatedAt == instant.AddSeconds(-5)
+    && vehicle.Pattern == "TPE1", "GPS filters route, status, coordinates, age and duplicates");
+var crowd = new Crowd("BL12", "頂埔", "2", null, [1, 2, 3, 4, 0, 5], instant);
+var filtered = LiveDetails.FilterCrowds([crowd, crowd with { StationId = "BL11" },
+    crowd with { UpdatedAt = instant.AddSeconds(-91), Destination = "old" }, null], "BL12", instant).Single();
+Check(filtered.Cars.SequenceEqual(new int?[] {1,2,3,4,null,null}) && filtered.PlatformLevel == null,
+    "crowding isolates station, expires and preserves unknown levels");
+var details = new LiveDetails(tdx, clock, config);
+Check((await details.Crowding("ALL", default)).Source == "Unavailable", "live mode never invents crowds");
+
 sealed class Clock : TimeProvider
 {
     DateTimeOffset now = DateTimeOffset.UtcNow;

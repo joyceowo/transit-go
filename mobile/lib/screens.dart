@@ -186,6 +186,12 @@ class _LegTile extends StatelessWidget {
   }
 }
 
+const _busLines = [
+  ('307', [8, 3, 0, 2], teal),
+  ('235', [4, 3], blue),
+  ('939', [7, 5, 6], green),
+];
+
 class NetworkPage extends StatelessWidget {
   const NetworkPage({super.key, required this.plan});
   final void Function(int, int) plan;
@@ -194,6 +200,14 @@ class NetworkPage extends StatelessWidget {
     padding: const EdgeInsets.all(16),
     children: [
       Text('跨市路線圖', style: Theme.of(context).textTheme.headlineSmall),
+      FilledButton.icon(
+        icon: const Icon(Icons.alt_route),
+        label: const Text('整合路網 · 捷運、輕軌與公車'),
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => RegionalNetwork(plan: plan)),
+        ),
+      ),
       FilledButton.tonalIcon(
         icon: const Icon(Icons.accessible),
         label: const Text('捷運選站與無障礙改道'),
@@ -206,11 +220,7 @@ class NetworkPage extends StatelessWidget {
         padding: EdgeInsets.symmetric(vertical: 10),
         child: Text('主要站點示意 · 選擇方向查詢實際班次'),
       ),
-      for (final line in [
-        ('307', [8, 3, 0, 2], teal),
-        ('235', [4, 3], blue),
-        ('939', [7, 5, 6], green),
-      ])
+      for (final line in _busLines)
         Card(
           elevation: 0,
           child: Padding(

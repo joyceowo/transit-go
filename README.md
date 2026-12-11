@@ -4,7 +4,27 @@
 
 [開發規格](docs/開發規格.md) · [68 個手機畫面](mobile-overview.html) · [原始規格](sa.txt) · [HTTP 請求範例](backend/Transport.Api/Transport.Api.http)
 
-第七階段最小可執行版。[68 畫面進度](docs/畫面進度.md) · [轉乘行程](previews/v5-trip.png) · [步行路徑](previews/v5-walk.png) · [選點畫面](previews/point-picker.png)。以下指令在 PowerShell 執行，起始位置為本目錄。
+第九階段最小可執行版。[68 畫面進度](docs/畫面進度.md) · [轉乘行程](previews/v5-trip.png) · [步行路徑](previews/v5-walk.png) · [選點畫面](previews/point-picker.png)。以下指令在 PowerShell 執行，起始位置為本目錄。
+
+## 即時看板
+
+- 「公車」選 307、235 或 939 及方向，再開啟[公車車輛位置](previews/v9-vehicles.png)。點車牌聚焦，再點一次恢復全部。底圖需網路。正式模式從 TDX 的 RealTimeByFrequency 讀取 GPS，後端按路線快取 15 秒。
+- 「捷運」選站後開啟[月臺與車廂擁擠度](previews/v9-crowding.png)。示範版使用虛構數值。正式模式沒有授權資料時顯示無資料。月臺人潮需獨立來源，不從車廂數值推算。
+- 兩頁在前景每 30 秒重查，也可手動更新。隱藏超過 90 秒的資料。線上公車需要下方 TDX 設定，手機內建示範無需 API。
+
+### 擁擠度資料介面
+
+[北捷車廂擁擠度 API](https://www.metro.taipei/cp.aspx?n=BDEB860F2BE3E249)須申請會員。[官方欄位說明](https://www-ws.gov.taipei/001/Upload/405/relfile/18288/116939/26d47117-1927-48fb-9293-3f7879ec8092.pdf)未公開會員端點。本版提供快照讀取介面，尚未直接連線北捷。取得授權後，由資料提供端定期將下列專案格式的 UTF-8 JSON 陣列寫入版控外的檔案，使用原子替換避免讀到半份資料。將後端環境變數 `Crowding__SnapshotPath` 設為檔案絕對路徑。設定此路徑會優先讀取檔案，即使公車使用 Demo。
+
+~~~json
+[{"stationId":"BL12","destination":"頂埔","platform":"2","platformLevel":null,"cars":[1,2,3,4,null,2],"updatedAt":"2026-12-11T08:00:00+08:00"}]
+~~~
+
+範例時間僅供說明。以原始觀測時間含時區為準。站碼沿用北捷看板清單，依站碼、方向與月臺保留最新一筆。車廂依序最多六節，1 至 4 依序表示舒適、普通、略多、人多。未知值填 null，無車廂資料時填空陣列。
+
+## 路網圖與通勤
+
+在「路網圖」開啟「整合路網 · 捷運、輕軌與公車」。選擇淡海兩支線、安坑或機捷普通車 A1–A9，點起迄站搜尋站名或站碼。試查 A9 林口到 K01 雙城，展開各段查看新北產業園區與十四張兩次轉乘。下方公車捷徑可將起訖點帶回規劃頁。站序可離線使用，未提供新增運具的即時班次、票價或機場航廈路段。見[資料範圍](docs/metro-sources.md)。
 
 在「路網」開啟「捷運選站與無障礙改道」，點起訖站選站，展開區間查看站序，點車站查看電梯或坡道。可排除轉乘站或查停機公告重算。[資料與限制](docs/metro-sources.md)說明票價與改道依據。在「我的通勤」開啟上班時間、TPASS 與離線時刻表，手填首末班後可看倒數。Android 小工具由使用者自行確認加入桌面。
 
@@ -24,7 +44,7 @@
 
 ~~~powershell
 cd mobile
-flutter build apk --release --split-per-abi --target-platform android-x64 --dart-define=PREVIEW_FIRST=true --build-number=2
+flutter build apk --release --split-per-abi --target-platform android-x64 --dart-define=PREVIEW_FIRST=true --build-number=5
 ~~~
 
 後端在 MaaS 各段及即時直達候選增加 `waypoints`，每個節點含 `name`、`lat`、`lng`、`kind`。舊後端需重新建置。乘車依站序繪製，MaaS 中途站可含 scheduled 時刻。設施資料取自北捷[台北車站](https://web.metro.taipei/pages2026/WebStation/051)及[台北101／世貿](https://web.metro.taipei/pages2026/WebStation/100)，不提供即時停機判定。
