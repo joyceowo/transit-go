@@ -1,0 +1,1279 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>順搭 SHUNDA｜雙北轉乘接力 · 手機畫面總覽</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* ───────── 總覽牆外殼 ───────── */
+:root{
+  --f:"Noto Sans TC","PingFang TC","Microsoft JhengHei UI","Microsoft JhengHei",system-ui,sans-serif;
+  --fn:"Barlow Semi Condensed","Noto Sans TC","PingFang TC","Microsoft JhengHei UI",sans-serif;
+  --teal:#00777F;--teal-d:#00585F;--blue:#1763CF;--green:#17803F;
+  --s-ink:#0D2A2F;--s-sub:#48606A;--s-line:#CFDDE0;--s-bg:#E6EEEF;--s-w:#fff;
+}
+*{box-sizing:border-box}
+html{scrollbar-color:#9FBABD transparent;scrollbar-width:thin}
+body{margin:0;background:var(--s-bg);color:var(--s-ink);font:400 15px/1.5 var(--f);-webkit-font-smoothing:antialiased}
+::selection{background:#00777F;color:#fff}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0;white-space:nowrap}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:6px}
+svg{display:block;flex:none}
+
+.g-head{background:var(--teal);color:#fff;padding:26px 3.3vw 0}
+.g-brand{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.g-logo{width:46px;height:46px}
+.g-word{font-size:30px;font-weight:900;letter-spacing:.06em;line-height:1}
+.g-word small{display:block;font:600 12.5px var(--fn);letter-spacing:.22em;margin-top:6px;color:#DDF3F3}
+.g-brand h1{margin:0 0 0 14px;padding-left:22px;border-left:1px solid #ffffff55;font-size:20px;font-weight:700;letter-spacing:.04em;line-height:1.3}
+.g-brand h1 span{display:block;font-size:13px;font-weight:400;color:#DDF3F3;letter-spacing:0}
+.g-count{margin-left:auto;font:600 15px var(--fn);letter-spacing:.04em;color:#DDF3F3;text-align:right}
+.g-count b{font-size:34px;font-weight:700;color:#fff;line-height:1;margin-right:4px}
+
+.g-plan{display:grid;grid-template-columns:1.25fr 1.35fr 1fr;margin-top:24px;background:var(--teal-d);margin-inline:-3.3vw;padding:0 3.3vw}
+.g-plan>div{padding:18px 26px 20px 0}
+.g-plan>div+div{padding-left:26px;border-left:1px solid #ffffff26}
+.g-plan dt{font-size:12.5px;font-weight:700;color:#9FE0E0;letter-spacing:.12em;margin-bottom:7px}
+.g-plan dd{margin:0;font-size:14px;line-height:1.65;color:#EAF8F8}
+.g-plan b{color:#fff;font-weight:700}
+.g-demo{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:9px;font-size:12.5px}
+.g-demo i{font-style:normal;display:inline-flex;align-items:center;gap:6px;background:#fff;color:var(--s-ink);border-radius:8px;padding:4px 9px 4px 4px;font-weight:700}
+.g-demo i b{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 12px var(--fn)}
+.g-demo em{font-style:normal;color:#9FE0E0}
+.g-sw{display:flex;gap:10px;margin-top:9px}
+.g-sw span{flex:1;font-size:12px;line-height:1.4;color:#DDF3F3}
+.g-sw span::before{content:'';display:block;height:26px;border-radius:7px;background:var(--c);margin-bottom:6px;box-shadow:inset 0 0 0 1px #ffffff40}
+.g-sw b{display:block;font-size:13px}
+
+.g-bar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:14px;background:var(--s-w);box-shadow:0 1px 0 var(--s-line);padding:10px 3.3vw}
+.g-filters{display:flex;gap:4px;overflow:auto;scrollbar-width:none;margin-right:auto}
+.g-filters button{font-weight:500;font-size:14px;color:var(--s-sub);border-radius:9px;padding:11px 14px;transition:background-color .18s,color .18s}
+.g-filters button b{font:600 12px var(--fn);margin-left:5px;opacity:.7}
+.g-filters button:hover{background:#DDF1F1;color:var(--teal-d)}
+.g-filters .on,.g-filters .on:hover{background:var(--teal);color:#fff;font-weight:700}
+.g-ctl{display:flex;align-items:center;gap:2px;background:#EEF4F5;border-radius:11px;padding:3px}
+.g-ctl button{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:500;color:var(--s-sub);padding:9px 11px;border-radius:8px;transition:background-color .18s,color .18s}
+.g-ctl button:hover{background:#fff;color:var(--teal-d)}
+.g-ctl .on{background:#fff;color:var(--teal-d);font-weight:700;box-shadow:0 1px 2px #0d2a2f26}
+.g-ctl .pm{font:600 19px var(--fn);padding:5px 11px}
+#percent{font:600 13px var(--fn);color:var(--s-sub);min-width:42px;text-align:center}
+
+main{padding:4px 3.3vw 64px}
+.g-group{margin:34px 0 16px;display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:4px 14px}
+.g-group h2{margin:0;font-size:21px;font-weight:900;letter-spacing:.03em;display:flex;align-items:baseline;gap:10px}
+.g-group h2 small{font:600 14px var(--fn);color:#fff;background:var(--tone);border-radius:20px;padding:1px 10px;transform:translateY(-2px)}
+.g-group p{margin:0;font-size:13.5px;color:var(--s-sub);max-width:70ch}
+.g-group::after{content:'';grid-column:1/-1;height:2px;background:var(--tone);margin-top:8px;border-radius:2px}
+.g-grid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:28px clamp(14px,1.9vw,36px)}
+.g-tile{min-width:0;max-width:432px;width:100%;margin:auto}
+.g-cap{display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:0 4px;font-size:14px;font-weight:700}
+.g-cap b{font:700 13px var(--fn);letter-spacing:.06em;color:var(--tone)}
+.g-cap span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-cap em{font-style:normal;font-size:12px;font-weight:700;color:var(--teal-d);background:#CDEBEB;border-radius:5px;padding:1px 6px}
+.g-frame{width:100%;aspect-ratio:390/844;position:relative;border-radius:9%/4.16%;overflow:hidden;background:#fff;box-shadow:0 1px 2px #0d2a2f1f,0 14px 30px -10px #0d2a2f38;cursor:zoom-in;transition:box-shadow .25s cubic-bezier(.16,1,.3,1),transform .25s cubic-bezier(.16,1,.3,1)}
+.g-frame:hover{box-shadow:0 0 0 3px var(--teal),0 18px 34px -10px #0d2a2f47;transform:translateY(-2px)}
+.g-frame>.ph{position:absolute;left:0;top:0;transform-origin:top left}
+
+.allfit .g-head{display:none}
+.allfit main{padding:12px 2vw}
+.allfit .g-grid{grid-template-columns:repeat(var(--cols),var(--tw));gap:var(--gap);justify-content:center}
+.allfit .g-cap{display:none}
+.allfit .g-tile{width:var(--tw)}
+.allfit .g-frame{box-shadow:0 1px 3px #0d2a2f33}
+.allfit .g-frame>.ph{pointer-events:none}
+.allfit .g-bar::before{content:'順搭';font-size:19px;font-weight:900;letter-spacing:.08em;color:var(--teal)}
+
+#viewer{position:fixed;inset:0;z-index:50;background:#04191ce6;display:grid;place-content:center;gap:12px;justify-items:center}
+#viewer[hidden]{display:none}
+#viewer .g-frame{width:min(92vw,calc((100dvh - 92px)*.462),440px);cursor:auto;transform:none;box-shadow:0 30px 60px -20px #000}
+#viewer .v-act{display:flex;align-items:center;gap:10px;color:#fff;font-size:15px;font-weight:700}
+#viewer .v-act strong{min-width:210px;text-align:center}
+#viewer .v-act strong b{font:700 14px var(--fn);color:#7ADADC;margin-right:10px;letter-spacing:.06em}
+#viewer button{background:#ffffff1f;color:#fff;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;transition:background-color .18s}
+#viewer button:hover{background:var(--teal)}
+#viewer .v-close{position:absolute;right:20px;top:16px}
+#viewer .v-txt{width:auto;padding:0 16px;border-radius:22px;font-size:14px;font-weight:700}
+#viewer.real{overflow:auto;align-content:start;padding:64px 0 28px}
+#viewer.real .g-frame{width:min(390px,96vw)}
+#viewer.real .v-close{position:fixed}
+.g-pend{padding:0 3.3vw 72px;margin-top:-30px}
+.g-pd{border-collapse:collapse;width:100%;min-width:1020px;font-size:13.5px;line-height:1.6}
+.g-pd th,.g-pd td{padding:13px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--s-line)}
+.g-pd tbody tr:last-child>*{border-bottom:0}
+.g-pd thead th{font-size:13px;font-weight:700;color:var(--s-sub);white-space:nowrap}
+.g-pd tbody th{font-weight:700;width:17%}
+.g-pd td:nth-child(3){width:15%}.g-pd td:nth-child(2),.g-pd td:nth-child(4){width:24%}
+.g-pd td b{color:#935000}
+.g-pn{margin:12px 4px 0;font-size:13px;color:var(--s-sub);max-width:80ch}
+.allfit .g-pend{display:none}
+.g-rule{margin-top:9px;font-size:12.5px;line-height:1.5;color:#DDF3F3}
+.g-count svg{display:inline-block;vertical-align:-2px}
+.g-cap .g-sc{margin-left:auto;flex:none;display:flex;color:var(--s-sub)}
+.g-mxw{overflow-x:auto;background:var(--s-w);border-radius:14px;box-shadow:0 1px 2px #0d2a2f1f}
+.g-mx table{border-collapse:collapse;width:100%;min-width:760px;font-size:13.5px}
+.g-mx th,.g-mx td{padding:10px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--s-line)}
+.g-mx tbody tr:last-child>*{border-bottom:0}
+.g-mx thead th{font-size:13px;font-weight:700;color:var(--s-sub);white-space:nowrap}
+.g-mx thead th i{font-style:normal;display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:7px}
+.g-mx tbody th{font-weight:700;white-space:nowrap;width:1%}
+.g-mx td button{display:flex;align-items:baseline;gap:8px;text-align:left;white-space:normal;padding:4px 8px;margin:0 -8px;border-radius:7px;font-weight:500;transition:background-color .18s,color .18s}
+.g-mx td button:hover{background:#DDF1F1;color:var(--teal-d)}
+.g-mx td button b{font:700 13px var(--fn);color:var(--teal);letter-spacing:.04em}
+.g-mx td span{color:#7C9296}
+
+@media(max-width:1080px){
+  .g-plan{grid-template-columns:1fr}
+  .g-plan>div{padding:14px 0}
+  .g-plan>div+div{padding-left:0;border-left:0;border-top:1px solid #ffffff26}
+  .g-bar{flex-wrap:wrap;gap:8px}.g-filters{width:100%;padding-right:28px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}.g-ctl{margin-left:auto}
+  .allfit .g-bar::before{display:none}
+}
+@media(max-width:640px){
+  .g-head{padding-top:18px}.g-logo{width:36px;height:36px}.g-word{font-size:24px}
+  .g-brand h1{margin-left:0;padding-left:0;border:0;font-size:16px;width:100%;order:3}
+  .g-count b{font-size:26px}
+  .g-group{grid-template-columns:1fr;margin-top:26px}.g-group h2{font-size:18px}
+  .g-cap{font-size:12px;gap:5px;margin-bottom:6px}.g-grid{gap:18px 12px}
+  .g-filters button{padding:7px 10px;font-size:13px}
+  #viewer .v-close{top:6px;right:8px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ───────── 手機畫面：設計代碼 ───────── */
+.ph{
+  --p:#00777F;--pd:#00585F;--pt:#D9F0F0;--pt2:#EEF8F8;--ps:#00777F;--bar:#00777F;
+  --b:#1763CF;--bt:#E3ECFB;--bs:#1763CF;
+  --g:#17803F;--gt:#DFF2E5;--gs:#17803F;
+  --nv:#1F3B63;--nt:#E4E9F2;--ns:#1F3B63;
+  --ink:#0D2A2F;--sub:#48606A;--mut:#587075;--line:#D7E3E5;--bg:#ECF2F3;--w:#fff;--w2:#F5F9F9;
+  --ok:#177A42;--okt:#DFF2E5;--wa:#935000;--wat:#FFEFD3;--ba:#BE302A;--bat:#FCE7E5;
+  --bu:#3F565C;--but:#E3EBEC;--buc:#3F565C;--ctl:#7C9296;--far:#7E9397;
+  width:390px;height:844px;display:flex;flex-direction:column;position:relative;overflow:hidden;
+  background:var(--bg);color:var(--ink);font:400 14px/1.45 var(--f);text-align:left;cursor:default;
+  scrollbar-width:none;
+}
+.ph.dark{
+  --p:#45CCCF;--pd:#86DEE0;--pt:#0F3B3F;--pt2:#0D2C30;--ps:#067C84;--bar:#0B2428;
+  --b:#82B2FF;--bt:#142A4C;--bs:#2A73DC;
+  --g:#66D08E;--gt:#11341F;--gs:#1B8A47;
+  --nv:#B2C5EA;--nt:#1A2943;--ns:#44669F;
+  --ink:#E7F1F1;--sub:#A6BABD;--mut:#8CA3A6;--line:#223B3F;--bg:#071315;--w:#0F2124;--w2:#13292D;
+  --ok:#66D08E;--okt:#11341F;--wa:#F4B95E;--wat:#39290B;--ba:#FF948B;--bat:#401E1B;
+  --bu:#56727A;--but:#1A3136;--buc:#B5C8CB;--ctl:#5F7A7F;--far:#6F878B;
+  color-scheme:dark;
+}
+.ph *{box-sizing:border-box}
+.ph :where(h1,h2,h3,p,ul,dl,dd){margin:0;padding:0}
+.ph :where(ul){list-style:none}
+.ph i,.ph em{font-style:normal}
+.ph .n{font-family:var(--fn);font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.ph .ic{display:inline-block;vertical-align:middle}
+.ph::after{content:'';position:absolute;bottom:7px;left:50%;width:128px;height:4.5px;border-radius:3px;background:var(--ink);opacity:.82;transform:translateX(-50%);z-index:9;pointer-events:none}
+
+/* 狀態列・頂欄・分頁列 */
+.top{background:var(--bar);color:#fff;flex:none;position:relative;z-index:3}
+.sb{height:46px;padding:0 24px 9px 32px;display:flex;align-items:flex-end;justify-content:space-between;font:600 16px var(--fn)}
+.ab{height:48px;display:flex;align-items:center;padding:0 4px;gap:0}
+.ab h1{font-size:18px;font-weight:700;flex:1;letter-spacing:.03em;padding-left:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ab h1 small{display:block;font-size:12px;font-weight:400;color:#DDF3F3;letter-spacing:0;margin-top:-1px}
+.dark .ab h1 small{color:var(--sub)}
+.ib{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;flex:none;position:relative}
+.ib.dot::after{content:'';position:absolute;right:10px;top:10px;width:8px;height:8px;border-radius:50%;background:#FFC24A;box-shadow:0 0 0 2px var(--bar)}
+.brand{display:flex;align-items:center;gap:9px;flex:1;padding-left:10px;font-size:22px;font-weight:900;letter-spacing:.08em}
+.brand svg{width:28px;height:28px}
+.brand small{font-size:12px;font-weight:500;letter-spacing:0;color:#DDF3F3;margin-left:2px;display:flex;align-items:center;gap:3px}
+.dark .brand small{color:var(--sub)}
+.ab-t{height:44px;padding:0 14px;display:flex;align-items:center;font-size:14px;font-weight:700;color:#fff;flex:none}
+.bd{flex:1;overflow-y:auto;scrollbar-width:none;position:relative}
+.bd::-webkit-scrollbar{display:none}
+.ph>.more{position:absolute;left:0;right:0;height:76px;display:grid;place-items:end center;padding-bottom:10px;background:linear-gradient(to bottom,transparent,var(--w) 82%);z-index:2;pointer-events:none;transition:opacity .2s}
+.ph>.more svg{width:32px;height:32px;padding:7px;border-radius:50%;background:var(--w);color:var(--p);box-shadow:0 3px 10px #0d2a2f3d,inset 0 0 0 1px var(--line)}
+.ph>.more.end{opacity:0}
+.tb{flex:none;display:grid;grid-template-columns:repeat(5,1fr);height:80px;padding:0 4px 22px;background:var(--w);box-shadow:0 -1px 0 var(--line);position:relative;z-index:3}
+.tb a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:500;color:var(--mut);position:relative}
+.tb a.on{color:var(--p);font-weight:700}
+.tb a.on::before{content:'';position:absolute;top:0;width:34px;height:3px;border-radius:0 0 3px 3px;background:var(--p)}
+.cta{flex:none;padding:10px 16px 30px;background:var(--w);box-shadow:0 -1px 0 var(--line);display:flex;gap:10px;position:relative;z-index:3}
+
+/* 版面小工具 */
+.f{display:flex;align-items:center}.fb{display:flex;align-items:center;justify-content:space-between}
+.col{display:flex;flex-direction:column}.grow{flex:1;min-width:0}
+.g4{gap:4px}.g6{gap:6px}.g8{gap:8px}.g10{gap:10px}.g12{gap:12px}.g16{gap:16px}
+.pad{padding:14px 16px}.mt8{margin-top:8px}.mt12{margin-top:12px}.mt16{margin-top:16px}
+.c-p{color:var(--p)}.c-sub{color:var(--sub)}.c-ok{color:var(--ok)}.c-wa{color:var(--wa)}.c-ba{color:var(--ba)}.c-b{color:var(--b)}.c-g{color:var(--g)}
+.fw7{font-weight:700}.fs12{font-size:12px}.fs13{font-size:13px}.fs16{font-size:16px}.nw{white-space:nowrap}
+.m-bus{--m:var(--bu);--mt:var(--but);--mc:var(--buc);--mx:#fff}
+.m-mrt{--m:var(--bs);--mt:var(--bt);--mc:var(--b);--mx:#fff}
+.m-tra{--m:var(--ns);--mt:var(--nt);--mc:var(--nv);--mx:#fff}
+.m-lrt{--m:var(--bs);--mt:var(--bt);--mc:var(--b);--mx:#fff}
+.m-walk{--m:var(--mut);--mt:var(--w2);--mc:var(--sub);--mx:#fff}
+.dark .m-walk{--m:#4E666A}
+.l-R{--m:#E3002C;--mt:#FCE4E8;--mc:#C00025}.l-BL{--m:#0070BD;--mt:#E0EEF8;--mc:#005E9F}.l-G{--m:#008659;--mt:#DFF1EA;--mc:#006F4A}.l-A{--m:#8246AF;--mt:#EFE5F6;--mc:#6F3A97}.l-V{--m:#C8366B;--mt:#F8E3EB;--mc:#A92457}
+.l-O{--m:#F8B61C;--mx:#3A2A00;--mt:#FEF2D4;--mc:#7A5600}.l-BR{--m:#C48C31;--mx:#2B1C00;--mt:#F6EBD8;--mc:#7A5413}.l-Y{--m:#FFDB00;--mx:#3A3000;--mt:#FFF7CC;--mc:#6B5A00}.l-K{--m:#B8A36C;--mx:#2E2710;--mt:#F3EEDF;--mc:#6F6030}
+.dark :is(.l-R,.l-BL,.l-G,.l-A,.l-V,.l-O,.l-BR,.l-Y,.l-K){--mt:color-mix(in srgb,var(--m) 24%,#0F2124);--mc:color-mix(in srgb,var(--m) 45%,#fff)}
+
+/* 清單 */
+.band{padding:16px 16px 7px;font-size:13px;font-weight:700;color:var(--sub);letter-spacing:.06em;display:flex;justify-content:space-between;align-items:baseline}
+.band a{font-weight:500;color:var(--p);letter-spacing:0;position:relative}
+.grp{background:var(--w)}
+.row{display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:56px;position:relative}
+.row+.row::before{content:'';position:absolute;left:16px;right:0;top:0;height:1px;background:var(--line)}
+.row.ind+.row.ind::before{left:64px}
+.row .t{font-size:16px;font-weight:700;line-height:1.3}
+.row .s{font-size:13px;color:var(--sub);margin-top:2px}
+.row .r{margin-left:auto;text-align:right;flex:none;font-size:13px;color:var(--sub)}
+.row>.ic.chev{color:var(--mut);margin-left:auto;flex:none}
+.row .r+.ic.chev{margin-left:0}
+.av{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none;background:var(--mt,var(--pt));color:var(--mc,var(--pd))}
+.av.s{background:var(--m,var(--ps));color:var(--mx,#fff)}
+.av.round{border-radius:50%}
+.card{background:var(--w);border-radius:16px;margin:0 12px;box-shadow:0 1px 2px #0d2a2f14,0 8px 20px -12px #0d2a2f33}
+.dark .card{box-shadow:0 0 0 1px var(--line)}
+.note{padding:14px 20px 22px;font-size:12px;color:var(--mut);text-align:center;line-height:1.6}
+
+/* 標籤・按鈕 */
+.lb{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px 0 5px;border-radius:6px;background:var(--m);color:var(--mx,#fff);font-size:13px;font-weight:700;white-space:nowrap;vertical-align:middle}
+.lb .n{font-size:14px;font-weight:700}
+.lb.o{background:var(--mt);color:var(--mc)}
+.ln{display:inline-flex;align-items:center;gap:6px;font-weight:700;white-space:nowrap;vertical-align:middle}
+.ln b{min-width:22px;height:22px;padding:0 4px;border-radius:11px;display:inline-grid;place-items:center;background:var(--lc);color:var(--lt,#fff);font:700 12px var(--fn)}
+.tag{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:12px;font-size:13px;font-weight:700;white-space:nowrap}
+.tag.ok{background:var(--okt);color:var(--ok)}.tag.wa{background:var(--wat);color:var(--wa)}.tag.ba{background:var(--bat);color:var(--ba)}
+.tag.p{background:var(--pt);color:var(--pd)}.tag.b{background:var(--bt);color:var(--b)}.tag.q{background:var(--w2);color:var(--sub);box-shadow:inset 0 0 0 1px var(--line)}
+.tag.tp{background:none;color:var(--pd);box-shadow:inset 0 0 0 1.5px var(--p);height:20px;padding:0 5px;border-radius:4px;font:700 12px var(--fn);letter-spacing:.06em}
+.st{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-size:12px;font-weight:900;flex:none}
+.st{background:var(--ink);color:var(--w)}
+.btn{flex:1;height:50px;border-radius:14px;background:var(--ps);color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;letter-spacing:.04em}
+.btn.gh{background:var(--pt);color:var(--pd)}
+.btn.ol{background:none;color:var(--pd);box-shadow:inset 0 0 0 1.5px var(--p)}
+.btn.sm{height:44px;border-radius:11px;font-size:14px}
+.btn.fix{flex:none;padding:0 18px}
+.btn.ba{background:var(--ba);color:#fff}.dark .btn.ba{color:#2a0b09}
+.mini{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 12px;border-radius:16px;font-size:13px;font-weight:700;color:var(--pd);box-shadow:inset 0 0 0 1.5px var(--ctl);background:var(--w);white-space:nowrap;position:relative;flex:none}
+.mini.on{background:var(--ps);color:#fff;box-shadow:none}
+.seg{display:flex;background:var(--bg);border-radius:10px;padding:3px}
+.seg a{flex:1;position:relative;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:14px;font-weight:500;color:var(--sub)}
+.seg a.on{background:var(--w);color:var(--pd);font-weight:700;box-shadow:0 1px 2px #0d2a2f26}
+.tabs{display:flex;background:var(--w);box-shadow:inset 0 -1px 0 var(--line);flex:none}
+.tabs a{flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:500;color:var(--sub);position:relative}
+.tabs a.on{color:var(--pd);font-weight:700}
+.tabs a.on::after{content:'';position:absolute;left:14px;right:14px;bottom:0;height:3px;background:var(--p);border-radius:3px 3px 0 0}
+.chips{display:flex;gap:8px;padding:10px 16px;overflow-x:auto;scrollbar-width:none;background:var(--w);box-shadow:inset 0 -1px 0 var(--line)}
+.chips::-webkit-scrollbar{display:none}
+.chips.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
+.chip{display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 14px;border-radius:18px;font-size:13px;font-weight:500;color:var(--sub);box-shadow:inset 0 0 0 1px var(--ctl);white-space:nowrap;background:var(--w);position:relative;flex:none}
+.chip.on{background:var(--ps);color:#fff;font-weight:700;box-shadow:none}
+.sw{display:inline-block;vertical-align:middle;width:50px;height:30px;border-radius:15px;background:var(--ctl);position:relative;flex:none}
+.sw::after{content:'';position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003}
+.sw::before{content:'';position:absolute;inset:-7px 0}
+.sw.on{background:var(--ps)}.sw.on::after{left:23px}
+.live{display:inline-flex;align-items:center;gap:6px;color:var(--p);font-weight:700}
+.live.ba{color:var(--ba)}.live.wa{color:var(--wa)}
+.pulse{width:8px;height:8px;border-radius:50%;background:currentColor;position:relative;flex:none}
+.pulse::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:2px solid currentColor;opacity:0;animation:pulse 2s cubic-bezier(.16,1,.3,1) infinite}
+@keyframes pulse{0%{transform:scale(.5);opacity:.9}100%{transform:scale(1.5);opacity:0}}
+
+/* 首頁主接力 */
+.hero{background:var(--bar);color:#fff;padding:6px 18px 62px;position:relative}
+.hero h2{font-size:22px;font-weight:900;line-height:1.3;letter-spacing:.02em}
+.hero h2 .n{font-size:30px;font-weight:700;margin:0 2px}
+.hero p{font-size:13px;color:#DDF3F3;margin-top:4px}
+.dark .hero p{color:var(--sub)}
+.hero .od{display:flex;gap:6px;margin-bottom:10px}
+.hero .od a{height:36px;padding:0 14px;border-radius:18px;position:relative;display:flex;align-items:center;gap:5px;font-size:13px;font-weight:500;color:#DDF3F3;box-shadow:inset 0 0 0 1px #ffffff55}
+.hero .od a.on{background:#fff;color:var(--pd);font-weight:700;box-shadow:none}
+.dark .hero .od a.on{background:var(--p);color:#062124}
+.lift{margin-top:-50px;position:relative;z-index:2}
+
+/* 接力鏈 */
+.rl{padding:8px 16px 6px}
+.leg{display:grid;grid-template-columns:28px 1fr auto;column-gap:12px;position:relative;padding:8px 0 12px}
+.leg .no{width:28px;height:28px;border-radius:50%;background:var(--m);color:var(--mx,#fff);font:700 16px var(--fn);display:grid;place-items:center;position:relative;z-index:1}
+.leg::before{content:'';position:absolute;left:12px;top:34px;bottom:0;width:4px;border-radius:2px;background:var(--m)}
+.leg.end{padding-bottom:6px}.leg.end::before{display:none}
+.leg.end .no{background:var(--ink);color:var(--w)}
+.leg.done{--m:var(--mut)}.leg.done .stn,.leg.done .eta b{color:var(--mut)}
+.leg.off{--m:var(--mut)}.leg.off .stn{color:var(--sub)}
+.leg.last{padding-bottom:6px}.leg.last::before{display:none}
+.leg.m-tra::before{background:repeating-linear-gradient(var(--m) 0 8px,transparent 8px 10px)}
+.leg.now .no{box-shadow:0 0 0 4px var(--mt)}
+.leg .h{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-height:28px}
+.leg .dir{font-size:13px;color:var(--sub)}
+.leg .stn{font-size:16px;font-weight:700;margin-top:3px;line-height:1.3}
+.leg .stn small{font-size:12px;font-weight:500;color:var(--sub);margin-left:6px}
+.leg .meta{font-size:13px;color:var(--sub);margin-top:2px}
+.leg .eta{text-align:right;min-width:66px}
+.leg .eta b{font:700 30px/1 var(--fn);display:block}
+.leg .eta b small{font:700 13px var(--f);margin-left:2px}
+.leg .eta>span:not(.live){font-size:12px;color:var(--sub);display:block;margin-top:3px;white-space:nowrap}
+.leg .eta.t b{font-size:26px;padding-top:3px}
+.leg .eta .live{font-size:13px;display:flex;justify-content:flex-end;margin-top:3px;white-space:nowrap}
+.leg .eta b.zh{font:900 18px/1.25 var(--f);padding-top:4px}
+.lk{display:flex;align-items:center;gap:10px;margin-left:40px;padding:6px 0;position:relative;font-size:13px;color:var(--sub);min-width:0}
+.lk::before{content:'';position:absolute;left:-28px;top:-1px;bottom:-1px;width:4px;background:radial-gradient(circle,var(--mut) 1.6px,transparent 1.9px) center top/4px 7px repeat-y}
+.lk .how{margin-left:auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lk>.ic{margin:0 2px}
+.rs{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.hop{display:inline-flex;align-items:center;gap:5px;vertical-align:middle;flex:none}
+.hop i{width:20px;height:20px;border-radius:50%;background:var(--m);color:var(--mx,#fff);font:700 13px var(--fn);display:grid;place-items:center;flex:none}
+.hop b{font-size:13px;font-weight:700;color:var(--ink)}
+.rs .arr{color:var(--mut);display:flex}
+
+/* 搜尋表單 */
+.sf{background:var(--w);border-radius:16px;margin:0 12px;position:relative;box-shadow:0 1px 2px #0d2a2f14,0 8px 20px -12px #0d2a2f33}
+.dark .sf{box-shadow:0 0 0 1px var(--line)}
+.sf .fld{display:flex;align-items:center;gap:12px;height:54px;padding:0 60px 0 16px;position:relative}
+.sf .fld+.fld{box-shadow:inset 0 1px 0 var(--line)}
+.sf .fld label{width:30px;font-size:12px;font-weight:700;color:var(--sub)}
+.sf .fld b{font-size:18px;font-weight:700}
+.sf .fld b.ph0{font-weight:400;color:var(--mut)}
+.sf .fld.act{box-shadow:inset 0 0 0 2px var(--p);border-radius:12px;z-index:1}
+.sf .swp{position:absolute;right:12px;top:32px;width:44px;height:44px;border-radius:50%;background:var(--w);box-shadow:inset 0 0 0 1.5px var(--ctl);display:grid;place-items:center;color:var(--pd);z-index:2}
+.sf .opt{display:flex;box-shadow:inset 0 1px 0 var(--line)}
+.sf .opt a{flex:1;height:46px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:700;color:var(--pd)}
+.sf .opt a+a{box-shadow:inset 1px 0 0 var(--line)}
+.inp{display:flex;align-items:center;gap:10px;height:46px;border-radius:12px;background:var(--w);padding:0 14px;font-size:16px;color:var(--ink);box-shadow:inset 0 0 0 2px var(--p)}
+.inp .ph0{color:var(--mut)}
+.inp .caret{width:2px;height:20px;background:var(--p);margin-left:-8px;animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* 搜尋結果 */
+.rc{background:var(--w);padding:13px 16px 12px;position:relative;display:block}
+.rc+.rc{margin-top:8px}
+.rc .hd{display:flex;align-items:center;gap:6px}
+.rc .tm{font:700 26px/1 var(--fn);display:flex;align-items:baseline;gap:6px;margin-right:auto}
+.rc .tm i{font-size:16px;color:var(--mut);font-weight:500}
+.rc .du{font-size:13px;font-weight:700;color:var(--sub)}
+.rc .du b{font:700 22px var(--fn);color:var(--ink);margin-right:2px}
+.strip{display:flex;align-items:center;gap:3px;margin-top:11px;height:28px}
+.strip .sg{height:28px;border-radius:6px;background:var(--m);color:var(--mx,#fff);display:flex;align-items:center;gap:4px;padding:0 7px;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;min-width:0}
+.strip .sg.m-walk{background:none;color:var(--sub);padding:0 2px;flex:none;font-weight:500;gap:2px}
+.rc .lv{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;flex-wrap:wrap}
+.rc .ft{display:flex;align-items:center;gap:8px;margin-top:9px;padding-top:9px;box-shadow:inset 0 1px 0 var(--line);font-size:13px;color:var(--sub)}
+.rc .ft b{margin-left:auto;font:700 18px var(--fn);color:var(--ink)}
+.sum{background:var(--w);padding:10px 16px;display:flex;align-items:center;gap:10px;box-shadow:inset 0 -1px 0 var(--line);font-size:13px;color:var(--sub);flex:none}
+.sum b{font-size:16px;color:var(--ink)}
+
+/* 行程時間軸 */
+.tl{background:var(--w)}
+.tl .s{display:grid;grid-template-columns:54px 18px 1fr auto;column-gap:10px;align-items:center;padding:10px 16px 10px 12px;background:var(--pt2);position:relative}
+.tl .s .tm{font:700 18px var(--fn);text-align:right}
+.tl .s .tm small{display:block;font:500 12px var(--f);color:var(--ba)}
+.tl .s .nd{width:16px;height:16px;border-radius:50%;background:var(--w);box-shadow:inset 0 0 0 4px var(--ink);justify-self:center;position:relative;z-index:1}
+.tl .s .nm{font-size:16px;font-weight:700}
+.tl .s .nm small{display:block;font-size:12px;font-weight:400;color:var(--sub)}
+.tl .l{display:grid;grid-template-columns:54px 18px 1fr;column-gap:10px;padding:0 16px 0 12px;position:relative}
+.tl .l .du{font:600 13px var(--fn);color:var(--sub);text-align:right;padding-top:14px}
+.tl .l .bar{width:6px;background:var(--m);justify-self:center;margin:-8px 0;position:relative;z-index:0}
+.tl .l.m-walk .bar{background:radial-gradient(circle,var(--mut) 2px,transparent 2.3px) center top/6px 9px repeat-y}
+.tl .l.m-tra .bar{background:repeating-linear-gradient(var(--m) 0 9px,transparent 9px 11px)}
+.tl .l .c{padding:12px 0 13px;min-width:0}
+.tl .l .c .x{font-size:13px;color:var(--sub);margin-top:5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tl .l .c .act{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
+.tl .s.now{background:var(--pt)}
+.tl .s.now .nd{box-shadow:inset 0 0 0 4px var(--p)}
+
+/* 大倒數 */
+.big{padding:14px 20px 14px;text-align:center}
+.big .k{font-size:13px;font-weight:700;color:var(--sub)}
+.big .v{font:700 84px/1 var(--fn);margin:4px 0 2px;letter-spacing:-.01em}
+.big .v small{font:900 22px var(--f);margin-left:4px}
+.big .u{font-size:14px;color:var(--sub)}
+.big .vb{display:flex;align-items:center;justify-content:center;gap:8px;font-size:22px;font-weight:900;line-height:1.3}
+.prog{display:flex;align-items:center;padding:0 16px}
+.prog i{flex:1;height:5px;border-radius:3px;background:var(--line)}
+.prog i.on{background:var(--m,var(--p))}
+.prog b{width:24px;height:24px;border-radius:50%;margin:0 5px;display:grid;place-items:center;font:700 13px var(--fn);background:var(--line);color:var(--sub)}
+.prog b.on{background:var(--m);color:var(--mx,#fff)}
+.prog b.now{box-shadow:0 0 0 4px var(--mt)}
+.stops{padding:6px 16px 10px}
+.stops li{display:grid;grid-template-columns:50px 20px 1fr auto;column-gap:10px;align-items:center;min-height:44px;position:relative;font-size:16px}
+.stops li .tm{font:600 14px var(--fn);color:var(--sub);text-align:right}
+.stops li::before{content:'';position:absolute;left:67px;top:0;bottom:0;width:6px;background:var(--m);opacity:.3}
+.stops li:first-child::before{top:50%}.stops li:last-child::before{bottom:50%}
+.stops li.pass::before,.stops li.cur::before{opacity:1}
+.stops li i{width:12px;height:12px;border-radius:50%;background:var(--w);box-shadow:inset 0 0 0 3px var(--m);justify-self:center;position:relative;z-index:1}
+.stops li.pass{color:var(--mut)}
+.stops li.cur{font-weight:700}
+.stops li.cur i{width:20px;height:20px;background:var(--m);box-shadow:0 0 0 4px var(--mt)}
+.stops li.tgt{font-weight:700}
+.stops li .veh{position:absolute;left:58px;top:-12px;width:24px;height:24px;border-radius:7px;background:var(--m);color:var(--mx,#fff);display:grid;place-items:center;z-index:2;box-shadow:0 2px 5px #0d2a2f40}
+
+/* 地圖 */
+.mapw{position:relative;overflow:hidden;background:#DCE8EA}
+.mapw svg{width:100%;height:100%}
+.fab{position:absolute;width:44px;height:44px;border-radius:50%;background:var(--w);color:var(--pd);display:grid;place-items:center;box-shadow:0 2px 8px #0d2a2f33}
+.sheet{background:var(--w);border-radius:20px 20px 0 0;padding:8px 0 0;box-shadow:0 -6px 20px -8px #0d2a2f40;position:relative;z-index:2;flex:none}
+.sheet::before{content:'';display:block;width:38px;height:4.5px;border-radius:3px;background:var(--line);margin:0 auto 8px}
+.scrim{position:absolute;inset:0;background:#051c2080;z-index:5;display:flex;flex-direction:column;justify-content:flex-end}
+.scrim .sheet{padding-bottom:30px}
+.sheet h3{font-size:18px;font-weight:900;padding:4px 18px 10px}
+
+/* 通知 */
+.toast{position:absolute;left:10px;right:10px;top:52px;z-index:8;background:var(--w);color:var(--ink);border-radius:18px;padding:12px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 12px 30px -8px #051c2073}
+.lock{flex:1;background:#06292D;color:#fff;display:flex;flex-direction:column;position:relative}
+.lock .clk{text-align:center;padding-top:34px}
+.lock .clk .d{font-size:16px;font-weight:500;color:#BFE6E6}
+.lock .clk .t{font:600 84px/1 var(--fn);letter-spacing:-.01em}
+.noti{margin:0 12px 10px;background:#ffffff26;border-radius:20px;padding:13px 14px;display:flex;gap:12px;align-items:flex-start}
+.noti .app{width:38px;height:38px;border-radius:10px;background:#fff;display:grid;place-items:center;flex:none}
+.noti b{font-size:16px}.noti p{font-size:14px;color:#DDF1F1;line-height:1.45}
+.noti time{font-size:12px;color:#BFE6E6;margin-left:auto;flex:none}
+
+/* 時刻表格 */
+.tt{background:var(--w);font-family:var(--fn);font-variant-numeric:tabular-nums}
+.tt .r{display:grid;grid-template-columns:44px 1fr;min-height:34px;box-shadow:inset 0 -1px 0 var(--line)}
+.tt .r>b{background:var(--pt);color:var(--pd);font-weight:700;font-size:18px;display:grid;place-items:center}
+.tt .r>div{display:flex;flex-wrap:wrap;gap:2px 0;padding:6px 8px;align-items:center}
+.tt .r span{width:31px;text-align:center;font-size:16px;font-weight:500;line-height:1.35;border-radius:6px}
+.tt .r span.past{color:var(--mut);font-weight:400}
+.tt .r span.nx{background:var(--ps);color:#fff;font-weight:700}
+.tt .r span.x,.tt-x{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.tt .r.cur>b{background:var(--ps);color:#fff}
+
+/* 發車看板 */
+.led{background:#07191C;color:#E7F1F1;border-radius:14px;margin:12px;padding:6px 0;font-size:14px}
+.led .r{display:grid;grid-template-columns:50px 66px 1fr 58px;gap:8px;align-items:center;padding:9px 14px}
+.led .r+.r{box-shadow:inset 0 1px 0 #ffffff14}
+.led .hd{font-size:12px;color:#8CA3A6;padding-block:6px}
+.led .tm{font:700 18px var(--fn);color:#7ADADC}
+.led .ty{font-weight:700}.led .ty.ex{color:#FFC24A}
+.led .pf{font:700 18px var(--fn);text-align:center;background:#ffffff1a;border-radius:6px}
+.led .stt{font-size:13px;font-weight:700;text-align:right;color:#66D08E}
+.led .stt.late{color:#FF948B}
+
+/* 其他 */
+.cars{display:flex;gap:3px;padding:0 16px}
+.cars div{flex:1;height:56px;border-radius:8px;background:var(--c);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font:700 16px var(--fn);color:var(--ct,#fff);position:relative}
+.cars div small{font:500 12px var(--f)}
+.cars div.best{box-shadow:0 0 0 3px var(--w),0 0 0 5px var(--p)}
+.meter{height:12px;border-radius:6px;background:var(--line);overflow:hidden;position:relative}
+.meter i{display:block;height:100%;border-radius:6px;background:var(--ps)}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px 44px;gap:8px}
+.empty .ring{width:92px;height:92px;border-radius:50%;background:var(--pt);color:var(--p);display:grid;place-items:center;margin-bottom:10px}
+.empty h3{font-size:18px;font-weight:900}.empty p{font-size:14px;color:var(--sub);line-height:1.6}
+.alert{display:flex;gap:10px;align-items:flex-start;padding:11px 14px;font-size:13px;line-height:1.5;background:var(--wat);color:var(--wa)}
+.alert.ba{background:var(--bat);color:var(--ba)}.alert.p{background:var(--pt);color:var(--pd)}
+.alert b{font-weight:700}
+.kv{display:grid;grid-template-columns:repeat(3,1fr);background:var(--w)}
+.kv div{padding:12px 6px;text-align:center}
+.kv div+div{box-shadow:inset 1px 0 0 var(--line)}
+.kv dt{font-size:12px;color:var(--sub)}
+.kv dd{font:700 22px var(--fn)}
+.kv dd small{font:700 12px var(--f);margin-left:2px}
+.wheel{display:flex;justify-content:center;gap:10px;padding:4px 0 10px;position:relative;font-family:var(--fn)}
+.wheel::before{content:'';position:absolute;left:28px;right:28px;top:50%;height:48px;margin-top:-27px;border-radius:12px;background:var(--pt)}
+.wheel ul{position:relative;text-align:center;min-width:64px}
+.wheel li{height:44px;line-height:44px;font-size:18px;color:var(--mut);font-weight:500}
+.wheel li.on{font-size:26px;font-weight:700;color:var(--pd);height:48px;line-height:48px}
+.wheel li.far{font-size:16px}
+.wall{flex:1;background:linear-gradient(165deg,#0A5A61 0%,#0E3F58 55%,#123A3A 100%);color:#fff;padding:54px 18px 0;display:flex;flex-direction:column;gap:14px}
+.wg{background:#fff;color:#0D2A2F;border-radius:22px;padding:14px;box-shadow:0 10px 24px -10px #0006}
+.wg.dk{background:#0B2428;color:#E7F1F1}
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:18px 0;justify-items:center;margin-top:4px}
+.apps i{width:58px;height:58px;border-radius:15px;background:#ffffff2e}
+.cd{font:700 26px/1 var(--fn);color:var(--ink);white-space:nowrap;display:inline-block}
+.cd small{font:700 12px var(--f);margin-left:2px}
+.cd.soon{color:var(--p)}
+.cd+span,.r .live+span{display:block;font-size:12px;margin-top:3px;white-space:nowrap}
+.rad{width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--ctl);flex:none;position:relative}
+.rad::before{content:'';position:absolute;inset:-10px}
+.rad.on{box-shadow:inset 0 0 0 7.5px var(--ps)}
+.num{width:26px;height:26px;border-radius:50%;background:var(--pt);color:var(--pd);font:700 14px var(--fn);display:grid;place-items:center;flex:none;margin:0 5px}
+.row.off .t{color:var(--mut);font-weight:500}.row.off .s{color:var(--mut)}
+.row.sel{background:var(--pt2)}
+.day{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:700;box-shadow:inset 0 0 0 1.5px var(--ctl);color:var(--sub)}
+.day.on{background:var(--ps);color:#fff;box-shadow:none}
+.fldl{display:flex;align-items:center;height:50px;border-radius:12px;background:var(--bg);padding:0 14px;font-size:16px;font-weight:700}
+.dir2{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);box-shadow:0 1px 0 var(--line)}
+.dir2>div{background:var(--w);padding:14px 16px}
+.sl{height:6px;border-radius:3px;background:var(--line);position:relative;margin:16px 0 8px}
+.sl i{position:absolute;left:0;top:0;height:100%;border-radius:3px;background:var(--ps)}
+.sl b{position:absolute;top:-11px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0005,inset 0 0 0 2px var(--ps);margin-left:-14px}
+.grow{min-height:0}
+
+/* 結論：接得上／需快步／接不上 */
+.vd{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px 0 8px;border-radius:8px;font-size:14px;font-weight:700;white-space:nowrap;flex:none}
+.vd.ok,.vh.ok{background:var(--okt);color:var(--ok)}.vd.wa,.vh.wa{background:var(--wat);color:var(--wa)}.vd.ba,.vh.ba{background:var(--bat);color:var(--ba)}
+.vd.q,.vh.q{background:var(--w2);color:var(--sub);box-shadow:inset 0 0 0 1px var(--line)}
+.vh{display:flex;align-items:center;gap:12px;padding:13px 16px}
+.vh>i{width:34px;height:34px;border-radius:50%;background:currentColor;display:grid;place-items:center;flex:none}
+.vh>i svg{color:var(--w)}
+.vh b{display:block;font-size:18px;font-weight:900;line-height:1.3}
+.vh span{display:block;font-size:13px;color:var(--ink);line-height:1.45;margin-top:1px}
+.card>.vh:first-child{border-radius:16px 16px 0 0}
+.dots{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 0 0;font-size:12px;color:var(--mut)}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--ctl)}
+.dots i.on{width:18px;border-radius:3px;background:var(--p)}
+.dots span{margin-left:6px}
+.auto{flex:1;display:flex;align-items:center;font-size:13px;line-height:1.4;min-width:0}
+.auto .live{color:var(--sub);font-weight:500}.auto .pulse{color:var(--p)}
+/* 點擊區：外觀較小的控制項，以透明範圍補足到 44px */
+.chip::before,.mini::before,.seg a::before,.hero .od a::before{content:'';position:absolute;inset:-6px -2px}
+.band a::before{content:'';position:absolute;inset:-13px -10px}
+.sl b::before{content:'';position:absolute;inset:-8px}
+</style>
+</head>
+<body>
+<header class="g-head">
+  <div class="g-brand">
+    <svg class="g-logo" viewBox="0 0 46 46" aria-hidden="true"><rect width="46" height="46" rx="13" fill="#fff"/><path d="M12 33 L23 13 L34 28" fill="none" stroke="#00777F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="33" r="5.2" fill="#17803F"/><circle cx="23" cy="13" r="5.2" fill="#00777F"/><circle cx="34" cy="28" r="5.2" fill="#1763CF"/></svg>
+    <div class="g-word">順搭<small>SHUNDA · 雙北轉乘接力</small></div>
+    <h1>手機畫面總覽<span>公車 × 捷運 × 臺鐵　重新規劃版 · 只保留官方資料做得到的功能</span></h1>
+    <div class="g-count"><b id="count"></b>個畫面<br>點擊放大 · 有 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M7 8.5L12 4l5 4.5M7 15.5L12 20l5-4.5"/></svg> 的畫面可捲動</div>
+  </div>
+  <dl class="g-plan">
+    <div><dt>定位</dt><dd>雙北通勤族的轉乘 APP。把 <b>公車、捷運、臺鐵</b> 的即時動態收在同一條路線上，不必在三個 APP 之間切換。</dd></div>
+    <div><dt>主打　點到點即時接力</dt><dd>設定一組起訖點，依搭乘順序逐段顯示即時到站與<b>轉乘緩衝</b>；前一段誤點時，立刻提出改接方案。
+      <div class="g-demo"><i><b style="background:#3F565C">1</b>公車 123</i><em>接得上</em><i><b style="background:#1F3B63">2</b>臺鐵 汐止站</i><em>接得上</em><i><b style="background:#0070BD">3</b>板南線 南港站</i></div></dd></div>
+    <div><dt>色彩角色</dt><dd><div class="g-sw"><span style="--c:#00777F"><b>藍綠　主色</b>品牌、動作、即時</span><span style="--c:#17803F"><b>綠　輔色</b>接得上、準點</span><span style="--c:#1763CF"><b>藍　輔色</b>捷運系統、你的位置</span></div><div class="g-rule">路線一律用官方線色；公車與臺鐵靠圖示輪廓和文字區分。橘色只代表需快步，紅色只代表接不上。</div></dd></div>
+  </dl>
+</header>
+<div class="g-bar">
+  <div class="g-filters"></div>
+  <div class="g-ctl"><button id="fit"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1" width="5" height="5" rx="1"/><rect x="10" y="1" width="5" height="5" rx="1"/><rect x="1" y="10" width="5" height="5" rx="1"/><rect x="10" y="10" width="5" height="5" rx="1"/></svg><span>一屏全覽</span></button><button id="smaller" class="pm" aria-label="縮小">−</button><span id="percent"></span><button id="bigger" class="pm" aria-label="放大">＋</button></div>
+</div>
+<main></main>
+<section class="g-pend" style="--tone:#48606A"><div class="g-group"><h2>待官方資料確認<small>8</small></h2><p>這些功能需要的資料，官方目前沒有開放，所以已經從畫面拿掉。確認官方提供之後，可以依「原本出現的畫面」加回去。</p></div>
+<div class="g-mxw"><table class="g-pd"><thead><tr><th scope="col">功能</th><th scope="col">缺少的資料</th><th scope="col">可洽詢單位</th><th scope="col">原本出現的畫面</th><th scope="col">目前畫面的處理</th></tr></thead><tbody>
+<tr><th scope="row">臺鐵停靠月台</th><td>各班次實際停靠的月台。交通部 TDX 的臺鐵即時看板有月台欄位，但目前是空的。</td><td>臺鐵公司、交通部 TDX</td><td>接力詳情、候車與乘車導引、轉乘導引、鎖定畫面通知、臺鐵車站發車看板、臺鐵時刻</td><td>只顯示方向（南下／北上），請使用者看站內看板。</td></tr>
+<tr><th scope="row">捷運車廂擁擠度、建議車廂</th><td>各車廂的即時擁擠程度。北捷自家 APP 有，但沒有對外開放。</td><td>臺北捷運公司</td><td>「月台與車廂擁擠度」整張畫面、捷運車站、接力詳情、直達行程、搜尋的「避開擁擠」、偏好設定的「避開擁擠車廂」</td><td>整張畫面與相關選項都移除。</td></tr>
+<tr><th scope="row">公車車內擁擠度</th><td>車上人數或座位狀態（尚有座位／擁擠）。</td><td>臺北市公共運輸處、新北市交通局</td><td>公車站牌、車輛位置、接力詳情</td><td>只保留低地板標示。</td></tr>
+<tr><th scope="row">電梯、電扶梯即時狀態</th><td>設備目前運作中或停用。現有資料只有檢修排程與不定期的異常公告。</td><td>臺北捷運公司、臺鐵公司</td><td>出口與電梯、無障礙動線</td><td>只顯示電梯位置，並提醒留意車站現場公告。</td></tr>
+<tr><th scope="row">建議候車車廂</th><td>每一站的電梯、電扶梯對應到第幾車、第幾個車門。沒有官方資料集，也可以自己逐站調查。</td><td>臺北捷運公司、臺鐵公司</td><td>接力詳情、轉乘導引、無障礙動線</td><td>移除。</td></tr>
+<tr><th scope="row">跨營運單位的站內步行時間</th><td>站內轉乘動線與實際步行時間，例如臺鐵南港站到捷運南港站。也可以自己逐站量測。</td><td>臺鐵公司、臺北捷運公司</td><td>所有轉乘緩衝的計算</td><td><b>沒有移除。</b>這是接力功能的計算基礎，畫面改標「時間依距離估算」。</td></tr>
+<tr><th scope="row">TPASS 個人搭乘累計</th><td>記名卡的個人搭乘紀錄與金額，需要使用者授權。</td><td>悠遊卡公司、一卡通公司、交通部</td><td>TPASS 月票試算、月票已回本、抵達目的地、桌面小工具、「我的」分頁</td><td>改成手動輸入條件的試算；「月票已回本」畫面移除，小工具改放末班車。</td></tr>
+<tr><th scope="row">公車改道增加的時間</th><td>改道路段與影響時間的結構化資料。目前改道只有文字公告。</td><td>臺北市公共運輸處、新北市交通局</td><td>營運快訊與改道、「我的」分頁</td><td>只顯示公告內容與可以改搭的運具，不顯示預估分鐘數。</td></tr>
+</tbody></table></div><p class="g-pn">資料現況於 2026/12/11 以公開網頁查詢，未實際申請金鑰逐一核對欄位。定規格前建議再向各單位確認一次。</p></section>
+<div id="viewer" hidden role="dialog" aria-modal="true" aria-label="畫面預覽">
+  <button class="v-close" aria-label="關閉"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div class="v-act"><button id="prev" aria-label="上一張"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button><strong></strong><button id="next" aria-label="下一張"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button><button id="real" class="v-txt">實際大小</button></div>
+  <div class="g-frame"></div>
+</div>
+<script>
+
+/* ───────── 圖示（24 格線、同一筆畫粗細） ───────── */
+const I={
+bus:'<rect x="2.5" y="5.5" width="19" height="11.5" rx="2.5"/><path d="M2.5 11h19M9 5.5V11M15 5.5V11"/><circle cx="7.5" cy="18" r="1.9" fill="currentColor" stroke="none"/><circle cx="16.5" cy="18" r="1.9" fill="currentColor" stroke="none"/>',
+mrt:'<rect x="5.5" y="3" width="13" height="15" rx="5"/><path d="M5.5 11.5h13M9 18l-2 3M15 18l2 3"/><circle cx="9" cy="14.7" r=".7" fill="currentColor"/><circle cx="15" cy="14.7" r=".7" fill="currentColor"/>',
+rail:'<rect x="6" y="7" width="12" height="10.5" rx="2"/><path d="M9 7l3-3.5L15 7M6 12.5h12M9.5 17.5L7.5 21M14.5 17.5l2 3.5M8.2 19.5h7.6"/><circle cx="9.3" cy="15" r=".6" fill="currentColor"/><circle cx="14.7" cy="15" r=".6" fill="currentColor"/>',
+walk:'<circle cx="12.5" cy="4.3" r="1.7"/><path d="M8 21l2.5-6.5-2-2.5 1.3-4.5 3.2.800 1.8 3 3 1M14 21l-1.2-5-2.3-2"/>',
+swap:'<path d="M8 4.5v15M8 4.5L4.8 7.7M8 4.5l3.2 3.2M16 19.5v-15M16 19.5l-3.2-3.2M16 19.5l3.2-3.2"/>',
+pin:'<path d="M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10.3" r="2.3"/>',
+clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+star:'<path d="M12 3.8l2.5 5.2 5.7.800-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.800z"/>',
+bell:'<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2H5z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
+chev:'<path d="M9.5 5.5L16 12l-6.5 6.5"/>',
+back:'<path d="M14.5 5.5L8 12l6.5 6.5"/>',
+down:'<path d="M5.5 9.5L12 16l6.5-6.5"/>',
+up:'<path d="M5.5 14.5L12 8l6.5 6.5"/>',
+search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+map:'<path d="M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/>',
+home:'<path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5.5h4V20"/>',
+work:'<rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M9 8h1.5M13.5 8H15M9 12h1.5M13.5 12H15M10.5 20.5V17h3v3.5"/>',
+user:'<circle cx="12" cy="8" r="3.7"/><path d="M4.5 20.5c.800-4 3.7-6 7.5-6s6.7 2 7.5 6"/>',
+gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.7M12 18.5v2.7M2.8 12h2.7M18.5 12h2.7M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9"/>',
+alert:'<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".8" fill="currentColor"/>',
+info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r=".8" fill="currentColor"/>',
+lift:'<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M12 3.5v17M8.5 10l-1.5 2.2h3zM15.5 14l-1.5-2.2h3z"/>',
+wheel:'<circle cx="11" cy="4.5" r="1.6"/><path d="M11 8v6h5l2.5 4.5M11 10.5h4.5"/><path d="M8.3 11.8a5 5 0 1 0 6.9 6.2"/>',
+exit:'<path d="M10 4H5.5v16H10"/><path d="M10 12h10M16.5 8.5L20 12l-3.5 3.5"/>',
+offline:'<path d="M3.5 3.5l17 17"/><path d="M4.5 12.5a10.5 10.5 0 0 1 3.7-2.5M19.5 12.5a10.5 10.5 0 0 0-7-3.2M8.2 16a5.5 5.5 0 0 1 3.3-1.5"/><circle cx="12" cy="19.3" r=".8" fill="currentColor"/>',
+refresh:'<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>',
+plus:'<path d="M12 5v14M5 12h14"/>',
+check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+x:'<path d="M6 6l12 12M18 6L6 18"/>',
+locate:'<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 2.5V6M12 18v3.5M2.5 12H6M18 12h3.5"/>',
+filter:'<path d="M4 7h9M18.5 7H20M4 17h1.5M11 17h9"/><circle cx="15.7" cy="7" r="2.2"/><circle cx="8.3" cy="17" r="2.2"/>',
+moon:'<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
+ticket:'<path d="M3.5 8a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6.5v11" stroke-dasharray="2 2.6"/>',
+dl:'<path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14"/>',
+ppl:'<circle cx="12" cy="7.5" r="3"/><path d="M6 20c.500-4 2.8-6 6-6s5.5 2 6 6z"/>',
+more:'<circle cx="5.5" cy="12" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="18.5" cy="12" r="1.1" fill="currentColor"/>',
+share:'<path d="M12 15V4M8 7.5L12 4l4 3.5M6 12v7.5h12V12"/>',
+relay:'<path d="M6 17.5L12 7l6.5 8.5"/><circle cx="6" cy="17.5" r="2.4" fill="currentColor"/><circle cx="12" cy="7" r="2.4" fill="currentColor"/><circle cx="18.5" cy="15.5" r="2.4" fill="currentColor"/>',
+live:'<circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14"/>',
+net:'<path d="M5.5 6.5h8a4 4 0 0 1 0 8h-3a3 3 0 0 0 0 6h8"/><circle cx="5.5" cy="6.5" r="2"/><circle cx="18.5" cy="20.5" r="2" transform="translate(0 -2.5)"/>',
+flag:'<path d="M6 21V4M6 5h11.5l-2.3 3.5 2.3 3.5H6"/>',
+bolt:'<path d="M13 3L5.5 13.5H11L10 21l8.5-11H13z"/>',
+coin:'<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.600-1-1.6-1.5-2.8-1.5-1.7 0-2.9.900-2.9 2.2 0 3 5.9 1.4 5.9 4.4 0 1.3-1.3 2.2-3 2.2-1.3 0-2.5-.600-3-1.7M12 6v1.7M12 16.5V18"/>',
+list:'<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.8" cy="6.5" r=".9" fill="currentColor"/><circle cx="4.8" cy="12" r=".9" fill="currentColor"/><circle cx="4.8" cy="17.5" r=".9" fill="currentColor"/>',
+edit:'<path d="M4.5 19.5l1-4.5L16 4.5l3.5 3.5L9 18.5z"/><path d="M13.5 7l3.5 3.5"/>',
+trash:'<path d="M5 7h14M9.5 7V4.5h5V7M7 7l.800 13h8.4L17 7M10.5 11v5.5M13.5 11v5.5"/>',
+navi:'<path d="M12 3.5l7 16.5-7-4-7 4z"/>',
+stairs:'<path d="M4 19.5h4v-4h4v-4h4v-4h4"/>',
+vib:'<rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4.5 9v6M19.5 9v6M2 10.5v3M22 10.5v3" stroke-width="1.6"/>',
+pinned:'<path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7.5"/>',
+grid:'<rect x="4" y="4" width="7" height="7" rx="1.7"/><rect x="13" y="4" width="7" height="7" rx="1.7"/><rect x="4" y="13" width="7" height="7" rx="1.7"/><rect x="13" y="13" width="7" height="7" rx="1.7"/>',
+arrow:'<path d="M4.5 12h14.5M13.5 6.5L19 12l-5.5 5.5"/>',
+seat:'<path d="M7 4.5v9h8.5a2 2 0 0 1 2 2V20M7 13.5V20M4.5 9.5h5"/>',
+};
+const ic=(n,s=20,c='')=>`<svg class="ic ${c}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${s<=15?2.2:1.9}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]||''}</svg>`;
+const MARK=`<svg viewBox="0 0 46 46" aria-hidden="true"><rect width="46" height="46" rx="13" fill="#fff"/><path d="M12 33 L23 13 L34 28" fill="none" stroke="#00777F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="33" r="5.2" fill="#17803F"/><circle cx="23" cy="13" r="5.2" fill="#00777F"/><circle cx="34" cy="28" r="5.2" fill="#1763CF"/></svg>`;
+const chev=()=>ic('chev',18,'chev');
+
+/* ───────── 基礎元件 ───────── */
+const sb=t=>`<div class="sb"><span>${t}</span><svg width="68" height="14" viewBox="0 0 68 14" fill="currentColor" aria-hidden="true"><path d="M1 13V9.5h3V13zm5 0V7h3v6zm5 0V4.5h3V13zm5 0V1.5h3V13z"/><path d="M31.5 4.2c-3 0-5.6 1.2-7.5 3l1.7 1.8a8.3 8.3 0 0 1 11.6 0L39 7.2a10.8 10.8 0 0 0-7.5-3zm0 4.3c-1.7 0-3.3.700-4.4 1.8l4.4 4.2 4.4-4.2a6.3 6.3 0 0 0-4.4-1.8z"/><rect x="44.5" y="2" width="20" height="10.5" rx="3" fill="none" stroke="currentColor" stroke-opacity=".5"/><rect x="46.3" y="3.8" width="14" height="6.9" rx="1.5"/><path d="M66 5.5v3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-opacity=".5"/></svg></div>`;
+const ib=(n,c='')=>`<a class="ib ${c}">${ic(n,22)}</a>`;
+const ab=(title,{sub='',back=true,right=[]}={})=>`<div class="ab">${back?ib('back'):'<span style="width:12px"></span>'}<h1>${title}${sub?`<small>${sub}</small>`:''}</h1>${right.map(r=>Array.isArray(r)?ib(r[0],r[1]):ib(r)).join('')}</div>`;
+const brandBar=()=>`<div class="ab"><div class="brand">${MARK}順搭<small>${ic('pin',13)}汐止區</small></div>${ib('search')}${ib('bell','dot')}</div>`;
+const TABS=[['relay','接力','relay'],['route','規劃','swap'],['board','即時','live'],['net','路線','net'],['me','我的','user']];
+const tb=on=>`<nav class="tb">${TABS.map(([k,l,i])=>`<a class="${k===on?'on':''}">${ic(i,23)}${l}</a>`).join('')}</nav>`;
+function ph({t='8:15',dark,top='',body='',cta='',tab='',over='',bc=''}){
+  return `<div class="ph${dark?' dark':''}">${top===false?'':`<div class="top">${sb(t)}${top}</div>`}<div class="bd ${bc}">${body}</div>${cta?`<div class="cta">${cta}</div>`:''}${tab?tb(tab):''}${over}</div>`;
+}
+const LN={R:['淡水信義線','#E3002C'],BL:['板南線','#0070BD'],G:['松山新店線','#008659'],O:['中和新蘆線','#F8B61C','#3A2A00'],BR:['文湖線','#C48C31','#2B1C00'],Y:['環狀線','#FFDB00','#3A3000'],A:['機場捷運','#8246AF'],V:['淡海輕軌','#C8366B'],K:['安坑輕軌','#B8A36C','#2E2710']};
+const ln=(k,name=true)=>`<span class="ln" style="--lc:${LN[k][1]}${LN[k][2]?`;--lt:${LN[k][2]}`:''}"><b>${k}</b>${name?LN[k][0]:''}</span>`;
+const LK=Object.fromEntries(Object.entries(LN).map(([k,v])=>[v[0],k]));
+const bus=(n,o)=>`<span class="lb m-bus${o?' o':''}">${ic('bus',14)}<span class="n">${n}</span></span>`;
+const tra=(t,o)=>`<span class="lb m-tra${o?' o':''}">${ic('rail',14)}${t}</span>`;
+const mrt=(t)=>`<span class="lb m-mrt">${ic('mrt',14)}${t}</span>`;
+const tag=(c,t,i)=>`<span class="tag ${c}">${i?ic(i,13):''}${t}</span>`;
+const TP=`<span class="tag tp">TPASS</span>`;
+const N=t=>`<span class="n">${t}</span>`;
+const band=(t,r='')=>`<div class="band"><span>${t}</span>${r?`<a>${r}</a>`:''}</div>`;
+const row=({i,icn,m='',t,s='',r='',c=true,av='',cls=''})=>`<div class="row ${icn?'ind':''} ${cls}">${icn?`<span class="av ${m} ${av}">${ic(icn,20)}</span>`:(i||'')}<div class="grow"><div class="t">${t}</div>${s?`<div class="s">${s}</div>`:''}</div>${r?`<div class="r">${r}</div>`:''}${c?chev():''}</div>`;
+const seg=(items,on)=>`<div class="seg">${items.map((x,k)=>`<a class="${k===on?'on':''}">${x}</a>`).join('')}</div>`;
+const tabs=(items,on)=>`<div class="tabs">${items.map((x,k)=>`<a class="${k===on?'on':''}">${x}</a>`).join('')}</div>`;
+const chips=(items,on,more)=>`<div class="chips${more?' more':''}">${items.map((x,k)=>`<a class="chip ${k===on?'on':''}">${x}</a>`).join('')}</div>`;
+const btn=(t,c='',i='')=>`<a class="btn ${c}">${i?ic(i,20):''}${t}</a>`;
+const note=(t='示範資料 · 票價、站點與時間僅供介面預覽')=>`<p class="note">${t}</p>`;
+const live=(t,c='')=>`<span class="live ${c}"><i class="pulse"></i>${t}</span>`;
+const sw=on=>`<span class="sw ${on?'on':''}"></span>`;
+const scrim=(h)=>`<div class="scrim"><div class="sheet">${h}</div></div>`;
+/* 結論：一律「圖示＋文字」，不只靠顏色 */
+const VI={ok:'check',wa:'bolt',ba:'x',q:'clock'};
+const vd=(c,t,i)=>`<span class="vd ${c}">${ic(i||VI[c],15)}${t}</span>`;
+const vh=(c,t,s='',i)=>`<div class="vh ${c}"><i>${ic(i||VI[c],18)}</i><div class="grow"><b>${t}</b>${s?`<span>${s}</span>`:''}</div></div>`;
+
+/* ───────── 接力鏈（主打元件） ───────── */
+function relay(items,{compact}={}){
+  let n=0;
+  return `<div class="rl">${items.map(x=>{
+    if(x.link)return `<div class="lk">${x.link[1]?vd(x.link[1],x.link[2])+`<span class="how">${x.link[0]}</span>`:ic(x.icon||'walk',15)+`<span>${x.link[0]}</span>`}</div>`;
+    if(x.end)return `<div class="leg end"><span class="no">${ic('flag',15)}</span><div><div class="stn" style="margin-top:3px">${x.end}</div>${x.meta?`<div class="meta">${x.meta}</div>`:''}</div><div class="eta t"><b>${x.eta}</b><span>${x.es||'抵達'}</span></div></div>`;
+    n++;
+    return `<div class="leg m-${x.m}${x.l?' l-'+x.l:''} ${x.st||''}"><span class="no">${x.st==='done'?ic('check',15):n}</span><div><div class="h">${x.badge}<span class="dir">${x.dir||''}</span></div><div class="stn">${x.stn}${x.sub?`<small>${x.sub}</small>`:''}</div>${!compact&&x.meta?`<div class="meta">${x.meta}</div>`:''}</div><div class="eta ${x.eta.length>3?'t':''}"><b class="${x.ec||''}">${x.eta}${x.unit?`<small>${x.unit}</small>`:''}</b>${x.lv?live(x.lv,x.lc):''}${x.es&&!(compact&&x.lv)?`<span>${x.es}</span>`:''}</div></div>`;
+  }).join('')}</div>`;
+}
+const hop=(n,m,l,k)=>`<span class="hop m-${m}${k?' l-'+k:''}"><i>${n}</i><b>${l}</b></span>`;
+const rstrip=hops=>`<div class="rs">${hops.map((h,k)=>(k?`<span class="arr">${ic('chev',13)}</span>`:'')+hop(k+1,h[0],h[1],h[2])).join('')}</div>`;
+const R3=(o={})=>[
+  {m:'bus',badge:bus('123'),dir:'往 汐止火車站',stn:'汐止區公所',sub:'步行 2 分',meta:'4 站 · 7 分　→ 汐止火車站',eta:'3',unit:'分',lv:'接近中',es:'下一班 11 分',st:'now',...o[0]},
+  {link:['步行 3 分','ok','接得上 · 緩衝 3 分'],...o[1]},
+  {m:'tra',badge:tra('區間車 '+N('1142')),dir:'往 樹林',stn:'汐止',sub:'南下',meta:'2 站 · 8 分　→ 南港',eta:'08:31',es:'準點',...o[2]},
+  {link:['站內 3 分','ok','接得上 · 緩衝 3 分'],...o[3]},
+  {m:'mrt',l:'BL',badge:ln('BL'),dir:'往 頂埔',stn:'南港',sub:'月台 1',meta:'4 站 · 8 分　→ 市政府',eta:'08:45',es:'約 4 分一班',...o[4]},
+  {link:['3 號出口 · 步行 4 分'],...o[5]},
+  {end:'公司',meta:'松仁路 · 市政府站旁',eta:'08:57',es:'共 42 分',...o[6]},
+];
+
+/* ───────── 行程時間軸 ───────── */
+function tl(items){
+  return `<div class="tl">${items.map(x=>x.s
+    ?`<div class="s ${x.cls||''}"><span class="tm">${x.s[0]}${x.late?`<small>${x.late}</small>`:''}</span><i class="nd"></i><span class="nm">${x.s[1]}${x.s[2]?`<small>${x.s[2]}</small>`:''}</span><span>${x.r||''}</span></div>`
+    :`<div class="l m-${x.m}${x.l?' l-'+x.l:''}"><span class="du">${x.du||''}</span><i class="bar"></i><div class="c">${x.h}${x.x?`<div class="x">${x.x}</div>`:''}${x.x2?`<div class="x">${x.x2}</div>`:''}${x.act?`<div class="act">${x.act.map(a=>`<a class="mini">${a}</a>`).join('')}</div>`:''}</div></div>`).join('')}</div>`;
+}
+
+/* ───────── 搜尋結果卡 ───────── */
+const SG={walk:n=>`<span class="sg m-walk">${ic('walk',14)}${n}</span>`};
+function rc(r){
+  return `<a class="rc"><div class="hd">${(r.st||[]).map(s=>`<span class="st">${{fa:'快',fe:'少',ch:'省'}[s]}</span>`).join('')}<span class="tm">${r.dep}<i>→</i>${r.arr}</span><span class="du"><b>${r.min}</b>分</span></div>
+  <div class="strip">${r.segs.map(s=>s[0]==='walk'?SG.walk(s[1]):`<span class="sg m-${s[0]}${LK[s[1]]?' l-'+LK[s[1]]:''}" style="flex:${s[2]||1}">${ic(s[0]==='bus'?'bus':s[0]==='tra'?'rail':'mrt',14)}${s[1]}</span>`).join(`<span class="c-sub" style="display:flex">${ic('chev',11)}</span>`)}</div>
+  <div class="lv">${r.lv}</div><div class="ft"><span>${r.ft}</span><b>$${r.fare}</b>${TP}</div></a>`;
+}
+
+/* ───────── 停靠站清單 ───────── */
+const stops=(m,items)=>`<ul class="stops m-${m}">${items.map(s=>`<li class="${s[2]||''}"><span class="tm">${s[0]}</span><i></i><span>${s[1]}</span><span>${s[3]||''}</span>${s[4]?`<span class="veh">${ic(m==='bus'?'bus':m==='tra'?'rail':'mrt',15)}</span>`:''}</li>`).join('')}</ul>`;
+
+/* ───────── 地圖（SVG 幾何） ───────── */
+function map(h,ov='',{rot=-9,labels=['大同路','新台五路','忠孝東路'],river=true}={}){
+  const hz=[150,250,335,430,520,610].map((y,k)=>`<path d="M-90 ${y}H480" stroke-width="${k%2?11:5}"/>`).join('');
+  const vt=[-20,55,130,205,285,360,440].map((x,k)=>`<path d="M${x} -90V760" stroke-width="${k%3===1?11:5}"/>`).join('');
+  return `<svg viewBox="0 0 390 ${h}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="390" height="${h}" fill="#DFE9EB"/>
+  <g transform="rotate(${rot} 195 ${h/2})"><rect x="140" y="345" width="56" height="76" rx="8" fill="#CBE7D3"/><rect x="296" y="162" width="56" height="80" rx="8" fill="#CBE7D3"/><rect x="-10" y="440" width="58" height="72" rx="8" fill="#CBE7D3"/>
+  <g stroke="#fff" fill="none" stroke-linecap="round">${hz}${vt}<path d="M-60 560L330 -60" stroke-width="8"/></g>
+  ${river?'<path d="M-80 96C40 60 110 128 200 104S330 30 470 70" stroke="#C3DCEE" stroke-width="34" fill="none"/>':''}
+  <path d="M-80 302C60 290 170 286 300 270S420 250 480 246" stroke="#8FA5AA" stroke-width="3.5" fill="none"/><path d="M-80 302C60 290 170 286 300 270S420 250 480 246" stroke="#fff" stroke-width="1.5" stroke-dasharray="7 7" fill="none"/>
+  <g font-size="12" fill="#5E777C" font-family="inherit" font-weight="500"><text x="212" y="242">${labels[0]}</text><text x="64" y="424">${labels[1]}</text><text x="292" y="514">${labels[2]}</text></g></g>${ov}</svg>`;
+}
+const mRoute=(d,c='#00777F',dash='')=>`<path d="${d}" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${c}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" ${dash?`stroke-dasharray="${dash}"`:''}/>`;
+const mDot=(x,y,c='#00777F',r=7)=>`<circle cx="${x}" cy="${y}" r="${r+3}" fill="#fff"/><circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+const mPin=(x,y,c='#0D2A2F',t='')=>`<path d="M${x} ${y}c-9-10-14-16-14-23a14 14 0 0 1 28 0c0 7-5 13-14 23z" fill="${c}" stroke="#fff" stroke-width="2.5"/>${t?`<text x="${x}" y="${y-18}" text-anchor="middle" font-size="12" font-weight="700" fill="#fff" font-family="var(--fn)">${t}</text>`:`<circle cx="${x}" cy="${y-23}" r="4.5" fill="#fff"/>`}`;
+const mLab=(x,y,t,c='#0D2A2F')=>`<g font-size="12" font-weight="700" font-family="inherit"><text x="${x}" y="${y}" stroke="#fff" stroke-width="4" stroke-linejoin="round" fill="#fff">${t}</text><text x="${x}" y="${y}" fill="${c}">${t}</text></g>`;
+const mMe=(x,y)=>`<circle cx="${x}" cy="${y}" r="20" fill="#1763CF" opacity=".16"/><circle cx="${x}" cy="${y}" r="8" fill="#1763CF" stroke="#fff" stroke-width="3"/>`;
+const mVeh=(x,y,c,t)=>`<g transform="translate(${x} ${y})"><rect x="-20" y="-13" width="40" height="26" rx="8" fill="${c}" stroke="#fff" stroke-width="2.5"/><text y="5" text-anchor="middle" font-size="14" font-weight="700" fill="#fff" font-family="var(--fn)">${t}</text></g>`;
+
+/* ───────── 整合路網（示意圖） ───────── */
+function net({sel=[],hl=''}={}){
+  /* 中央區域（y 200–400）縱向拉開 1.3 倍，站名才不會互相擠在一起 */
+  const gy=y=>Math.round((y<=200?y:y<=400?200+(y-200)*1.3:y+60)*10)/10;
+  const P=d=>d.replace(/([MLV])(-?[\d.]+)(?: (-?[\d.]+))?/g,(m,c,a,b)=>c==='V'?'V'+gy(+a):c+a+' '+gy(+b));
+  const L=[['R','M60 70L115 125L150 160V350H305'],['BL','M14 374L33 355L88 300H355'],['G','M285 278L252 245H118V322L146 350H150V385L185 420V512'],['O','M88 447L150 385L185 350L204 331V220H122'],['BR','M340 450H301L236 385V200L261 175H330L355 200V300'],['Y','M33 239V400L60 427H150L185 462'],['A','M150 266H60L14 220']];
+  const st=[[60,70,'淡水',9,4],[115,125,'北投',9,5],[150,170,'士林',9,4],[150,220,'民權西路',7,-7],[122,220,'大橋頭',0,-9,'middle'],[150,245,'中山',7,-6],[118,245,'北門',-8,-6,'end'],[204,245,'松江南京',-7,15,'end'],[236,245,'南京復興',7,-7],[285,278,'松山',4,-8],[118,300,'西門',-6,16,'end'],[204,300,'忠孝新生',-6,16,'end'],[236,300,'忠孝復興',6,-8],[283,300,'市政府',0,16,'middle'],[355,300,'南港展覽館',31,16,'end'],[378,278,'汐止',0,-9,'end'],[150,350,'中正紀念堂',-8,15,'end'],[185,350,'東門',6,16],[236,350,'大安',7,15],[272,350,'台北101',0,-9,'middle'],[305,350,'象山',8,4],[150,385,'古亭',-8,-4,'end'],[108,427,'景安',6,15],[88,447,'南勢角',0,16,'middle'],[185,462,'大坪林',9,4],[185,512,'新店',9,4],[340,450,'動物園',0,-9,'middle'],[300,175,'內湖',0,-9,'middle'],[236,200,'松山機場',8,14],[33,239,'新北產業園區',-7,-14],[95,266,'三重',0,16,'middle'],[78,328,'萬華',8,5]];
+  const txt=(x,y,t,a='start',w=500,c='#0D2A2F')=>`<text x="${x}" y="${y}" text-anchor="${a}" font-weight="${w}" stroke="#F3F7F7" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke" fill="${c}">${t}</text>`;
+  const pill=(x,y1,y2)=>`<rect x="${x-5.5}" y="${gy(y1)-5.5}" width="11" height="${gy(y2)-gy(y1)+11}" rx="5.5"/>`;
+  return `<svg viewBox="0 36 390 556" aria-hidden="true" style="display:block;width:100%"><rect y="36" width="390" height="556" fill="#F3F7F7"/>
+  <path d="M-10 369C40 330 70 265 60 190S90 90 50 30" fill="none" stroke="#D5E6F2" stroke-width="16"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M75 85V58H42" stroke="#C8366B" stroke-width="3.5"/><path d="${P('M168 445L142 471H112')}" stroke="#B8A36C" stroke-width="3.5"/>
+  <path d="${P('M40 366L128 278H378')}" stroke="#1F3B63" stroke-width="5.5"/><path d="${P('M40 366L128 278H378')}" stroke="#fff" stroke-width="1.8" stroke-dasharray="6 6" stroke-linecap="butt"/>
+  ${L.map(([k,d])=>`<path d="${P(d)}" stroke="${LN[k][1]}" stroke-width="5.5" opacity="${hl&&hl!==k?.22:1}"/>`).join('')}</g>
+  <g fill="#fff" stroke="#0D2A2F" stroke-width="1.9">${st.map(s=>`<circle cx="${s[0]}" cy="${gy(s[1])}" r="4.3"/>`).join('')}${pill(150,266,300)}<rect x="27.5" y="${gy(355)-5.5}" width="29" height="11" rx="5.5"/>${pill(330,278,300)}</g>
+  <g font-size="12" font-family="inherit">${st.map(s=>txt(s[0]+s[3],gy(s[1])+s[4],s[2],s[5])).join('')}${txt(159,gy(283)+13,'台北車站','start',700)}${txt(23,gy(355)+4,'板橋','end',700)}${txt(331,gy(278)-10,'南港','middle',700)}
+  ${txt(46,50,'淡海輕軌','start',500,'#9C2552')}${txt(112,gy(486),'安坑輕軌','start',500,'#6F6030')}${txt(2,gy(220)-14,'往機場','start',500,'#5E3287')}${txt(44,gy(366)+17,'往樹林','start',500,'#1F3B63')}</g>
+  ${sel.map(([x,y,c])=>`<circle cx="${x}" cy="${gy(y)}" r="11" fill="none" stroke="${c||'#00777F'}" stroke-width="3.5"/><circle cx="${x}" cy="${gy(y)}" r="4" fill="${c||'#00777F'}"/>`).join('')}</svg>`;
+}
+const legend=()=>`<div class="f g8" style="flex-wrap:wrap;padding:10px 14px;font-size:12px;background:var(--w)">${['R','BL','G','O','BR','Y','A'].map(k=>ln(k)).join('')}<span class="ln" style="--lc:#1F3B63"><b>${ic('rail',13)}</b>臺鐵</span></div>`;
+
+/* ───────── 時刻表格 ───────── */
+function tt(from,to,gen,now=[8,15],x=()=>false){
+  let nx=false,out='';
+  for(let h=from;h<=to;h++){
+    const ms=gen(h);
+    out+=`<div class="r ${h===now[0]?'cur':''}"><b>${h}</b><div>${ms.map(m=>{const past=h<now[0]||(h===now[0]&&m<now[1]);let c=past?'past':'';if(!past&&!nx){nx=true;c='nx'}else if(x(h,m))c+=' x';return `<span class="${c}">${String(m).padStart(2,'0')}</span>`}).join('')}</div></div>`;
+  }
+  return `<div class="tt">${out}</div>`;
+}
+const every=(s,step)=>{const a=[];for(let m=s;m<60;m+=step)a.push(m);return a};
+
+/* ───────── 畫面登錄 ───────── */
+const SCREENS=[];
+const add=(group,name,html,hero)=>SCREENS.push({group,name,html,hero});
+const G1='主要分頁',G0='首次使用',G2='點到點即時接力',G3='路線搜尋',G4='站點與班次',G5='通勤與提醒',G6='偏好與離線';
+const GROUPS={
+[G1]:'五個分頁：接力、規劃、即時、路線、我的。「接力」放第一個，打開就是今天要搭的那一條。',
+[G0]:'從第一次打開到建立第一條接力：先說明什麼是接力，再分別請求位置與通知，最後是還沒有資料的首頁。',
+[G2]:'主打功能。依搭乘順序把公車、臺鐵、捷運串成一條接力，逐段顯示即時到站與轉乘緩衝；接不上時列出改接方案，由你決定。',
+[G3]:'起訖一欄、時間一列，結果以「快・少・省」排序；前一班、後一班放在拇指搆得到的底部。',
+[G4]:'三種運具各有自己的資訊語言：公車看站序、捷運看月台與班距、臺鐵看發車看板。',
+[G5]:'通勤族的日常：出門時間、營運快訊、TPASS 月票試算、末班車倒數，以及停駛時的首頁。',
+[G6]:'個人化與離線：步行速度會影響每一段的緩衝計算；夜間自動切換深色。'};
+
+/* ═════════ G1 主要分頁 ═════════ */
+const otherRelays=()=>`${band('其他接力','管理')}<div class="grp">
+<div class="row"><span class="av">${ic('home',20)}</span><div class="grow"><div class="t">公司 → 住家</div><div class="s" style="margin-top:6px">${rstrip([['mrt','板南線','BL'],['tra','區間車'],['bus','123']])}</div></div><div class="r"><span class="cd">${N('18:32')}</span><span>下班後自動切換</span></div></div>
+<div class="row"><span class="av">${ic('pinned',20)}</span><div class="grow"><div class="t">住家 → 板橋車站</div><div class="s" style="margin-top:6px">${rstrip([['bus','123'],['tra','區間快']])}</div></div><div class="r"><span class="cd">${N('08:43')}</span><span>直達板橋 · 38 分</span></div></div></div>
+${band('營運快訊')}<div class="grp">${row({icn:'alert',t:'信義幹線臨時改道',s:'到 10:00 · 不影響今天的接力',r:tag('q','1 則')})}</div>`;
+const odChips=`<div class="od"><a class="on">${ic('work',15)}上班</a><a>${ic('home',15)}回家</a><a>${ic('plus',15)}新增</a></div>`;
+const home=(dark)=>ph({dark,top:brandBar(),tab:'relay',body:`
+<div class="hero">${odChips}<h2>現在出門，${N('08:57')}到公司</h2><p>比你設定的 09:00 早 3 分 · 全程 42 分</p></div>
+<div class="card lift">${vh('ok','3 段都接得上','每次轉乘都有 3 分緩衝')}${relay(R3(),{compact:1})}<div class="f g10" style="padding:4px 14px 14px">${btn('開始導引','','navi')}<a class="btn gh fix">換一班</a></div></div>
+<div class="dots"><i class="on"></i><i></i><i></i><span>左右滑動切換接力</span></div>
+${otherRelays()}${note()}`});
+add(G1,'首頁 · 我的接力',home(),1);
+
+const sform=({from='台北車站',to='台北101／世貿',when='現在出發',modes='全部運具',act=-1}={})=>`<div class="sf"><div class="fld ${act===0?'act':''}"><label>起點</label><b class="${from?'':'ph0'}">${from||'輸入車站、站牌或地址'}</b></div><div class="fld ${act===1?'act':''}"><label>終點</label><b class="${to?'':'ph0'}">${to||'要去哪裡？'}</b></div><a class="swp">${ic('swap',20)}</a><div class="opt"><a>${ic('clock',17)}${when}</a><a>${ic('filter',17)}${modes}</a></div></div>`;
+const routeHome=(o={})=>`<div class="hero" style="padding-bottom:50px"></div><div class="lift" style="margin-top:-44px">${sform(o)}</div>
+<div class="pad" style="padding-bottom:4px">${btn('搜尋路線','','search')}</div>
+<div class="f g8" style="padding:10px 16px 0"><a class="chip">${ic('home',15)}住家</a><a class="chip">${ic('work',15)}公司</a><a class="chip">${ic('map',15)}地圖選點</a></div>
+${band('最近搜尋','清除')}<div class="grp">
+${row({icn:'clock',av:'round',t:'台北車站 → 台北101／世貿',s:'昨天 08:15 · 全部運具'})}
+${row({icn:'clock',av:'round',t:'汐止區公所 → 市政府',s:'週一 · 已釘選為接力',r:tag('p','接力','relay')})}</div>
+${band('快速查詢')}<div class="grp">${row({icn:'moon',t:'末班車返家',s:'從目前位置回住家 · 最晚 23:38 出門'})}${row({icn:'ticket',t:'站間票價',s:'捷運、臺鐵票價與首末班車'})}</div>`;
+add(G1,'路線規劃',ph({top:ab('路線規劃',{back:false,right:['clock']}),tab:'route',body:routeHome()}));
+
+const cd=(n,soon,sub='')=>`<span class="cd ${soon?'soon':''}">${N(n)}<small>分</small></span>${sub?`<span>${sub}</span>`:''}`;
+const BOARD=[
+['bus','信義幹線','往 捷運昆陽站','公車 · 台北車站（忠孝）· 80 m',2,'下一班 9 分'],
+['mrt','台北車站',ln('R',0)+ln('BL',0)+ln('A',0),'捷運 · 淡水信義線 往象山 · 130 m',3,'之後 8 分'],
+['bus','22','往 吳興街','公車 · 台北車站（開封）· 160 m',4,'下一班 16 分'],
+['bus','307','往 撫遠街','公車 · 台北車站（鄭州）· 230 m',5,'下一班 11 分'],
+['tra','臺鐵 臺北','區間車 1142 往 樹林','臺鐵 · 250 m',6,`<b class="c-wa">誤點 +3</b>`],
+['mrt','善導寺',ln('BL',0),'捷運 · 板南線 往頂埔 · 620 m',4,'之後 9 分'],
+['bus','藍 5','往 吳興街','公車 · 青島林森路口 · 760 m',8,'下一班 20 分'],
+['mrt','中山',ln('R',0)+ln('G',0),'捷運 · 淡水信義線 往淡水 · 890 m',5,'之後 10 分'],
+];
+const brow=b=>`<div class="row ind"><span class="av s m-${b[0]}">${ic(b[0]==='bus'?'bus':b[0]==='tra'?'rail':'mrt',20)}</span><div class="grow"><div class="t">${b[1]} <span class="c-sub fs13" style="font-weight:500;margin-left:4px">${b[2]}</span></div><div class="s">${b[3]}</div></div><div class="r">${cd(b[4],b[4]<=3,b[5])}</div></div>`;
+const board=({f=0,items=BOARD,pre='',sub='台北車站周邊 1 公里 · 模擬定位',back=false,extra=''}={})=>ph({top:ab('即時看板',{back,sub,right:['search','refresh']}),tab:back?'':'board',body:`${chips(['全部','公車','軌道','收藏'],f)}${pre}${band('附近站點','依距離')}<div class="grp">${items.map(brow).join('')}</div>${extra}${note('示範資料 · 每 20 秒更新一次')}`});
+add(G1,'即時看板',board());
+
+const NSEG=['路網圖','公車','軌道','票價'];
+const netSeg=k=>`<div class="pad" style="background:var(--w);padding-bottom:10px">${seg(NSEG,k)}</div>`;
+const netTop=()=>ab('路線',{back:false,right:['search','locate']});
+add(G1,'整合路網圖',ph({top:netTop(),tab:'net',body:`${netSeg(0)}${net()}${legend()}<div class="alert p">${ic('info',18)}<span>雙指可放大。點選車站可設為<b>起點／終點</b>或查看即時到站；公車路線請切到「公車」。本圖為示意，只標轉乘站與端點。</span></div>`}));
+
+const me=(dark)=>ph({dark,top:ab('我的',{back:false,right:['gear']}),tab:'me',body:`
+<div class="hero" style="padding-bottom:58px"><p style="margin:0;font-weight:700;color:#fff">建議出門時間</p><h2><span class="n" style="font-size:54px;line-height:1.1;margin:0">08:15</span></h2><p style="margin-top:0">汐止 → 市政府 · 09:00 前抵達公司</p></div>
+<div class="card lift" style="margin-top:-48px"><div class="row"><span class="av">${ic('home',20)}</span><div class="grow"><div class="s" style="margin:0">住家</div><div class="t">汐止 大同路二段</div></div>${chev()}</div><div class="row"><span class="av">${ic('work',20)}</span><div class="grow"><div class="s" style="margin:0">公司</div><div class="t">市政府 松仁路</div></div>${chev()}</div></div>
+${band('通勤')}<div class="grp">
+${row({icn:'star',t:'我的收藏',s:'3 條接力 · 4 個車站'})}
+${row({icn:'ticket',t:'TPASS 月票試算',s:'每月往返 22 天 · 可省約 NT$ 1,000'})}
+${row({icn:'moon',t:'末班車返家',s:'最晚 23:38 出門'})}
+${row({icn:'alert',t:'營運快訊',s:'信義幹線臨時改道 · 可改搭捷運',r:tag('ba','1 則')})}</div>
+${band('偏好設定')}<div class="grp">
+${row({icn:'walk',t:'步行速度',r:'75 公尺／分'})}
+${row({icn:'bell',t:'通知與提醒',r:'已開啟'})}
+${row({icn:'dl',t:'離線資料',s:'路網圖、時刻表與收藏'})}
+${row({icn:'gear',t:'全部設定',s:'深色模式、字級、桌面小工具'})}</div>
+${band('協助')}<div class="grp">${row({icn:'info',t:'什麼是接力？',s:'緩衝、需快步、接不上怎麼看'})}</div>
+${note('順搭 SHUNDA · HTML 介面預覽<br>所有交通、地理、定位與通知資料皆為模擬')}`});
+add(G1,'我的',me());
+
+/* ═════════ G0 首次使用 ═════════ */
+const def=(c,t,s)=>`<div class="row"><div class="grow">${vd(c,t)}<div class="s" style="margin-top:6px">${s}</div></div></div>`;
+const obTop=(back=true)=>`<div class="ab">${back?ib('back'):`<div class="brand">${MARK}順搭</div>`}${back?'<h1></h1>':''}<a class="ab-t">略過</a></div>`;
+add(G0,'新手引導 · 什麼是接力',ph({top:obTop(false),body:`
+<div class="hero" style="padding:10px 20px 58px"><h2>把公車、臺鐵、捷運<br>接成一條路</h2><p>依搭乘順序顯示每一段的即時到站，並告訴你下一段接不接得上。</p></div>
+<div class="card lift" style="margin-top:-44px">${relay([R3()[0],R3()[1],{...R3()[2],st:'last'}],{compact:1})}</div>
+${band('轉乘之間會看到三種結論')}<div class="grp">
+${def('ok','接得上 · 緩衝 3 分','走到月台後，離開車還有 3 分鐘，照平常速度走就好。')}
+${def('wa','需快步 · 緩衝 1 分','緩衝不到 2 分鐘，要加快腳步；沒趕上會告訴你下一班。')}
+${def('ba','接不上 · 差 2 分','趕不上這一班，馬上列出改搭方式和各自的抵達時間。')}</div>`,cta:btn('設定住家與公司','','arrow')}));
+
+add(G0,'定位授權',ph({top:obTop(),bc:'col',body:`<div class="mapw grow">${map(360,mRoute('M190 196L150 232L118 250','#1763CF','1 10')+mMe(190,196)+mDot(118,250,'#3F565C',6)+mDot(268,150,'#1F3B63',6)+mLab(42,278,'汐止區公所 · 160 m')+mLab(238,132,'臺鐵 汐止 · 450 m','#1F3B63'),{labels:['大同路','新台五路','']})}</div>
+<div class="sheet"><h3>允許順搭使用你的位置</h3><div class="grp">
+${row({icn:'locate',t:'找出最近的站牌與車站',s:'不用每次輸入起點',c:false})}
+${row({icn:'walk',t:'算出走到站牌要幾分',s:'轉乘緩衝依你的實際位置計算',c:false})}
+${row({icn:'relay',t:'上車、下車時自動切換下一段',s:'導引中不必手動點選',c:false})}</div>
+<p class="note" style="padding-bottom:10px">只在使用 APP 時取用位置。不允許也能用，起點改為手動輸入。</p></div>`,cta:btn('允許使用位置','','locate')+`<a class="btn gh fix">先不要</a>`}));
+
+add(G0,'通知授權',ph({top:obTop(),body:`
+<div class="hero" style="padding:10px 20px 58px"><h2>該出門、該下車時<br>提醒你</h2><p>可以只開需要的，之後在偏好設定隨時調整。</p></div>
+<div class="card lift" style="margin-top:-44px"><div class="pad f g12" style="align-items:flex-start"><span class="av s" style="background:var(--ps);padding:5px">${MARK}</span><div class="grow"><div class="fb"><b class="fs16">現在下車：汐止火車站</b><span class="fs12 c-sub">現在</span></div><div class="fs13 c-sub" style="margin-top:2px">走天橋進站，區間車 08:31 開，緩衝 3 分。</div></div></div></div>
+${band('要收到哪些提醒')}<div class="grp">
+${row({icn:'bell',t:'出門提醒',s:'建議出門前 5 分鐘',r:sw(1),c:false})}
+${row({icn:'vib',t:'前一站提醒',s:'每一段下車前震動',r:sw(1),c:false})}
+${row({icn:'alert',t:'接不上時立即通知',s:'附上改搭方式與抵達時間',r:sw(1),c:false})}
+${row({icn:'moon',t:'末班車提醒',s:'最晚出門時間前 30 分鐘',r:sw(0),c:false})}</div>`,cta:btn('開啟通知','','bell')+`<a class="btn gh fix">之後再說</a>`}));
+
+add(G0,'空白首頁 · 尚未建立接力',ph({top:brandBar(),tab:'relay',body:`
+<div class="hero"><h2>你每天怎麼通勤？</h2><p>填入住家和公司，順搭會找出每一段都接得上的搭法。</p></div>
+<div class="sf lift"><div class="fld"><label>住家</label><b class="ph0">輸入地址或最近的站牌</b></div><div class="fld"><label>公司</label><b class="ph0">輸入地址或車站</b></div><div class="pad" style="box-shadow:inset 0 1px 0 var(--line)">${btn('找出我的接力','','relay')}</div></div>
+${band('還不想設定？')}<div class="grp">
+${row({icn:'swap',t:'先規劃一條路線',s:'輸入起點和終點查一次'})}
+${row({icn:'live',t:'看附近的即時到站',s:'需要位置權限'})}
+${row({icn:'info',t:'什麼是接力？',s:'30 秒看懂緩衝、需快步、接不上'})}</div>${note()}`}));
+
+/* ═════════ G2 點到點即時接力 ═════════ */
+const nh=(n,m,l)=>`<span class="hop m-${m}${l?' l-'+l:''}"><i>${n}</i></span>`;
+const swapBtn=`${ic('swap',14)}換一班`;
+const RTL=(o={})=>[
+ {s:['08:15','住家','汐止 大同路二段'],cls:'now',r:tag('p','現在')},
+ {m:'walk',du:'2 分',h:`${ic('walk',16)} 步行 160 m`},
+ {s:['08:18','汐止區公所','公車站牌'],late:o.late1},
+ {m:'bus',du:'7 分',h:`${nh(1,'bus')} ${bus('123')} <span class="c-sub fs13">往 汐止火車站</span>`,x:o.x1||`${live('3 分後進站')}<span>· 低地板</span>`,x2:'4 站 · 前一班 08:07 · 後一班 08:29',act:[swapBtn]},
+ {s:[o.t2||'08:25','汐止火車站','下車 · 天橋進站'],late:o.late2},
+ {m:'walk',du:'3 分',h:o.k1||vd('ok','接得上 · 緩衝 3 分'),x:'步行約 210 m · 時間依距離估算'},
+ {s:[o.t3||'08:31','汐止','臺鐵 · 南下'],r:o.r3||tag('q','準點')},
+ {m:'tra',du:'8 分',h:`${nh(2,'tra')} ${tra(o.tr||'區間車 '+N('1142'))} <span class="c-sub fs13">往 樹林</span>`,x:'2 站 · 前一班 08:19 · 後一班 08:43',act:o.a2||[swapBtn]},
+ {s:[o.t4||'08:39','南港','臺鐵 → 捷運 站內轉乘']},
+ {m:'walk',du:'3 分',h:o.k2||vd('ok','接得上 · 緩衝 3 分'),x:'站內連通道約 260 m · 時間依距離估算'},
+ {s:[o.t5||'08:45','南港','捷運 · 月台 1']},
+ {m:'mrt',l:'BL',du:'8 分',h:`${nh(3,'mrt','BL')} ${ln('BL')} <span class="c-sub fs13">往 頂埔</span>`,x:'約 4 分一班',x2:'4 站 · 經 昆陽、後山埤、永春'},
+ {s:[o.t6||'08:53','市政府','3 號出口'],r:`<a class="mini">${ic('exit',14)}出口</a>`},
+ {m:'walk',du:'4 分',h:`${ic('walk',16)} 步行 280 m`},
+ {s:[o.t7||'08:57','公司','松仁路'],r:ic('flag',18)},
+];
+const rkv=(a='08:57',d='42',extra='')=>`<dl class="kv"><div><dt>抵達</dt><dd>${a}${extra}</dd></div><div><dt>全程</dt><dd>${d}<small>分</small></dd></div><div><dt>票價 ${TP}</dt><dd>$50</dd></div></dl>`;
+const detail=({dark,over='',o={},pre,t='8:15'}={})=>ph({dark,t,top:ab('住家 → 公司',{sub:'接力 · 即時更新 08:15',right:['share']}),body:`${rkv()}${pre||vh('ok','3 段都接得上','08:57 到公司，比你設定的 09:00 早 3 分')}${tl(RTL(o))}${note()}`,cta:btn('開始導引','','navi')+`<a class="btn gh fix">${ic('pinned',20)}釘選</a>`,over});
+add(G2,'接力詳情 · 三段時間軸',detail(),1);
+
+add(G2,'直達行程',ph({top:ab('台北車站 → 台北101／世貿',{sub:'現在出發 · 08:15',right:['star','share']}),body:`<dl class="kv"><div><dt>抵達</dt><dd>08:39</dd></div><div><dt>全程</dt><dd>24<small>分</small></dd></div><div><dt>票價 ${TP}</dt><dd>$25</dd></div></dl>
+${vh('ok','直達，不需接力','全程一班車，步行共 375 m')}
+${tl([{s:['08:15','台北車站','目前位置'],cls:'now',r:tag('p','現在')},{m:'walk',du:'3 分',h:vd('ok','趕得上 · 緩衝 3 分'),x:'步行至月台 2 · 往 M8 出口方向'},{s:['08:21','台北車站','捷運 · 月台 2']},{m:'mrt',l:'R',du:'13 分',h:`${nh(1,'mrt','R')} ${ln('R')} <span class="c-sub fs13">往 象山</span>`,x:`${live('6 分後進站')}`,x2:'7 站 · 前一班 08:15 · 後一班 08:26',act:[swapBtn]},{s:['08:34','台北101／世貿','4 號出口'],r:`<a class="mini">${ic('exit',14)}出口</a>`},{m:'walk',du:'5 分',h:`${ic('walk',16)} 步行 250 m`},{s:['08:39','台北101／世貿','目的地'],r:ic('flag',18)}])}${note()}`,cta:btn('開始導引','','navi')+`<a class="btn gh fix">${ic('map',20)}地圖</a>`}));
+
+const opt=(on,t,s,r,off)=>`<div class="row ${off?'off':''} ${on?'sel':''}"><i class="rad ${on?'on':''}"></i><div class="grow"><div class="t">${t}</div><div class="s">${s}</div></div><div class="r">${r}</div></div>`;
+add(G2,'換一班 · 前一班／後一班',detail({over:scrim(`<h3>第 2 段　換一班 <span class="fs13 c-sub" style="font-weight:500">汐止 → 南港</span></h3><div class="grp">
+${opt(0,N('08:19')+' 區間車 '+N('1128'),'公車 08:25 才到站',tag('ba','趕不上','x'),1)}
+${opt(1,N('08:31')+' 區間車 '+N('1142'),'緩衝 3 分 · 接 08:45 板南線',`<b class="n fs16 c-ok">08:57</b><br>早 3 分`)}
+${opt(0,N('08:43')+' 區間快 '+N('4012'),'緩衝 15 分 · 接 08:55 板南線',`<b class="n fs16">09:07</b><br>晚 7 分`)}
+${opt(0,N('08:52')+' 區間車 '+N('1146'),'緩衝 24 分 · 接 09:05 板南線',`<b class="n fs16">09:17</b><br>晚 17 分`)}</div>
+<p class="fs13 c-sub" style="padding:10px 18px 0">右側是到公司的時間，和你設定的 09:00 相比。</p>
+<div class="pad f g10">${btn('套用這一班')}<a class="btn gh fix">取消</a></div>`)}));
+
+const altOpt=(on,t,s,arr,tg)=>`<div class="row ${on?'sel':''}"><i class="rad ${on?'on':''}"></i><div class="grow"><div class="t">${t}</div><div class="s">${s}</div></div><div class="r"><span class="cd" style="font-size:22px">${N(arr)}</span><span>${tg}</span></div></div>`;
+add(G2,'接不上警示 · 改接方案',ph({top:ab('住家 → 公司',{sub:'接力 · 即時更新 08:17',right:['share']}),t:'8:17',body:`
+${vh('ba','第 2 段接不上','公車 123 塞車慢 5 分，趕不上 08:31 區間車。')}
+<div class="card" style="margin-top:12px">${relay([{...R3()[0],eta:'6',lv:'誤點 +5',lc:'ba',ec:'c-ba'},{link:['步行 3 分','ba','接不上 · 差 2 分']},{...R3()[2],es:'原訂這一班',st:'last'}],{compact:1})}</div>
+${band('你設定 09:00 前到公司，可以這樣改')}<div class="grp">
+${altOpt(1,`改搭 ${bus('668')} 直達南港`,'建議 · 2 分後進站，不用趕','09:01',tag('wa','晚 1 分'))}
+${altOpt(0,'快走到汐止火車站','快走 11 分，搭原本的 08:31 區間車','08:57',tag('ok','來得及'))}
+${altOpt(0,'等下一班 08:43 區間快','原路線不變，少走路','09:07',tag('ba','晚 7 分'))}</div>${note()}`,cta:btn('改搭 668','','arrow')+`<a class="btn gh fix">等 08:43</a>`}),1);
+
+const days=on=>`<div class="fb">${['一','二','三','四','五','六','日'].map((d,k)=>`<span class="day ${on.includes(k)?'on':''}">${d}</span>`).join('')}</div>`;
+add(G2,'釘選到首頁',detail({over:scrim(`<h3>釘選到首頁</h3><div class="pad" style="padding-top:0"><div class="fs13 c-sub fw7" style="margin-bottom:6px">名稱</div><div class="fldl">${ic('work',18)}　上班</div><div class="fs13 c-sub fw7" style="margin:14px 0 8px">通勤日</div>${days([0,1,2,3,4])}</div>
+<div class="grp">${row({t:'出門提醒',s:'建議出門前 5 分鐘通知',r:sw(1),c:false})}${row({t:'接不上時立即通知',s:'任一段誤點導致轉乘失敗時',r:sw(1),c:false})}${row({t:'前一站提醒',s:'每一段下車前震動',r:sw(1),c:false})}</div>
+<div class="pad">${btn('釘選','','pinned')}</div>`)}));
+
+const prog=(n,walk,bad)=>`<div class="prog" style="padding-top:14px;padding-bottom:12px">${[['bus',1],['tra',2],['mrt l-BL',3]].map(([m,k],x)=>`${x?`<i class="m-${m} ${k<=n?'on':''}"></i>`:''}<b class="m-${m} ${k<n?'on':k===n?(walk?'':'on now'):''}" ${bad===k?'style="background:var(--ba);color:var(--w)"':''}>${bad===k?ic('x',14):k<n?ic('check',14):k}</b>`).join('')}<i></i><b>${ic('flag',13)}</b></div>`;
+const gtop=(sub='住家 → 公司 · 預計 08:57 抵達')=>ab('接力導引',{sub,right:['map','more']});
+const nextUp=(items,title='接下來')=>`${band(title)}<div class="grp">${items.map(([n,m,b,t,s,k])=>`<div class="row"><span class="hop m-${m}"><i>${n}</i></span><div class="grow"><div class="t">${b}</div><div class="s">${s}</div></div><div class="r"><span class="cd" style="font-size:22px">${N(t)}</span><span>${k}</span></div></div>`).join('')}</div>`;
+const NX2=[2,'tra',tra('區間車 '+N('1142')),'08:31','汐止 → 南港',tag('ok','緩衝 3 分','check')],NX3=[3,'mrt l-BL',ln('BL'),'08:45','南港 月台 1 → 市政府',tag('ok','緩衝 3 分','check')];
+const autoCta=(t,b)=>`<div class="auto">${live(t)}</div><a class="btn gh fix">${b}</a>`;
+add(G2,'候車中 · 第 1 段',ph({top:gtop(),body:`${prog(1)}${vh('ok','下一段接得上 · 緩衝 3 分','公車 08:25 到汐止火車站，區間車 08:31 開')}<div class="big m-bus"><div class="k">第 1 段　${bus('123')}　進站倒數</div><div class="v c-p n">3<small>分</small></div><div class="u">在 <b>汐止區公所</b> 站牌上車 · ${N('08:18')} 開</div></div>
+<div class="grp">${stops('bus',[['','水源路口','pass'],['','汐止國泰醫院','pass','',1],['08:16','新昌橋','','1 站前'],['08:18','汐止區公所','cur',tag('p','你在這裡','pin')]])}</div>
+${nextUp([NX2,NX3])}${note()}`,cta:autoCta('上車後自動切換到乘車畫面','我已上車')}),1);
+
+add(G2,'候車中 · 下一段需快步',ph({t:'8:16',top:gtop(),body:`${prog(1)}${vh('wa','下一段需快步 · 緩衝 1 分','公車慢 2 分，08:27 才到汐止火車站，區間車 08:31 開')}<div class="big m-bus"><div class="k">第 1 段　${bus('123')}　進站倒數</div><div class="v c-p n">4<small>分</small></div><div class="u">在 <b>汐止區公所</b> 站牌上車 · ${N('08:20')} 開（慢 2 分）</div></div>
+<div class="grp">${stops('bus',[['','水源路口','pass'],['','汐止國泰醫院','pass','',1],['08:18','新昌橋','','1 站前'],['08:20','汐止區公所','cur',tag('p','你在這裡','pin')]])}</div>
+${band('沒趕上的話')}<div class="grp">${row({icn:'clock',t:'下一班是 08:43 區間快',s:'09:07 到公司，比你設定的 09:00 晚 7 分',c:false})}</div>
+${nextUp([[2,'tra',tra('區間車 '+N('1142')),'08:31','汐止 → 南港',tag('wa','需快步','bolt')],NX3])}${note()}`,cta:autoCta('上車後自動切換到乘車畫面','我已上車')}));
+const rideHead=(sub,right)=>`<div class="pad f g12" style="padding-bottom:6px"><span class="av s m-bus" style="width:44px;height:44px">${ic('bus',24)}</span><div class="grow"><div class="fs13 c-sub fw7">${sub}</div><div class="fs16 fw7">公車 123　往 汐止火車站</div></div><div style="text-align:right">${right}</div></div>`;
+const rideCta=`<a class="btn gh">${ic('map',20)}看地圖</a><a class="btn gh fix">${ic('share',20)}分享行程</a>`;
+const ride=({cur=0,over='',t='8:21',sub,verdict=vh('ok','下一段接得上 · 緩衝 3 分','下車走天橋進站，區間車 08:31 開'),right,stp,extra,next=nextUp([NX2,NX3]),cta=rideCta,bad}={})=>ph({t,top:gtop(sub),over,body:`${prog(1,0,bad)}${verdict}${rideHead('第 1 段 · 乘車中',right||cd(cur?2:4,1,'後下車'))}
+<div class="grp">${stp||stops('bus',[['08:18','汐止區公所','pass','上車'],['08:20','中興路口',cur?'pass':'cur','',cur?0:1],['08:23','仁愛路口',cur?'cur':'','',cur?1:0],['08:25','汐止火車站','tgt',tag('p','下車')]])}</div>
+${extra||`<div class="grp mt12">${row({t:'前一站提醒',s:'畫面內推播與震動',r:sw(1),c:false})}</div>`}${next}`,cta});
+add(G2,'乘車中 · 進度',ride());
+add(G2,'前一站提醒',ride({cur:1,t:'8:23',over:`<div class="toast"><span class="av s m-bus round">${ic('vib',20)}</span><div class="grow"><div class="fw7 fs16">下一站　汐止火車站</div><div class="fs13 c-sub">準備下車 · 下車後走天橋進站</div></div><b class="n c-p" style="font-size:22px">2 分</b></div>`}));
+add(G2,'乘車中 · 接不上警示',ride({t:'8:26',sub:'住家 → 公司 · 原訂 08:57 抵達',bad:2,verdict:vh('ba','接不上 08:31 區間車','公車慢 5 分，08:30 才到站，走到月台要 08:33。'),right:cd(4,0,'後下車'),
+stp:stops('bus',[['08:18','汐止區公所','pass','上車'],['08:23','中興路口','pass'],['08:27','仁愛路口','cur','',1],['08:30','汐止火車站','tgt',tag('ba','晚 5 分')]]),extra:' ',
+next:`${band('你設定 09:00 前到公司，可以這樣改')}<div class="grp">
+${altOpt(1,'等 08:43 區間快','建議 · 在站內等 10 分，再接 08:55 板南線','09:07',tag('ba','晚 7 分'))}
+${altOpt(0,`出站改搭 ${bus('668')}`,'08:36 進站，直達南港再接板南線','09:12',tag('ba','晚 12 分'))}</div>
+<div class="grp mt12">${row({icn:'share',t:'告訴同事我會晚到',s:'分享預計抵達時間 09:07'})}</div>`,
+cta:btn('改接 08:43 區間快','','arrow')+`<a class="btn gh fix">先不改</a>`}),1);
+add(G2,'導引中 · 即時資料中斷',ride({t:'8:23',verdict:vh('q','依時刻表推估：接得上','即時資料中斷 2 分鐘，緩衝約 3 分，實際可能不同。','offline'),right:`<span class="cd">約 ${N(2)}<small>分</small></span><span>時刻表推估</span>`,
+stp:stops('bus',[['08:18','汐止區公所','pass','上車'],['08:20','中興路口','pass'],['08:23','仁愛路口','','預定'],['08:25','汐止火車站','tgt',tag('p','下車')]]),
+extra:`<div class="alert" style="align-items:center">${ic('offline',18)}<span class="grow"><b>最後更新 08:21。</b>正在重新連線，恢復後立刻重算每一段。</span><a class="mini">重試</a></div>`}));
+
+const lock=(t,notis)=>`<div class="ph dark"><div class="lock">${sb(t)}<div class="clk"><div class="d">12月11日 星期五</div><div class="t">${t}</div></div><div style="flex:1"></div>${notis}<div class="fb" style="padding:26px 46px 44px"><span class="fab" style="position:static;background:#ffffff26;color:#fff">${ic('bolt',20)}</span><span class="fab" style="position:static;background:#ffffff26;color:#fff">${ic('relay',20)}</span></div></div></div>`;
+const lnode=(bg,fg,c)=>`<b style="background:${bg};color:${fg}">${c}</b>`,lbar=c=>`<i style="background:${c}"></i>`;
+const lmain=(title,body,extra)=>`<div class="noti" style="background:#fff;color:#0D2A2F"><span class="app" style="background:#00777F;padding:5px">${MARK}</span><div class="grow"><div class="f"><b>${title}</b><time style="color:#48606A">現在</time></div><p style="color:#48606A">${body}</p>${extra}</div></div>`;
+add(G2,'下車通知 · 鎖定畫面',lock('8:25',`${lmain('現在下車：汐止火車站','走天橋進站，區間車 1142 於 08:31 開，緩衝 3 分。',`<div class="prog" style="padding:12px 0 2px">${lnode('#3F565C','#fff',ic('check',14))}${lbar('#3F565C')}${lnode('#1F3B63','#fff',2)}${lbar('#D7E3E5')}${lnode('#D7E3E5','#48606A',3)}</div>
+<div class="fb fs12" style="color:#48606A;margin-top:4px"><span>公車 123 完成</span><span><b style="color:#1F3B63">區間車 6 分後</b></span><span>板南線 08:45</span></div>`)}
+<div class="noti"><span class="app" style="background:#ffffff33;color:#fff">${ic('vib',20)}</span><div class="grow"><div class="f"><b>前一站提醒</b><time>2 分鐘前</time></div><p>下一站 汐止火車站，準備下車。</p></div></div>`));
+add(G2,'鎖定畫面 · 接不上通知',lock('8:26',`${lmain('接不上 08:31 區間車','公車慢 5 分。等 08:43 區間快，09:07 到公司，比你設定的 09:00 晚 7 分。',`<div class="prog" style="padding:12px 0 2px">${lnode('#3F565C','#fff',1)}${lbar('#D7E3E5')}${lnode('#BE302A','#fff',ic('x',14))}${lbar('#D7E3E5')}${lnode('#D7E3E5','#48606A',3)}</div>
+<div class="f g8" style="margin-top:12px"><a class="btn sm" style="background:#00777F;color:#fff">改接 08:43</a><a class="btn sm" style="background:#D9F0F0;color:#00585F">看其他改法</a></div>`)}
+<div class="noti"><span class="app" style="background:#ffffff33;color:#fff">${ic('alert',20)}</span><div class="grow"><div class="f"><b>公車 123 誤點 +5</b><time>3 分鐘前</time></div><p>第 1 → 2 段的緩衝剩 0 分，可能接不上。</p></div></div>`));
+
+add(G2,'鎖定畫面 · 資料中斷通知',lock('8:23',lmain('即時資料中斷，改用時刻表推估','最後更新 08:21。依時刻表仍接得上 08:31 區間車，緩衝約 3 分，實際可能不同。',`<div class="prog" style="padding:12px 0 2px">${lnode('#3F565C','#fff',1)}${lbar('#D7E3E5')}${lnode('#D7E3E5','#48606A',2)}${lbar('#D7E3E5')}${lnode('#D7E3E5','#48606A',3)}</div>
+<div class="fb fs12" style="color:#48606A;margin-top:4px"><span>公車 123 乘車中</span><span>區間車 表定 08:31</span><span>板南線 08:45</span></div>
+<div class="f g8" style="margin-top:12px"><a class="btn sm" style="background:#D9F0F0;color:#00585F">重新連線</a></div>`)));
+const walkSteps=(a)=>`<div class="grp">${a.map((s,k)=>row({i:`<span class="num">${k+1}</span>`,t:s[0],s:s[1],r:s[2]?ic(s[2],20):'',c:false})).join('')}</div>`;
+add(G2,'轉乘導引 · 步行',ph({t:'8:26',top:gtop(),body:`${prog(2,1)}<div class="big"><div class="vb c-ok">${ic('check',22)}接得上 · 緩衝 2 分</div><div class="v c-ok n">5<small>分</small></div><div class="u">後開車　${tra('區間車 '+N('1142'))}　${N('08:31')}　·　步行需 3 分</div></div>
+${band('汐止火車站　站外 → 月台')}${walkSteps([['下車後直走 30 m，上天橋','往火車站方向','stairs'],['刷卡進站','TPASS · 悠遊卡 · 一卡通','ticket'],['看站內看板找月台','往 樹林 方向（南下）','down']])}
+${nextUp([NX3])}`,cta:`<a class="btn gh">${ic('map',20)}步行地圖</a><a class="btn gh">${ic('lift',20)}電梯動線</a>`}));
+add(G2,'轉乘導引 · 需快步',ph({t:'8:28',top:gtop(),body:`${prog(2,1)}<div class="big"><div class="vb c-wa">${ic('bolt',22)}需快步 · 緩衝不到 1 分</div><div class="v c-wa n">3<small>分</small></div><div class="u">後開車　${tra('區間車 '+N('1142'))}　${N('08:31')}　·　步行需 3 分</div></div>
+${band('最快的走法')}${walkSteps([['下車後直接上天橋','直走 30 m，往火車站方向','stairs'],['刷卡進站','先把票卡拿在手上','ticket'],['看站內看板找月台','往 樹林 方向（南下）· 上最近的車門','down']])}
+<div class="alert p" style="margin:12px;border-radius:14px">${ic('info',18)}<span><b>沒趕上也有下一班。</b>08:43 區間快，09:07 到公司，比你設定的 09:00 晚 7 分。</span></div>
+${nextUp([[3,'mrt l-BL',ln('BL'),'08:45','南港 月台 1 → 市政府',tag('ok','緩衝 3 分','check')]])}`,cta:`<a class="btn">${ic('map',20)}步行地圖</a><a class="btn gh fix">改接 08:43</a>`}));
+
+add(G2,'轉乘導引 · 沒趕上',ph({t:'8:32',top:gtop('住家 → 公司 · 原訂 08:57 抵達'),body:`${prog(2,1,2)}${vh('ba','沒趕上 08:31 區間車','列車已經開走。下面是現在到公司最快的走法。')}
+<div class="big"><div class="k">下一班　${tra('區間快 '+N('4012'))}</div><div class="v c-p n">11<small>分</small></div><div class="u">${N('08:43')} 開 · 不停汐科 · ${N('08:50')} 到南港</div></div>
+${band('你設定 09:00 前到公司，可以這樣改')}<div class="grp">
+${altOpt(1,'等 08:43 區間快','建議 · 留在站內，再接 08:55 板南線','09:07',tag('ba','晚 7 分'))}
+${altOpt(0,`出站改搭 ${bus('668')}`,'08:36 進站，直達南港再接板南線','09:12',tag('ba','晚 12 分'))}</div>
+<div class="grp mt12">${row({icn:'share',t:'告訴同事我會晚到',s:'分享預計抵達時間 09:07'})}</div>${note()}`,cta:btn('改接 08:43 區間快','','arrow')+`<a class="btn gh fix">先不改</a>`}));
+add(G2,'轉乘導引 · 即時資料中斷',ph({t:'8:26',top:gtop(),body:`${prog(2,1)}<div class="big"><div class="vb c-sub">${ic('offline',22)}依時刻表推估：接得上</div><div class="v n"><small style="margin:0 6px 0 0">約</small>5<small>分</small></div><div class="u">後開車　${tra('區間車 '+N('1142'))}　表定 ${N('08:31')}　·　步行需 3 分</div></div>
+<div class="alert" style="align-items:center">${ic('offline',18)}<span class="grow"><b>最後更新 08:24。</b>列車有沒有誤點目前無法確認，請以月台看板為準。</span><a class="mini">重試</a></div>
+${band('汐止火車站　站外 → 月台')}${walkSteps([['下車後直走 30 m，上天橋','往火車站方向','stairs'],['刷卡進站','TPASS · 悠遊卡 · 一卡通','ticket'],['看站內看板找月台','往 樹林 方向（南下）','down']])}
+${nextUp([[3,'mrt l-BL',ln('BL'),'08:45','南港 月台 1 → 市政府',tag('q','時刻表','clock')]])}`,cta:`<a class="btn gh">${ic('map',20)}步行地圖</a><a class="btn gh">${ic('lift',20)}電梯動線</a>`}));
+add(G2,'步行地圖',ph({t:'8:26',top:gtop('步行至 汐止火車站'),bc:'col',body:`<div class="mapw grow">${map(520,mRoute('M118 372L150 330L212 318L236 250','#1763CF','1 10')+mMe(118,372)+mVeh(84,404,'#3F565C','123')+mPin(236,250,'#1F3B63','2')+mLab(254,226,'汐止火車站','#1F3B63')+mLab(30,442,'公車下車處'),{labels:['','新台五路','仁愛路']})}<a class="fab" style="right:14px;bottom:18px">${ic('locate',22)}</a><a class="fab" style="right:14px;bottom:72px">${ic('lift',22)}</a></div>
+<div class="sheet"><div class="pad f g12" style="padding-top:2px"><div class="grow"><div class="fs16 fw7">步行 3 分 · 210 m</div><div class="fs13 c-sub">天橋 → 閘門 → 月台</div></div><div style="text-align:right">${cd(5,1,'區間車 08:31 開')}</div></div><div class="pad" style="padding-top:0">${vd('ok','接得上 · 緩衝 2 分')}</div></div>`,cta:autoCta('到月台後自動切換到候車畫面','我已到月台')}));
+
+const exitRow=(n,t,s,tags,best)=>`<div class="row"><span class="av ${best?'s':''}" style="font:700 18px var(--fn)">${n}</span><div class="grow"><div class="t">${t}</div><div class="s">${s}</div></div><div class="r f g4">${tags}</div></div>`;
+add(G2,'出口與電梯',ph({top:ab('市政府站　出口',{sub:'板南線 · 接力最後一段'}),body:`<div class="pad" style="background:var(--w)">${seg(['一般動線','無障礙動線'],0)}</div>
+<div class="alert p">${ic('exit',18)}<span>往<b>公司（松仁路）</b>建議走 <b>3 號出口</b>，出站後步行 4 分。</span></div>
+${band('全部出口')}<div class="grp">
+${exitRow(1,'忠孝東路北側','往 國父紀念館方向',tag('q','電扶梯'))}
+${exitRow(2,'市府轉運站','往 轉運站、百貨',tag('q','電梯','lift')+tag('q','電扶梯'))}
+${exitRow(3,'松仁路','往 公司 · 步行 280 m',tag('p','建議','check'),1)}
+${exitRow(4,'忠孝東路南側','往 興雅路方向',tag('q','樓梯'))}</div>
+${band('站內設施')}<div class="grp">${row({icn:'lift',t:'電梯',s:'月台中段 → 大廳層 → 2 號出口'})}${row({icn:'wheel',t:'無障礙廁所',s:'大廳層 付費區內'})}</div>${note()}`}));
+
+add(G2,'無障礙動線',ph({top:ab('市政府站　出口',{sub:'板南線 · 接力最後一段'}),body:`<div class="pad" style="background:var(--w)">${seg(['一般動線','無障礙動線'],1)}</div>
+<div class="alert p">${ic('wheel',18)}<span>全程無階梯，步行 <b>7 分</b>（比一般動線多 3 分）。<b>接力緩衝已改用無障礙動線計算。</b></span></div>
+${band('月台 → 地面')}<div class="grp">
+${row({i:`<span class="num">1</span>`,t:'下車後往月台中段',s:'跟著月台上的電梯指標',r:tag('q','40 m'),c:false})}
+${row({i:`<span class="num">2</span>`,t:'搭電梯 A 到大廳層',s:'月台層 B2 → 大廳層 B1',c:false})}
+${row({i:`<span class="num">3</span>`,t:'走無障礙閘門出站',s:'服務台旁寬閘門',r:tag('q','60 m'),c:false})}
+${row({i:`<span class="num">4</span>`,t:'搭 2 號出口電梯到地面',s:'出電梯後左轉往松仁路',c:false})}
+${row({i:`<span class="num">5</span>`,t:'沿人行道到公司',s:'全程平面 · 有導盲磚',r:tag('q','320 m'),c:false})}</div>
+<div class="alert">${ic('info',18)}<span>電梯臨時停用時 APP 收不到通知，出發前請留意車站現場公告。</span></div>${note()}`}));
+
+add(G2,'抵達目的地',ph({t:'8:56',top:ab('接力完成',{back:false,right:['share']}),body:`<div class="empty" style="padding:26px 30px 14px;flex:none"><span class="ring" style="background:var(--okt);color:var(--ok)">${ic('check',44)}</span><h3 style="font-size:22px">${N('08:56')} 抵達公司</h3><p>比你設定的 09:00 早 4 分 · 三段都接上了</p></div>
+<dl class="kv"><div><dt>全程</dt><dd>41<small>分</small></dd></div><div><dt>轉乘</dt><dd>2<small>次</small></dd></div><div><dt>票價 ${TP}</dt><dd>$50</dd></div></dl>
+${band('這一趟')}<div class="grp">
+<div class="row"><span class="hop m-bus"><i>1</i></span><div class="grow"><div class="t">${bus('123')}　汐止區公所 → 火車站</div><div class="s">08:18 – 08:25</div></div><div class="r">${tag('ok','準點','check')}</div></div>
+<div class="row"><span class="hop m-tra"><i>2</i></span><div class="grow"><div class="t">${tra('區間車 '+N('1142'))}　汐止 → 南港</div><div class="s">08:32 – 08:40 · 轉乘緩衝 3 分</div></div><div class="r">${tag('wa','晚 1 分')}</div></div>
+<div class="row"><span class="hop m-mrt l-BL"><i>3</i></span><div class="grow"><div class="t">${ln('BL')}　南港 → 市政府</div><div class="s">08:45 – 08:52 · 轉乘緩衝 2 分</div></div><div class="r">${tag('ok','準點','check')}</div></div></div>
+`,cta:btn('完成')+`<a class="btn gh fix">${ic('home',20)}回家接力</a>`}));
+
+add(G2,'抵達目的地 · 晚到',ph({t:'9:07',top:ab('接力完成',{back:false,right:['share']}),body:`<div class="empty" style="padding:26px 30px 14px;flex:none"><span class="ring" style="background:var(--wat);color:var(--wa)">${ic('clock',44)}</span><h3 style="font-size:22px">${N('09:07')} 抵達公司</h3><p>比你設定的 09:00 晚 7 分 · 第 2 段改接了下一班</p></div>
+<dl class="kv"><div><dt>全程</dt><dd>52<small>分</small></dd></div><div><dt>轉乘</dt><dd>2<small>次</small></dd></div><div><dt>票價 ${TP}</dt><dd>$50</dd></div></dl>
+${band('這一趟')}<div class="grp">
+<div class="row"><span class="hop m-bus"><i>1</i></span><div class="grow"><div class="t">${bus('123')}　汐止區公所 → 火車站</div><div class="s">08:18 – 08:30 · 塞車</div></div><div class="r">${tag('ba','晚 5 分')}</div></div>
+<div class="row"><span class="hop m-tra"><i>2</i></span><div class="grow"><div class="t">${tra('區間快 '+N('4012'))}　汐止 → 南港</div><div class="s">08:43 – 08:50 · 原訂 08:31 沒接上</div></div><div class="r">${tag('q','改接')}</div></div>
+<div class="row"><span class="hop m-mrt l-BL"><i>3</i></span><div class="grow"><div class="t">${ln('BL')}　南港 → 市政府</div><div class="s">08:55 – 09:03 · 轉乘緩衝 5 分</div></div><div class="r">${tag('ok','準點','check')}</div></div></div>
+${band('下次怎麼避免')}<div class="grp">${row({icn:'bell',t:'出門提醒提早 5 分',s:'這條接力本月第 2 次晚到',r:sw(0),c:false})}${row({icn:'relay',t:'改用 668 直達南港的接力',s:'平均 51 分，不受公車 123 塞車影響'})}</div>`,cta:btn('完成')+`<a class="btn gh fix">${ic('home',20)}回家接力</a>`}));
+/* ═════════ G3 路線搜尋 ═════════ */
+const picker=(title,q,body,over='')=>ph({top:ab(title)+`<div style="padding:2px 12px 12px"><div class="inp">${ic('search',19)}${q?`<span>${q}</span><i class="caret" style="margin-left:-8px"></i>`:`<i class="caret" style="margin:0 -6px 0 0"></i><span class="ph0">輸入車站、站牌或地址</span>`}${q?`<span style="margin-left:auto;color:var(--mut);display:flex">${ic('x',18)}</span>`:''}</div></div>`,body,over});
+const prow=(m,icn,t,s,r='')=>row({icn,m:m?'m-'+m:'',av:m?'s':'',t,s,r,c:false});
+add(G3,'起點與定位',picker('選擇起點','',`<div class="grp">
+${row({icn:'locate',t:'使用目前位置',s:'汐止區 大同路二段 · 精確度 12 m',r:tag('p','定位中','locate'),c:false})}
+${row({icn:'home',t:'住家',s:'汐止 大同路二段',c:false})}${row({icn:'work',t:'公司',s:'市政府 松仁路',c:false})}${row({icn:'map',t:'在地圖上選點',c:true})}</div>
+${band('附近站點')}<div class="grp">${prow('bus','bus','汐止區公所','公車站牌 · 80 m',N('160 m'))}${prow('tra','rail','汐止','臺鐵 · 縱貫線',N('450 m'))}${prow('tra','rail','汐科','臺鐵 · 縱貫線',N('1.4 km'))}${prow('mrt','mrt','南港展覽館','板南線 · 文湖線',N('4.8 km'))}</div>
+${band('最近使用')}<div class="grp">${row({icn:'clock',av:'round',t:'台北車站',s:'捷運 · 臺鐵 · 機場捷運',c:false})}${row({icn:'clock',av:'round',t:'板橋',s:'捷運 · 臺鐵',c:false})}</div>`));
+const hi=(t,q)=>t.replace(q,`<span class="c-p">${q}</span>`);
+add(G3,'選擇目的地',picker('選擇終點','台北1',`${chips(['全部','車站','站牌','地點'],0)}<div class="grp">
+${prow('mrt','mrt',hi('台北101／世貿','台北1'),`${ln('R')} · 捷運站`,N('7.9 km'))}
+${prow('bus','bus',hi('台北101（信義）','台北1'),'公車站牌 · 信義幹線、20、22',N('8.0 km'))}
+${prow('bus','bus',hi('台北101（市府路）','台北1'),'公車站牌 · 藍 5、266',N('8.1 km'))}
+${prow('','pin',hi('台北101 購物中心','台北1'),'地點 · 信義區市府路 45 號',N('8.0 km'))}
+${prow('','pin',hi('台北101 觀景台','台北1'),'地點 · 信義區信義路五段 7 號',N('8.0 km'))}
+${prow('mrt','mrt',hi('台北小巨蛋','台北'),`${ln('G')} · 捷運站`,N('6.3 km'))}
+${prow('tra','rail','臺北','臺鐵 · 縱貫線',N('10.2 km'))}</div>${note('輸入 2 個字以上即開始比對 · 車站優先顯示')}`));
+const formBg=(o,over)=>ph({top:ab('路線規劃',{back:false,right:['clock']}),tab:'route',body:routeHome(o),over});
+const wheel=(cols)=>`<div class="wheel">${cols.map(c=>`<ul>${c.map((v,k)=>`<li class="${k===2?'on':k===0||k===4?'far':''}">${v}</li>`).join('')}</ul>`).join('')}</div>`;
+add(G3,'出發與抵達時間',formBg({when:'08:40 出發',act:-1},scrim(`<h3>時間設定</h3><div style="padding:0 16px 8px">${seg(['現在','出發','抵達'],1)}</div>${wheel([['12/9 三','12/10 四','今天','12/12 六','12/13 日'],['06','07','08','09','10'],['30','35','40','45','50']])}<div class="f g8" style="padding:0 16px 4px;justify-content:center"><a class="mini">${ic('up',14)}首班車</a><a class="mini">${ic('moon',14)}末班車</a></div><div class="pad f g10">${btn('確定 · 今天 08:40 出發')}<a class="btn gh fix">取消</a></div>`)));
+const tgl=(icn,m,t,s,on)=>`<div class="row"><span class="av ${on?'s':''} m-${m}">${ic(icn,20)}</span><div class="grow"><div class="t">${t}</div><div class="s">${s}</div></div><div class="r">${sw(on)}</div></div>`;
+add(G3,'運具篩選',formBg({modes:'僅軌道'},scrim(`<h3>運具與偏好</h3><div class="grp">${tgl('bus','bus','公車','市區公車、幹線、接駁',0)}${tgl('mrt','mrt','捷運','臺北捷運、環狀線、機場捷運',1)}${tgl('rail','tra','臺鐵','區間車、區間快、自強號',1)}${tgl('mrt','lrt','輕軌','淡海輕軌、安坑輕軌',1)}</div>
+<div class="pad" style="padding-bottom:4px"><div class="fs12 c-sub fw7" style="margin-bottom:8px">轉乘偏好</div><div class="f g8" style="flex-wrap:wrap"><a class="chip on">最多轉乘 2 次</a><a class="chip">少走路</a><a class="chip">無障礙優先</a></div></div>
+<div class="pad f g10">${btn('套用 · 3 種運具')}<a class="btn gh fix">重設</a></div>`)));
+
+const RT={
+A:{dep:'08:15',arr:'08:39',min:24,fare:25,segs:[['walk',3],['mrt','淡水信義線',5],['walk',5]],lv:vd('ok','趕得上 · 緩衝 3 分')+live('6 分後進站'),ft:'直達 · 步行 375 m'},
+B:{dep:'08:15',arr:'08:44',min:29,fare:25,segs:[['walk',2],['mrt','板南線',3.2],['mrt','文湖線',2.6],['walk',5]],lv:vd('wa','需快步 · 緩衝 1 分')+live('2 分後進站'),ft:'轉乘 1 次 · 步行 675 m'},
+C:{dep:'08:15',arr:'08:49',min:34,fare:15,segs:[['walk',4],['bus','信義幹線',5],['walk',5]],lv:vd('wa','需快步 · 緩衝 1 分')+live('5 分後進站'),ft:'直達 · 步行 375 m'},
+D:{dep:'08:15',arr:'08:54',min:39,fare:15,segs:[['walk',2],['bus','22',5],['walk',6]],lv:vd('ok','趕得上 · 緩衝 7 分')+live('9 分後進站'),ft:'直達 · 步行 450 m'},
+E:{dep:'08:15',arr:'09:04',min:49,fare:33,segs:[['walk',5],['tra','區間車 1142',2.6],['bus','207',3.4],['walk',4]],lv:vd('ba','恐趕不上 · 3 分後開')+'<span class="c-sub">下一班 14 分後</span>',ft:'轉乘 1 次 · 誤點 +3 分'},
+};
+const sh=(t,d)=>{let [h,m]=t.split(':').map(Number);m+=h*60+d;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const SORT=[`<span class="st">快</span>最快抵達`,`<span class="st">少</span>少轉乘`,`<span class="st">省</span>最省錢`];
+const results=({sort=0,order='ABCDE',sub='現在出發 · 全部運具',pre='',mod=r=>r,stamps={A:['fa','fe'],C:['ch']},mid='08:15 出發'}={})=>ph({top:ab('台北車站 → 台北101／世貿',{sub:`${sub} · ${order.length} 條`,right:['map']}),body:`${tabs(SORT,sort)}${pre}<div style="padding:8px 0 0">${[...order].map(k=>rc(mod({...RT[k],st:stamps[k]},k))).join('')}</div>${note()}`,cta:`<a class="btn gh">${ic('back',18)}前一班</a><a class="btn ol fix">${mid}</a><a class="btn gh">後一班${ic('chev',18)}</a>`});
+add(G3,'搜尋結果 · 最快抵達',results(),1);
+add(G3,'搜尋結果 · 少轉乘',results({sort:1,order:'ACDBE'}));
+add(G3,'搜尋結果 · 最省錢',results({sort:2,order:'CDABE'}));
+add(G3,'指定時間出發',results({sub:'今天 08:40 出發 · 全部運具',mid:'08:40 出發',mod:(r,k)=>({...r,dep:sh(r.dep,25),arr:sh(r.arr,{A:27,B:25,C:29,D:26,E:31}[k]),min:r.min+{A:2,B:0,C:4,D:1,E:6}[k],lv:vd('q','時刻表班次')+`<span class="c-sub">${sh(r.dep,{A:31,B:27,C:33,D:28,E:35}[k])} 開 · 出發前 10 分改即時</span>`})}));
+add(G3,'最晚抵達時間',results({sub:'今天 09:00 前抵達 · 全部運具',mid:'09:00 前抵達',order:'ABCDE',mod:(r,k)=>{const d={A:18,B:14,C:10,D:5,E:-5}[k];return {...r,dep:sh(r.dep,d),arr:sh(r.arr,d),lv:d<0?vd('ba','已來不及出發')+'<span class="c-sub">最晚應於 08:10 出門</span>':tag('p',`最晚 ${sh('08:15',d)} 出門`,'clock')+`<span class="c-sub">還有 ${d} 分 · 出門前提醒</span>`}}}));
+add(G3,'僅公車方案',results({order:'CD',sub:'現在出發 · 僅公車',stamps:{C:['fa','fe','ch']},pre:`<div class="alert p">${ic('filter',18)}<span>已排除捷運、臺鐵與輕軌。<b>加入軌道可再快 10 分。</b></span></div>`}));
+add(G3,'僅軌道 · 趕車評估',results({order:'ABE',sub:'現在出發 · 僅軌道',pre:`<div class="alert p">${ic('walk',18)}<span><b>趕車評估</b>以你的步行速度 75 公尺／分計算，並扣除進站、下月台時間。</span></div>`,stamps:{A:['fa','fe','ch']}}));
+add(G3,'路線總覽地圖',ph({top:ab('台北車站 → 台北101／世貿',{sub:'路線 1 · 淡水信義線 直達'}),bc:'col',body:`<div class="mapw grow">${map(470,mRoute('M70 150L96 190','#587075','1 10')+mRoute('M96 190L100 300L190 330L300 348','#E3002C')+mDot(96,190,'#E3002C')+mDot(300,348,'#E3002C')+mRoute('M300 348L322 372','#587075','1 10')+mMe(70,150)+mPin(322,372)+mLab(84,138,'台北車站')+mLab(232,396,'台北101／世貿')+[[98,236],[112,304],[150,316],[190,330],[245,340]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="3.500" fill="#fff" stroke="#E3002C" stroke-width="2"/>`).join(''),{rot:6,labels:['忠孝西路','信義路','基隆路'],river:false})}<a class="fab" style="right:14px;bottom:18px">${ic('locate',22)}</a></div>
+<div class="sheet">${rc({...RT.A,st:['fa','fe']})}</div>`,cta:btn('開始導引','','navi')+`<a class="btn gh fix">${ic('list',20)}明細</a>`}));
+add(G3,'查無路線',ph({top:ab('汐止區公所 → 烏來',{sub:'現在出發 · 僅軌道 · 0 條',right:['map']}),bc:'col',body:`${tabs(SORT,0)}<div class="empty"><span class="ring">${ic('swap',40)}</span><h3>這個條件下沒有路線</h3><p>烏來沒有捷運或臺鐵車站，而你已排除公車，所以找不到可搭的路線。</p><a class="btn" style="flex:none;padding:0 22px;margin-top:14px">${ic('bus',20)}加入公車再找一次</a><a class="btn gh sm" style="flex:none;padding:0 18px;margin-top:8px">改搜尋到新店站</a><p class="fs13" style="margin-top:14px">最近的軌道車站是 ${ln('G',0)} 新店，距離烏來 13 km。</p></div>`}));
+add(G3,'定位關閉',picker('選擇起點','',`<div class="alert" style="align-items:center">${ic('locate',18)}<span class="grow"><b>定位已關閉。</b>無法列出附近站點，起點請手動輸入或從下方選擇。</span><a class="mini">開啟定位</a></div><div class="grp">
+${row({icn:'home',t:'住家',s:'汐止 大同路二段',c:false})}${row({icn:'work',t:'公司',s:'市政府 松仁路',c:false})}${row({icn:'map',t:'在地圖上選點'})}</div>
+${band('最近使用')}<div class="grp">${row({icn:'clock',av:'round',t:'台北車站',s:'捷運 · 臺鐵 · 機場捷運',c:false})}${row({icn:'clock',av:'round',t:'板橋',s:'捷運 · 臺鐵',c:false})}</div>
+${band('常用車站')}<div class="grp">${prow('bus','bus','汐止區公所','公車站牌 · 123、605、668')}${prow('tra','rail','汐止','臺鐵 · 縱貫線')}</div>${note('開啟定位後，會自動帶入最近的站牌')}`));
+
+/* ═════════ G4 站點與班次 ═════════ */
+const busRow=(n,dir,st,x,y='')=>`<div class="row"><div style="min-width:64px;flex:none">${bus(n)}</div><div class="grow"><div class="t">往 ${dir}</div><div class="s">${st}</div></div><div class="r">${x}${y?`<span>${y}</span>`:''}</div></div>`;
+add(G4,'公車站牌',ph({top:ab('台北車站（忠孝）',{sub:'公車站牌 · 忠孝西路 · 80 m',right:['star','map']}),body:`${chips(['全部 8 條','往東','往西','收藏'],0)}<div class="grp">
+${busRow('信義幹線','捷運昆陽站','低地板',live('進站中'))}
+${busRow('忠孝幹線','南港','低地板',cd(2,1),'下一班 9 分')}
+${busRow('212','南港','經 忠孝東路',cd(4,0),'下一班 14 分')}
+${busRow('262','民生社區','經 民生東路',cd(5,0),'下一班 18 分')}
+${busRow('299','永春高中','低地板',cd(8,0),'下一班 19 分')}
+${busRow('605','汐止社后','經 南港路',cd(11,0),'下一班 31 分')}
+${busRow('1800','基隆','國道客運',`<span class="cd" style="font-size:20px">${N('08:40')}</span>`,'尚未發車')}
+${busRow('14','五常街','—',`<span class="c-sub fw7">末班已過</span>`)}</div>${note('示範資料 · 每 20 秒更新一次')}`}));
+const BSTOPS=['汐止社后','社后橋','水源路口','汐止國泰醫院','新昌橋','汐止區公所','中興路口','仁愛路口','汐止火車站'];
+const busLine=(rev)=>{const st=rev?[...BSTOPS].reverse():BSTOPS;const veh=rev?[1,5]:[3,7];const eta=rev?['進站','2 分','5 分','7 分','10 分','12 分','15 分','17 分','20 分']:['8 分','10 分','12 分','進站','3 分','5 分','8 分','進站','2 分'];
+return ph({top:ab('公車 123',{sub:'汐止社后 ⇄ 汐止火車站 · 2 輛行駛中',right:['star','map']}),body:`${tabs(['去程　往 汐止火車站','返程　往 汐止社后'],rev?1:0)}<div class="grp">${stops('bus',st.map((s,k)=>[eta[k],s,(veh.includes(k)?'cur ':'')+(s==='汐止區公所'?'tgt':''),s==='汐止區公所'?tag('p','我的站牌','pin'):s==='汐止火車站'?tra('臺鐵',1):'',veh.includes(k)?1:0]))}</div><div class="alert p">${ic('info',18)}<span>首班 05:40 · 末班 22:30 · 尖峰 8–12 分一班</span></div>${note()}`})};
+add(G4,'公車去程',busLine(0));
+add(G4,'公車返程',busLine(1));
+add(G4,'車輛位置',ph({top:ab('公車 123',{sub:'車輛位置 · 08:15 更新',right:['refresh']}),bc:'col',body:`<div class="mapw grow">${map(520,mRoute('M40 470L118 372L150 330L212 318L236 250','#3F565C')+[[40,470],[118,372],[150,330],[212,318],[236,250]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4.500" fill="#fff" stroke="#3F565C" stroke-width="2.500"/>`).join('')+mVeh(84,414,'#3F565C','123')+mVeh(196,322,'#3F565C','123')+mMe(110,384)+mLab(128,366,'汐止區公所')+mLab(250,238,'汐止火車站','#1F3B63'),{labels:['','新台五路','仁愛路']})}<a class="fab" style="right:14px;bottom:18px">${ic('locate',22)}</a></div>
+<div class="sheet"><div class="row"><span class="av s m-bus">${ic('bus',20)}</span><div class="grow"><div class="t">KKA-0123　低地板</div><div class="s">新昌橋 → 汐止區公所</div></div><div class="r">${cd(3,1,'到我的站牌')}</div></div><div class="row"><span class="av m-bus">${ic('bus',20)}</span><div class="grow"><div class="t">KKA-0457</div><div class="s">已過 仁愛路口</div></div><div class="r">${tag('q','已過站')}</div></div></div>`}));
+const dir2=(a)=>`<div class="dir2">${a.map(d=>`<div><div class="fs12 c-sub fw7">${d[0]}</div><div class="fs16 fw7">往 ${d[1]}</div><div style="margin-top:6px">${d[2]}</div><div class="fs12 c-sub" style="margin-top:4px">${d[3]}</div></div>`).join('')}</div>`;
+const cdx=(n,t='分')=>`<span class="cd soon" style="font-size:38px">${N(n)}<small>${t}</small></span>`;
+const station=({dark,title='台北車站',sub='捷運 · 3 條路線',tabsH=chips([ln('R'),ln('BL'),ln('A')],0),dirs=[['月台 2','象山',cdx(3),'之後 8 分 · 13 分'],['月台 1','淡水',live('進站中'),'之後 6 分 · 11 分']],rows,pre=''})=>ph({dark,top:ab(title,{sub,right:['star','map']}),body:`${tabsH}${pre}${dir2(dirs)}${rows||`${band('車站資訊')}<div class="grp">${row({icn:'clock',t:'時刻表',s:'平日 · 尖峰 3–5 分一班'})}${row({icn:'exit',t:'出口與電梯',s:'M1–M8、Z、Y 區出口'})}${row({icn:'ticket',t:'票價與首末班車',s:'首班 06:00 · 末班 00:14'})}</div>
+${band('可轉乘')}<div class="grp">${row({icn:'rail',m:'m-tra',t:'臺鐵 臺北',s:'區間車 1142 往樹林 · 6 分',r:tag('wa','+3 分')})}${row({icn:'bus',m:'m-bus',t:'公車 台北車站（忠孝）',s:'信義幹線 進站中 · 忠孝幹線 2 分'})}</div>`}${note()}`});
+add(G4,'捷運車站',station({}));
+add(G4,'月台發車時刻表',ph({top:ab('台北車站　時刻表',{sub:'淡水信義線 · 往 象山',right:['dl']}),body:`${tabs(['平日','週六','週日・假日'],0)}<div class="pad fb" style="background:var(--w);padding-block:10px"><span class="fs13 c-sub"><span class="tt-x fw7">底線</span>＝只到大安　<span class="tag p" style="height:20px">下一班</span></span><a class="mini">${ic('swap',14)}往 淡水</a></div>${tt(6,23,h=>h===6?every(0,8):h<9||(h>=17&&h<20)?every((h*7)%4,5):h>=22?every((h*3)%7,10):every((h*5)%6,7),[8,15],(h,m)=>(m+h)%4===0&&h>=7&&h<=19)}${note('示範時刻 · 實際班次以現場公告為準')}`}));
+add(G4,'淡海輕軌',station({title:'紅樹林',sub:'淡海輕軌 · 綠山線起點',tabsH:chips([ln('V'),ln('R')],0),dirs:[['輕軌月台','崁頂',cdx(4),'之後 19 分 · 34 分'],['輕軌月台','淡水漁人碼頭',cdx(11),'經 濱海沙崙 · 之後 41 分']],rows:`${band('路線')}<div class="grp">${stops('lrt l-V',[['','紅樹林','cur',ln('R',0)],['3 分','竿蓁林',''],['5 分','淡金鄧公',''],['8 分','淡江大學',''],['12 分','淡金北新',''],['24 分','崁頂','tgt','終點']])}</div>${band('可轉乘')}<div class="grp">${row({icn:'mrt',m:'m-mrt',t:'捷運 紅樹林',s:`${ln('R')} 往象山 2 分 · 站外轉乘 1 分`})}</div>`}));
+add(G4,'機場捷運',station({title:'台北車站 A1',sub:'機場捷運 · 往機場與環北',tabsH:chips([ln('A'),ln('R'),ln('BL')],0),dirs:[['月台 A · 直達車','機場第二航廈',cdx('08:20',''),'車程 39 分 · 只停 5 站'],['月台 B · 普通車','環北',cdx(6),'車程 82 分 · 之後 21 分']],rows:`${band('到機場')}<div class="grp">${row({icn:'bolt',t:'直達車　'+N('08:20')+' 開',s:'08:55 第一航廈 · 08:59 第二航廈',r:`<b class="n fs16">$150</b>`,c:false})}${row({icn:'mrt',m:'m-mrt',t:'普通車　'+N('08:21')+' 開',s:'09:11 第一航廈 · 09:14 第二航廈',r:`<b class="n fs16">$150</b>`,c:false})}</div>
+${band('車站服務')}<div class="grp">${row({icn:'ticket',t:'市區預辦登機',s:'06:00–21:30 · 起飛前 3 小時截止',r:tag('ok','服務中')})}${row({icn:'walk',t:'到 台北車站 捷運月台',s:'地下連通道 步行 8 分'})}</div>`}));
+add(G4,'安坑輕軌',station({title:'十四張',sub:'安坑輕軌 · 環狀線轉乘站',tabsH:chips([ln('K'),ln('Y')],0),dirs:[['輕軌月台','雙城',cdx(7),'之後 22 分 · 37 分'],['環狀線 月台 1','新北產業園區',cdx(2),'之後 7 分 · 12 分']],rows:`${band('路線')}<div class="grp">${stops('lrt l-K',[['','十四張','cur',ln('Y',0)],['4 分','陽光運動公園',''],['7 分','新和國小',''],['10 分','安康',''],['13 分','景文科大',''],['20 分','雙城','tgt','終點']])}</div>${band('首末班車')}<div class="grp">${row({icn:'clock',t:'往 雙城',s:'首班 06:00 · 末班 00:00',c:false})}</div>`}));
+const ledRows=(a)=>`<div class="led"><div class="r hd"><span>開車</span><span>車種</span><span>開往</span><span style="text-align:right">狀態</span></div>${a.map(r=>`<div class="r"><span class="tm">${r[0]}</span><span class="ty ${r[1].includes('自強')||r[1].includes('普悠瑪')?'ex':''}">${r[1]}</span><span>${r[2]}</span><span class="stt ${r[4]!=='準點'?'late':''}">${r[4]}</span></div>`).join('')}</div>`;
+const TRN=[['08:18','區間車','樹林','4','晚 3 分'],['08:24','自強 115','潮州','3','準點'],['08:31','區間快','新竹','4','準點'],['08:36','區間車','苗栗','3','準點'],['08:45','普悠瑪','臺東','4','晚 6 分'],['08:52','區間車','樹林','3','準點']];
+const TRS=[['08:16','區間車','基隆','1','準點'],['08:22','自強 408','花蓮','2','準點'],['08:29','區間車','蘇澳','1','晚 2 分'],['08:38','區間快','基隆','2','準點'],['08:44','區間車','七堵','1','準點'],['08:57','自強 212','臺東','2','準點']];
+add(G4,'臺鐵車站',ph({top:ab('臺鐵 臺北',{sub:'縱貫線 · 各級列車停靠',right:['star','map']}),body:`<div class="pad" style="background:var(--w)">${seg(['南下（往板橋）','北上（往松山）'],0)}</div>${ledRows(TRN.slice(0,5))}
+<div class="grp">${row({icn:'relay',t:'用這班車建立接力',s:'選一班車，自動接上前後的公車與捷運'})}${row({icn:'clock',t:'完整時刻表',s:'今日南下 142 班'})}${row({icn:'exit',t:'出口與大廳',s:'B1 大廳 · 東 1–3、西 1–3、南 1–3、北 1–3 門'})}</div>
+${band('可轉乘')}<div class="grp">${row({icn:'mrt',m:'m-mrt',t:'捷運 台北車站',s:'淡水信義線 3 分 · 板南線 進站中'})}</div>${note()}`}));
+const traList=(dir,a)=>ph({top:ab('臺鐵 臺北　時刻',{sub:dir,right:['filter']}),body:`${chips(['全部車種','區間','自強・普悠瑪','可用 TPASS'],0)}<div class="grp">${a.concat(a.map(r=>[sh(r[0],48),r[1].replace(/\d+/,n=>+n+12),r[2],r[3],'準點'])).map((r,k)=>`<div class="row ${k===0?'':''}"><span class="cd" style="font-size:22px;width:60px;${k===0?'color:var(--p)':''}">${N(r[0])}</span><div class="grow"><div class="t">${tra(r[1],!(r[1].includes('自強')||r[1].includes('普悠瑪')))}　往 ${r[2]}</div><div class="s">${r[1].includes('區間')?'TPASS 適用':'需訂位'}</div></div><div class="r">${tag(r[4]==='準點'?'ok':'ba',r[4])}</div></div>`).join('')}</div>${note()}`});
+add(G4,'臺鐵南下時刻',traList('南下 · 往 板橋、桃園、新竹',TRN));
+add(G4,'臺鐵北上時刻',traList('北上 · 往 松山、南港、基隆',TRS));
+add(G4,'站牌搜尋',picker('搜尋站點','臺北',`${chips(['全部','公車','捷運／輕軌','臺鐵'],0)}<div class="grp">
+${prow('mrt','mrt',hi('台北車站','台北'),`${ln('R',0)} ${ln('BL',0)} ${ln('A',0)} · 捷運站`,cd(3,1))}
+${prow('tra','rail',hi('臺鐵 臺北','臺北'),'縱貫線 · 各級列車停靠',cd(6,0))}
+${prow('bus','bus',hi('台北車站（忠孝）','台北'),'信義幹線、忠孝幹線、212 等 8 條',cd(2,1))}
+${prow('bus','bus',hi('台北車站（開封）','台北'),'22、247、287 等 5 條',cd(4,0))}
+${prow('bus','bus',hi('台北車站（鄭州）','台北'),'307、310、652 等 6 條',cd(5,0))}
+${prow('mrt','mrt',hi('台北小巨蛋','台北'),`${ln('G',0)} · 捷運站`,cd(7,0))}
+${prow('mrt','mrt',hi('台北101／世貿','台北'),`${ln('R',0)} · 捷運站`,cd(7,0))}</div>${note('找到 7 個站點 ·「臺」「台」視為同一個字')}`));
+add(G4,'查無站點',ph({top:ab('搜尋站點')+`<div style="padding:2px 12px 12px"><div class="inp">${ic('search',19)}<span>台北撤站</span><i class="caret" style="margin-left:-8px"></i><span style="margin-left:auto;color:var(--mut);display:flex">${ic('x',18)}</span></div></div>`,bc:'col',body:`${chips(['全部','公車','捷運／輕軌','臺鐵'],0)}<div class="empty"><span class="ring">${ic('search',40)}</span><h3>找不到「台北撤站」</h3><p>沒有符合的站點，請更換關鍵字，或試試下面的相近結果。</p><div class="f g8" style="flex-wrap:wrap;justify-content:center;margin-top:10px"><a class="chip">台北車站</a><a class="chip">台北橋</a><a class="chip">台北小巨蛋</a></div><a class="btn ol sm" style="flex:none;padding:0 18px;margin-top:14px">${ic('map',18)}改用路網圖選站</a></div>`}));
+const broute=(n,t,s,r)=>`<div class="row"><div style="min-width:64px;flex:none">${bus(n)}</div><div class="grow"><div class="t">${t}</div><div class="s">${s}</div></div><div class="r">${r}</div></div>`;
+add(G4,'公車路線查詢',ph({top:netTop(),tab:'net',body:`${netSeg(1)}<div style="background:var(--w);padding:0 16px 4px"><div class="inp">${ic('search',19)}<span>30</span><i class="caret" style="margin-left:-8px"></i><span style="margin-left:auto;color:var(--mut);display:flex">${ic('x',18)}</span></div></div>${chips(['全部','市區公車','幹線','國道客運'],0)}<div class="grp">
+${broute('307','板橋 ⇄ 撫遠街','最近站牌　台北車站（鄭州）· 230 m',cd(5,0,'往 撫遠街'))}
+${broute('304','新莊 ⇄ 故宮（承德線）','最近站牌　台北車站（承德）· 310 m',cd(9,0,'往 故宮'))}
+${broute('306','蘆洲 ⇄ 凌雲五村','最近站牌　圓環 · 1.2 km',cd(4,0,'往 凌雲五村'))}
+${broute('308','板橋 ⇄ 竹圍','最近站牌　捷運龍山寺站 · 2.4 km',cd(12,0,'往 竹圍'))}
+${broute('30','新莊 ⇄ 東園','不經過你附近 · 最近站牌 3.1 km','<span class="c-sub">首班 '+N('06:00')+'</span>')}</div>${note('輸入路線號碼或名稱，例如 307、信義幹線')}`}));
+const BLS=[['BL23','南港展覽館','BR'],['BL22','南港','tra'],['BL21','昆陽'],['BL20','後山埤'],['BL19','永春'],['BL18','市政府'],['BL17','國父紀念館'],['BL16','忠孝敦化'],['BL15','忠孝復興','BR'],['BL14','忠孝新生','O'],['BL13','善導寺'],['BL12','台北車站','R,A,tra'],['BL11','西門','G']];
+add(G4,'路線選站清單',ph({top:ab('板南線',{sub:'選擇車站 · 頂埔 ⇄ 南港展覽館',right:['search']}),body:`${netSeg(2)}${chips(Object.keys(LN).slice(0,6).map(k=>ln(k,0)+LN[k][0]),1,1)}<div class="grp">${stops('mrt l-BL',BLS.map(s=>[s[0],s[1],s[1]==='市政府'?'cur':'',(s[2]||'').split(',').filter(Boolean).map(k=>k==='tra'?tra('臺鐵',1):ln(k,0)).join(' ')]))}</div>${note('點選車站可設為起點／終點')}`}));
+const fareSheet=`<div class="sheet" style="margin-top:-106px"><div class="pad fb" style="padding-top:2px;padding-bottom:8px"><div><div class="fs12 c-sub fw7">台北車站 → 市政府</div><div class="fs16 fw7">${ln('BL')}　6 站 · 12 分</div></div><b class="n" style="font-size:30px">$25</b></div><dl class="kv" style="box-shadow:inset 0 1px 0 var(--line)"><div><dt>首班車</dt><dd>06:02</dd></div><div><dt>末班車</dt><dd>00:11</dd></div><div><dt>TPASS</dt><dd class="c-ok" style="font-family:var(--f);font-size:16px;line-height:1.95">適用</dd></div></dl></div>`;
+add(G4,'路網選站 · 設為起點',ph({top:netTop(),tab:'net',body:`${netSeg(0)}${net({sel:[[150,283]]})}<div class="sheet" style="margin-top:-112px"><div class="row"><span class="av s m-mrt">${ic('mrt',20)}</span><div class="grow"><div class="t">台北車站</div><div class="s">${ln('R',0)} ${ln('BL',0)} ${ln('A',0)} ${tra('臺鐵',1)}</div></div><div class="r">${cd(3,1,'往象山')}</div></div><div class="pad f g8" style="padding-top:4px"><a class="btn sm">設為起點</a><a class="btn sm gh">設為終點</a><a class="btn sm gh fix">${ic('live',18)}</a></div></div>`}));
+add(G4,'票價與首末班車',ph({top:netTop(),tab:'net',body:`${netSeg(3)}${net({sel:[[150,300],[283,300,'#0D2A2F']],hl:'BL'})}${fareSheet}`}));
+add(G4,'站間查詢結果',ph({top:ab('台北車站 → 市政府',{sub:'站間查詢 · 板南線 直達'}),body:`<dl class="kv"><div><dt>車程</dt><dd>12<small>分</small></dd></div><div><dt>站數</dt><dd>6<small>站</small></dd></div><div><dt>全票</dt><dd>$25</dd></div></dl>
+${band('票價')}<div class="grp">${row({t:'全票（電子票證）',r:`<b class="n fs16">$25</b>`,c:false})}${row({t:'TPASS 基北北桃月票',s:'30 日內不限次數',r:tag('ok','免費')+'',c:false})}${row({t:'敬老・愛心',r:`<b class="n fs16">$10</b>`,c:false})}${row({t:'單程票',r:`<b class="n fs16">$25</b>`,c:false})}</div>
+${band('首末班車')}<div class="grp">${row({icn:'clock',t:'首班車　'+N('06:02'),s:'台北車站 發 · 往南港展覽館',c:false})}${row({icn:'moon',t:'末班車　'+N('00:11'),s:'錯過可改搭 夜間公車 212',c:false})}</div>
+${band('接下來的班次')}<div class="grp">${row({t:N('08:17')+'　往 南港展覽館',s:'月台 3',r:cd(2,1),c:false})}${row({t:N('08:21')+'　往 昆陽',s:'月台 3 · 區間車',r:cd(6,0),c:false})}</div>`,cta:btn('用這段規劃路線','','search')}));
+add(G4,'資料延遲',board({pre:`<div class="alert" style="align-items:center">${ic('offline',18)}<span class="grow"><b>即時資料延遲 4 分鐘。</b>公車動態暫時無法更新，下列改顯示時刻表班次。</span><a class="mini">重新整理</a></div>`,items:BOARD.slice(0,7).map(b=>b[0]==='bus'?[b[0],b[1],b[2],b[3],b[4]+2,'時刻表']:b)}));
+
+/* ═════════ G5 通勤與提醒 ═════════ */
+add(G5,'設定上班時間',ph({top:ab('通勤設定',{sub:'用來計算建議出門時間'}),body:`${band('抵達公司的時間')}<div class="grp" style="padding:8px 0 4px">${wheel([['07','08','09','10','11'],['50','55','00','05','10']])}</div>
+${band('通勤日')}<div class="grp pad">${days([0,1,2,3,4])}</div>
+${band('提早多久到')}<div class="grp pad"><div class="f g8"><a class="chip">剛好</a><a class="chip on">提早 3 分</a><a class="chip">提早 10 分</a><a class="chip">自訂</a></div></div>
+<div class="card" style="margin-top:16px"><div class="pad f g12"><span class="av">${ic('relay',20)}</span><div class="grow"><div class="fs12 c-sub fw7">依目前的接力計算</div><div class="fs16 fw7">建議 ${N('08:15')} 出門</div><div class="fs13 c-sub">全程 42 分 · 08:57 抵達 · 提早 3 分</div></div></div></div>
+<div class="grp mt16">${row({t:'出門提醒',s:'出門前 5 分鐘通知',r:sw(1),c:false})}${row({t:'依即時路況調整',s:'誤點或改道時提早提醒',r:sw(1),c:false})}</div>`,cta:btn('儲存')}));
+add(G5,'設定住家與公司',ph({top:ab('住家與公司',{sub:'設定後首頁會自動建立接力'}),body:`<div class="mapw" style="height:230px">${map(230,mRoute('M70 170C140 150 220 130 320 76','#00777F','2 9')+mPin(70,170)+mPin(320,76)+mLab(84,186,'住家')+mLab(338,58,'公司'),{rot:-4,river:false,labels:['大同路','','松仁路']})}</div>
+<div class="grp">${`<div class="row"><span class="av">${ic('home',20)}</span><div class="grow"><div class="s" style="margin:0">住家</div><div class="t">汐止 大同路二段</div><div class="s">最近站牌　汐止區公所 · 160 m</div></div><a class="mini">${ic('edit',14)}修改</a></div><div class="row"><span class="av">${ic('work',20)}</span><div class="grow"><div class="s" style="margin:0">公司</div><div class="t">市政府 松仁路</div><div class="s">最近車站　市政府站 3 號出口 · 280 m</div></div><a class="mini">${ic('edit',14)}修改</a></div>`}</div>
+<div class="alert p">${ic('relay',18)}<span><b>找到 3 條可用的接力。</b>最快的是 公車 123 → 臺鐵 → 板南線，全程 42 分。</span></div>
+${band('建議的接力')}<div class="grp">
+<div class="row"><i class="rad on"></i><div class="grow"><div class="s" style="margin:0 0 5px">${rstrip([['bus','123'],['tra','區間車'],['mrt','板南線','BL']])}</div><div class="s">轉乘 2 次 · $50</div></div><div class="r"><span class="cd">${N('42')}<small>分</small></span></div></div>
+<div class="row"><i class="rad"></i><div class="grow"><div class="s" style="margin:0 0 5px">${rstrip([['bus','668'],['mrt','板南線','BL']])}</div><div class="s">轉乘 1 次 · $35</div></div><div class="r"><span class="cd">${N('51')}<small>分</small></span></div></div>
+<div class="row"><i class="rad"></i><div class="grow"><div class="s" style="margin:0 0 5px">${rstrip([['bus','605']])}</div><div class="s">直達 · $30 · 走國道易塞車</div></div><div class="r"><span class="cd">${N('58')}<small>分</small></span></div></div></div>`,cta:btn('建立接力','','pinned')}));
+const info=(c,icn,t,d,extra='')=>`<div class="card" style="margin-top:12px;overflow:hidden"><div class="alert ${c}" style="padding:13px 14px">${ic(icn,20)}<div class="grow"><b class="fs16" style="display:block;line-height:1.35">${t}</b><span>${d}</span></div></div>${extra}</div>`;
+add(G5,'營運快訊與改道',ph({top:ab('營運快訊',{sub:'通勤提醒 · 08:15 更新',right:['gear']}),body:`${chips(['與我相關 3','全部','公車','軌道'],0)}
+${info('ba','alert','信義幹線臨時改道','08:00–10:00 信義路部分站位暫停停靠。',`<div class="pad f g12"><div class="grow"><div class="fw7">可改搭捷運</div><div class="fs13 c-sub">前往 台北101／世貿 · 建議改搭軌道路線</div></div><a class="btn sm fix">查看替代路線</a></div>`)}
+${info('','clock','臺鐵區間車 1142　誤點 3 分鐘','影響你的「上班」接力第 2 段，轉乘板南線的緩衝剩 0 分。',`<div class="pad f g12"><div class="grow fs13 c-sub">建議改接 08:49 板南線，09:01 到公司（晚 1 分）</div><a class="btn sm gh fix">看改法</a></div>`)}
+${info('p','moon','末班車返家','今晚最晚 23:38 從公司出門，可接上板南線末班車。',`<div class="pad f g12"><div class="grow fs13 c-sub">22:30 會再提醒你一次</div><a class="btn sm gh fix">查看今晚班次</a></div>`)}
+${band('目前正常')}<div class="grp">${row({i:ln('BL',0),t:'板南線',r:tag('ok','正常'),c:false})}${row({i:bus('123'),t:'汐止社后 ⇄ 汐止火車站',r:tag('ok','正常'),c:false})}</div>${note()}`}));
+add(G5,'收藏清單',ph({top:ab('我的收藏',{right:['edit']}),body:`${tabs(['接力 3','車站 4','路線 2'],0)}<div class="grp">
+<div class="row"><span class="av">${ic('work',20)}</span><div class="grow"><div class="t">上班　住家 → 公司</div><div class="s" style="margin-top:6px">${rstrip([['bus','123'],['tra','區間車'],['mrt','板南線','BL']])}</div></div><div class="r">${cd(3,1,'08:57 到')}</div></div>
+<div class="row"><span class="av">${ic('home',20)}</span><div class="grow"><div class="t">回家　公司 → 住家</div><div class="s" style="margin-top:6px">${rstrip([['mrt','板南線','BL'],['tra','區間車'],['bus','123']])}</div></div><div class="r"><span class="cd">${N('18:32')}</span><span>平日 18:30 後</span></div></div>
+<div class="row"><span class="av">${ic('pinned',20)}</span><div class="grow"><div class="t">住家 → 板橋車站</div><div class="s" style="margin-top:6px">${rstrip([['bus','123'],['tra','區間快']])}</div></div><div class="r"><span class="cd">${N('08:43')}</span><span>38 分</span></div></div></div>
+${band('常用車站')}<div class="grp">${brow(BOARD[1])}${brow(['tra','臺鐵 汐止','區間車 1142 往 樹林','臺鐵 · 450 m',16,'準點'])}${brow(['bus','汐止區公所','123 往 汐止火車站','公車站牌 · 160 m',3,'下一班 11 分'])}</div>${note('長按可調整順序 · 最多釘選 3 條到首頁')}`}));
+add(G5,'尚無收藏',ph({top:ab('我的收藏'),bc:'col',body:`${tabs(['接力 0','車站 0','路線 0'],0)}<div class="empty"><span class="ring">${ic('relay',42)}</span><h3>還沒有釘選的接力</h3><p>把每天都要搭的那一條釘起來，打開 APP 就能看到每一段的即時動態與轉乘緩衝。</p><a class="btn" style="flex:none;padding:0 22px;margin-top:14px">${ic('plus',20)}建立第一條接力</a><a class="btn gh sm" style="flex:none;padding:0 18px;margin-top:8px">從最近搜尋挑選</a></div>`}));
+const slider=(l,v,p)=>`<div class="pad" style="padding-bottom:8px"><div class="fb"><span class="fw7">${l}</span><b class="n fs16">${v}</b></div><div class="sl"><i style="width:${p}%"></i><b style="left:${p}%"></b></div></div>`;
+const tpass=()=>ph({top:ab('TPASS 月票試算',{sub:'基北北桃 · 30 日月票 NT$ 1,200'}),body:`<div class="hero" style="padding-bottom:26px"><p style="margin:0;font-weight:700;color:#fff">照你的通勤，每月可省</p><h2 style="display:flex;align-items:baseline;gap:8px"><span class="n" style="font-size:54px;line-height:1.15">NT$ 1,000</span></h2><p style="margin-top:6px">往返滿 12 天就回本 · 你每月通勤 22 天</p></div>
+<div class="alert p">${ic('info',18)}<span>這是依下面的條件<b>估算</b>，不是你的實際扣款。實際搭乘金額請看票證公司的紀錄。</span></div>
+${band('試算條件')}<div class="grp">${slider('單趟票價','NT$ 50',42)}${slider('每月往返天數','22 天',71)}</div>
+<dl class="kv" style="margin-top:8px"><div><dt>每月原票價</dt><dd>$2,200</dd></div><div><dt>月票</dt><dd>$1,200</dd></div><div><dt>每月可省</dt><dd class="c-ok">$1,000</dd></div></dl>
+${band('單趟票價 · 由「上班」接力帶入')}<div class="grp">${row({i:`<span class="av s m-bus">${ic('bus',20)}</span>`,t:'公車 123',s:'汐止區公所 → 汐止火車站',r:`<b class="n fs16">$15</b>`,c:false})}${row({i:`<span class="av s m-tra">${ic('rail',20)}</span>`,t:'臺鐵 區間車',s:'汐止 → 南港',r:`<b class="n fs16">$15</b>`,c:false})}${row({i:`<span class="av s m-mrt">${ic('mrt',20)}</span>`,t:'捷運 板南線',s:'南港 → 市政府',r:`<b class="n fs16">$20</b>`,c:false})}</div>`,cta:btn('儲存試算條件')});
+add(G5,'TPASS 月票試算',tpass());
+add(G5,'末班車倒數 · 夜間深色',ph({dark:1,t:'23:10',top:ab('末班車返家',{sub:'公司 → 住家 · 今晚',right:['bell']}),body:`<div class="big"><div class="k">最晚出門時間</div><div class="v c-p n">23:38</div><div class="u">距離出門還有 <b class="c-wa">28 分鐘</b> · 步行 7 分 · 預留 5 分</div></div>
+<div class="card">${relay([
+{m:'mrt',l:'BL',badge:ln('BL'),dir:'往 南港展覽館',stn:'市政府',sub:'末班',meta:'4 站 · 8 分　→ 南港',eta:'23:50',es:'之後沒有班次',st:'now'},
+{link:['站內 4 分','ok','接得上 · 緩衝 9 分']},
+{m:'tra',badge:tra('區間車 '+N('1288')),dir:'往 基隆',stn:'南港',sub:'末班',meta:'2 站 · 8 分　→ 汐止',eta:'00:11',es:'這一段最早收班',ec:'c-wa'},
+{link:['改用步行','ba','公車 123 末班已過'],icon:'walk'},
+{m:'walk',badge:`<span class="lb m-walk">${ic('walk',14)}步行</span>`,dir:'或 計程車約 $95',stn:'汐止火車站',meta:'1.1 km · 15 分　→ 住家',eta:'00:19',es:'出站'},
+{end:'住家',meta:'汐止 大同路二段',eta:'00:34',es:'抵達'}])}</div>
+<div class="grp mt16">${row({icn:'bell',t:'23:30 提醒我出門',r:sw(1),c:false})}${row({icn:'moon',t:'錯過末班車怎麼辦',s:'夜間公車 212 · 計程車預估'})}</div>${note('夜間 22:00 後自動切換深色')}`}));
+add(G5,'錯過末班車 · 夜間公車',ph({dark:1,t:'23:55',top:ab('末班車返家',{sub:'公司 → 住家 · 今晚',right:['bell']}),body:`<div class="alert ba">${ic('alert',20)}<span><b>板南線末班車 23:50 已開走。</b>下面是現在還回得了家的方式。</span></div>
+${band('夜間公車')}<div class="card">${relay([
+{m:'bus',badge:bus('212 夜'),dir:'往 南港',stn:'市政府（忠孝）',sub:'步行 5 分',meta:'9 站 · 18 分　→ 南港車站',eta:'8',unit:'分',lv:'接近中',es:'末班 01:00',st:'now'},
+{link:['步行 2 分','ok','接得上 · 緩衝 6 分']},
+{m:'bus',badge:bus('605 夜'),dir:'往 汐止社后',stn:'南港車站',meta:'11 站 · 22 分　→ 汐止區公所',eta:'00:29',es:'每 30 分一班'},
+{end:'住家',meta:'下車步行 2 分',eta:'00:53',es:'抵達 · $30'}])}</div>
+${band('其他方式')}<div class="grp">${row({icn:'navi',t:'計程車',s:'約 11 km · 18 分 · 夜間加成',r:`<b class="n fs16">約 $420</b>`})}${row({icn:'walk',t:'YouBike ＋ 夜間公車',s:'騎到南港車站 15 分，再接 605 夜',r:`<b class="n fs16">00:53</b>`})}</div>
+<div class="grp mt16">${row({icn:'bell',t:'以後 23:20 就提醒我',s:'比最晚出門時間再早 15 分',r:sw(0),c:false})}</div>${note()}`,cta:btn('用夜間公車開始導引','','navi')}));
+add(G5,'停駛 · 颱風日首頁',ph({top:brandBar(),tab:'relay',body:`
+<div class="hero">${odChips}<h2>今天這條接力搭不了</h2><p>颱風影響 · 臺鐵與公車 123 停駛，捷運照常營運</p></div>
+<div class="card lift">${vh('ba','3 段中有 2 段停駛','公車 123 全日停駛，臺鐵停駛到 12:00。')}${relay([
+{...R3()[0],eta:'停駛',unit:'',ec:'zh c-ba',lv:'',es:'全日',st:'off',sub:''},{link:['步行 3 分']},
+{...R3()[2],eta:'停駛',ec:'zh c-ba',es:'到 12:00',st:'off',sub:''},{link:['站內 3 分']},
+{...R3()[4],eta:'正常',ec:'zh c-ok',es:'約 6 分一班',st:'last'}],{compact:1})}</div>
+${band('今天還到得了公司的方式')}<div class="grp">
+${altOpt(1,`${bus('668')} 轉 板南線`,'668 減班行駛，約 30 分一班','09:24',tag('wa','減班'))}
+${row({icn:'navi',t:'計程車',s:'約 13 km · 25 分 · 風雨中車輛較少',r:`<b class="n fs16">約 $480</b>`})}</div>
+${band('停駛公告')}<div class="grp">
+${row({icn:'alert',t:'臺鐵　全線停駛到 12:00',s:'06:10 公告 · 下午班次 12:00 前再公告',r:tag('ba','停駛','x')})}
+${row({icn:'alert',t:'公車 123　全日停駛',s:'山區與濱河路線停駛',r:tag('ba','停駛','x')})}
+${row({i:ln('BL',0),t:'板南線　正常營運',s:'高架路段視風力調整班距',r:tag('ok','正常','check'),c:false})}</div>
+<div class="grp mt12">${row({icn:'bell',t:'恢復行駛時通知我',r:sw(1),c:false})}</div>${note()}`}));
+
+/* ═════════ G6 偏好與離線 ═════════ */
+add(G6,'偏好設定',ph({top:ab('偏好設定'),body:`${band('接力計算')}<div class="grp">${row({icn:'walk',t:'步行速度',s:'影響每一段的轉乘緩衝',r:'75 公尺／分'})}${row({icn:'clock',t:'轉乘緩衝',s:'緩衝低於此值會提示「需快步」',r:'2 分'})}${row({icn:'wheel',t:'無障礙動線優先',s:'改用電梯路徑計算',r:sw(0),c:false})}</div>
+${band('通知')}<div class="grp">${row({icn:'bell',t:'出門提醒',r:sw(1),c:false})}${row({icn:'vib',t:'前一站提醒',s:'震動＋畫面推播',r:sw(1),c:false})}${row({icn:'alert',t:'接不上時立即通知',r:sw(1),c:false})}${row({icn:'moon',t:'末班車提醒',r:'22:30'})}</div>
+${band('顯示')}<div class="grp">${row({icn:'moon',t:'深色模式',r:'夜間自動'})}${row({icn:'edit',t:'字級',r:'標準'})}${row({icn:'map',t:'語言',r:'繁體中文'})}</div>
+${band('資料')}<div class="grp">${row({icn:'dl',t:'離線資料與更新狀態',s:'已使用 18.4 MB'})}${row({icn:'grid',t:'桌面小工具'})}${row({icn:'ticket',t:'票證',s:'TPASS 基北北桃 · 到期 12/31'})}</div>${band('協助')}<div class="grp">${row({icn:'info',t:'什麼是接力？',s:'緩衝、需快步、接不上怎麼看'})}</div>${note('順搭 SHUNDA 版本 2.0 · 介面預覽')}`}));
+add(G6,'步行速度',ph({top:ab('步行速度',{sub:'用來計算轉乘緩衝與出門時間'}),body:`<div class="big"><div class="k">每分鐘</div><div class="v c-p n">75<small>公尺</small></div><div class="u">一般成人的步行速度 · 時速 4.5 公里</div></div>
+<div class="grp">${slider('自訂速度','75 公尺／分',50)}<div class="pad" style="padding-top:4px">${seg(['慢 60','一般 75','快 90'],1)}</div></div>
+${band('對「上班」接力的影響')}<div class="grp">
+<div class="row"><div class="grow"><div class="t">第 1 → 2 段　下車走到汐止站月台</div><div class="s">210 m · 含上下天橋</div></div><div class="r">${tag('ok','緩衝 3 分','check')}</div></div>
+<div class="row"><div class="grow"><div class="t">第 2 → 3 段　南港站內轉乘</div><div class="s">260 m · 站內連通道</div></div><div class="r">${tag('ok','緩衝 3 分','check')}</div></div>
+<div class="row"><div class="grow"><div class="t">建議出門時間</div><div class="s">調成「慢 60」第 2 → 3 段會變成需快步，出門提早為 08:12</div></div><div class="r"><b class="n fs16">08:15</b></div></div></div>
+<div class="alert p">${ic('info',18)}<span>開啟定位時，APP 會依你實際的步行紀錄建議調整。</span></div>`,cta:btn('儲存')}));
+const dlrow=(icn,t,s,r)=>row({icn,t,s,r,c:false});
+add(G6,'離線資料管理',ph({top:ab('離線資料',{sub:'沒有網路時仍可查時刻表與路網'}),body:`<div class="pad" style="background:var(--w)"><div class="fb"><span class="fw7">已使用 ${N('18.4 MB')}</span><span class="fs13 c-sub">上次更新 12/10 23:40</span></div><div class="meter mt8"><i style="width:46%"></i></div></div>
+${band('已下載')}<div class="grp">${dlrow('net','整合路網圖','2.1 MB · 12/10',tag('ok','最新','check'))}${dlrow('mrt','捷運時刻表','全線 · 6.3 MB · 12/10',tag('ok','最新','check'))}${dlrow('star','我的接力與收藏','3 條接力 · 4 個車站',tag('ok','最新','check'))}</div>
+${band('更新中')}<div class="grp"><div class="row ind"><span class="av">${ic('rail',20)}</span><div class="grow"><div class="t">臺鐵時刻表</div><div class="s">北部區間 · 4.8 MB</div><div class="meter mt8" style="height:6px"><i style="width:62%"></i></div></div><div class="r"><b class="n fs16 c-p">62%</b></div></div></div>
+${band('可下載')}<div class="grp">${dlrow('bus','公車路線 · 汐止區','5.2 MB',`<a class="mini">${ic('dl',14)}下載</a>`)}${dlrow('bus','公車路線 · 信義區','7.9 MB',`<a class="mini">${ic('dl',14)}下載</a>`)}</div>
+<div class="grp mt16">${row({t:'僅在 Wi-Fi 下自動更新',r:sw(1),c:false})}${row({t:'每週自動檢查時刻表改點',r:sw(1),c:false})}</div>`,cta:`<a class="btn gh">${ic('refresh',20)}全部更新</a>`}));
+add(G6,'離線時刻表',ph({top:ab('汐止　時刻表',{sub:'臺鐵 · 南下 往 南港、臺北',right:['dl']}),body:`<div class="alert">${ic('offline',18)}<span><b>目前離線。</b>顯示 12/10 下載的時刻表，即時誤點與接力緩衝暫停更新。</span></div>${tabs(['平日','週六','週日・假日'],0)}${tt(5,23,h=>h<6?[42]:h<9||(h>=17&&h<20)?every((h*5)%7+1,12):every((h*7)%11+3,19),[8,15],(h,m)=>(m*h)%5===0)}<div class="pad fs13 c-sub" style="background:var(--w)"><span class="tt-x fw7">底線</span>＝區間快，不停汐科</div>${note('示範時刻 · 連線後自動改回即時')}`}));
+const wrow=(n,m,t,r,k)=>`<div class="f g8" style="padding:5px 0"><span class="hop m-${m}"><i>${n}</i></span><b style="flex:1">${t}</b><span class="n" style="font-weight:700;font-size:18px">${r}</span>${k}</div>`;
+add(G6,'桌面小工具',`<div class="ph"><div class="wall" style="padding:0">${sb('8:15')}<div class="col g12" style="padding:10px 18px 0;flex:1">
+<div class="wg"><div class="fb"><span class="f g6 fw7">${`<span style="width:22px;height:22px;display:block">${MARK.replace('fill="#fff"','fill="#00777F"').replace('stroke="#00777F"','stroke="#fff"')}</span>`}上班接力</span><span class="fs13 c-sub">預計　<b class="n" style="font-size:22px;color:#00777F">08:57</b> 到</span></div><div style="margin-top:8px;box-shadow:inset 0 1px 0 #D7E3E5;padding-top:6px">
+${wrow(1,'bus','公車 123','2 分',tag('p','後下車'))}${wrow(2,'tra','區間車 汐止','08:31',tag('wa','需快步','bolt'))}${wrow(3,'mrt l-BL','板南線 南港','08:45',tag('ok','緩衝 3'))}</div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div class="wg" style="aspect-ratio:1"><div class="fs12 fw7" style="color:#48606A">汐止區公所</div>${bus('123')}<div class="n" style="font:700 54px/1 var(--fn);color:#00777F;margin-top:10px">3<span style="font:900 18px var(--f);margin-left:3px">分</span></div><div class="fs12" style="color:#48606A;margin-top:6px">下一班 11 分</div></div>
+<div class="wg dk" style="aspect-ratio:1"><div class="fs12 fw7" style="color:#A6BABD">末班車返家</div><div class="n" style="font:700 38px/1.2 var(--fn);margin-top:10px">23:38</div><div class="fs12" style="color:#A6BABD">最晚出門</div><div class="fs12" style="color:#F4B95E;margin-top:14px;font-weight:700">公司 → 住家</div></div></div>
+<div class="wg dk" style="border-radius:30px;padding:10px 16px"><div class="f g8"><span class="hop m-bus"><i>${ic('check',11)}</i></span><span style="flex:1;height:4px;border-radius:2px;background:#56727A"></span><span class="hop m-tra"><i>2</i></span><b class="n" style="font-size:16px;color:#F4B95E">3 分後開</b><span style="flex:1;height:4px;border-radius:2px;background:#ffffff33"></span><span class="hop m-mrt l-BL"><i>3</i></span></div><div class="fs12 fw7" style="color:#F4B95E;margin-top:6px;text-align:center">需快步 · 緩衝不到 1 分，走天橋進站</div></div>
+<div class="apps">${'<i></i>'.repeat(8)}</div><div style="flex:1"></div><div class="apps" style="background:#ffffff26;border-radius:30px;padding:14px 0;margin-bottom:26px">${'<i></i>'.repeat(4)}</div></div></div></div>`);
+add(G6,'深色 · 我的接力',home(1));
+add(G6,'深色 · 接力詳情',detail({dark:1,t:'21:40'}));
+add(G6,'深色 · 車站資訊',station({dark:1}));
+const dk=n=>SCREENS.find(s=>s.name===n).html.replace('<div class="ph">','<div class="ph dark">');
+[['接不上警示 · 改接方案','深色 · 接不上警示'],['乘車中 · 接不上警示','深色 · 乘車中接不上'],['轉乘導引 · 需快步','深色 · 需快步'],['候車中 · 第 1 段','深色 · 候車中'],['搜尋結果 · 最快抵達','深色 · 搜尋結果'],['即時看板','深色 · 即時看板'],['公車去程','深色 · 公車站序'],['月台發車時刻表','深色 · 時刻表'],['臺鐵車站','深色 · 臺鐵車站'],['偏好設定','深色 · 偏好設定']].forEach(([a,b])=>add(G6,b,dk(a)));
+
+/* ═════════ 總覽牆 ═════════ */
+const $=s=>document.querySelector(s),groups=Object.keys(GROUPS),tones=['#00777F','#3F565C','#00585F','#1763CF','#1F3B63','#17803F','#48606A'];
+let selected='',fit=location.hash==='#all',custom=0,current=0,visible=[],last;
+const viewer=$('#viewer'),num=i=>String(i+1).padStart(2,'0');
+const SCROLL='<i class="g-sc" title="內容超過一屏，可在畫面內捲動"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M7 8.5L12 4l5 4.5M7 15.5L12 20l5-4.5"/></svg></i>';
+/* 接力狀態對照：每個階段 × 每種結論，各自對應到哪一張畫面 */
+const MX={cols:[['接得上','#17803F'],['需快步','#935000'],['接不上','#BE302A'],['即時資料中斷','#7C9296']],rows:[
+['出門前',['首頁 · 我的接力','接力詳情 · 三段時間軸'],['步行速度'],['接不上警示 · 改接方案'],['資料延遲']],
+['候車、乘車中',['候車中 · 第 1 段','乘車中 · 進度'],['候車中 · 下一段需快步'],['乘車中 · 接不上警示'],['導引中 · 即時資料中斷']],
+['轉乘步行',['轉乘導引 · 步行','步行地圖'],['轉乘導引 · 需快步'],['轉乘導引 · 沒趕上'],['轉乘導引 · 即時資料中斷']],
+['鎖定畫面、小工具',['下車通知 · 鎖定畫面'],['桌面小工具'],['鎖定畫面 · 接不上通知'],['鎖定畫面 · 資料中斷通知']],
+['抵達後',['抵達目的地'],'不適用：已抵達，沒有下一段',['抵達目的地 · 晚到'],'不適用：行程已結束']]};
+function matrix(){
+  const cell=a=>typeof a==='string'?`<span>${a}</span>`:a.length?a.map(n=>{const i=SCREENS.findIndex(s=>s.name===n);return i<0?`<span>${n}</span>`:`<button data-i="${i}"><b>${num(i)}</b>${n}</button>`}).join(''):'<span>未繪製</span>';
+  return `<div class="g-mxw g-mx" style="margin:0 0 22px"><table><caption style="caption-side:top;text-align:left;padding:14px 16px 6px;font-size:15px;font-weight:900">接力狀態對照<span style="font-weight:500;font-size:13px;margin-left:10px;color:var(--s-sub)">每個階段遇到每種結論時，對應的畫面。點編號可直接打開。</span></caption><thead><tr><th scope="col">階段</th>${MX.cols.map(c=>`<th scope="col"><i style="--c:${c[1]}"></i>${c[0]}</th>`).join('')}</tr></thead><tbody>${MX.rows.map(r=>`<tr><th scope="row">${r[0]}</th>${r.slice(1).map(c=>`<td>${cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+/* 內容超過一屏時，在畫面底部放一個向下箭頭；捲到底就消失 */
+function cue(frame){const p=frame.firstElementChild,b=p.querySelector(':scope>.bd');if(!b||p.querySelector('.scrim')||b.scrollHeight<=b.clientHeight+8)return false;
+  const c=document.createElement('i');c.className='more';c.style.top=(b.offsetTop+b.clientHeight-76)+'px';c.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>';
+  const end=()=>c.classList.toggle('end',b.scrollTop+b.clientHeight>=b.scrollHeight-4);p.append(c);b.addEventListener('scroll',end,{passive:true});return true}
+function device(frame,i,scroll){frame.innerHTML=SCREENS[i].html;const b=frame.querySelector('.bd');const more=cue(frame);if(b&&scroll){b.scrollTop=scroll;b.dispatchEvent(new Event('scroll'))}return more}
+function scale(frame){const k=frame.getBoundingClientRect().width/390;frame.firstElementChild.style.transform='scale('+k+')';return k}
+function layout(){
+  let n=custom||(innerWidth<650?2:innerWidth<1060?3:innerWidth<1500?4:5);const main=$('main');
+  if(fit){const width=document.documentElement.clientWidth*.96,height=innerHeight-$('.g-bar').offsetHeight-27,gap=Math.max(2,Math.min(8,innerWidth*.004));let best=0;
+    for(let i=1;i<=visible.length;i++){const rows=Math.ceil(visible.length/i),w=Math.min((width-gap*(i-1))/i,(height-gap*(rows-1))/rows*390/844);if(w>best){n=i;best=w}}
+    main.style.setProperty('--tw',Math.floor(best)+'px');main.style.setProperty('--gap',gap+'px')}
+  main.style.setProperty('--cols',n);let k=1;for(const f of main.querySelectorAll('.g-tile .g-frame'))k=scale(f);
+  $('#percent').textContent=Math.round(100*k)+'%';if(!viewer.hidden)scale($('#viewer .g-frame'));
+}
+function draw(){
+  document.body.classList.toggle('allfit',fit);$('#fit').classList.toggle('on',fit);$('#fit').setAttribute('aria-pressed',fit);$('#fit span').textContent=fit?'分組檢視':'一屏全覽';
+  visible=SCREENS.map((s,i)=>i).filter(i=>!selected||SCREENS[i].group===selected);
+  $('#count').textContent=SCREENS.length;
+  $('.g-filters').innerHTML=['',...groups].map(t=>{const on=selected===t&&!fit;return `<button class="${on?'on':''}" aria-pressed="${on}">${t||'全部'}<b>${t?SCREENS.filter(s=>s.group===t).length:SCREENS.length}</b></button>`}).join('');
+  $('.g-filters').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{selected=groups[i-1]||'';fit=false;draw()});
+  const main=$('main');main.innerHTML='';
+  for(const g of fit?['']:selected?[selected]:groups){
+    const ids=visible.filter(i=>!g||SCREENS[i].group===g),section=document.createElement('section');
+    section.style.setProperty('--tone',tones[groups.indexOf(g)]||tones[0]);main.append(section);
+    section.innerHTML=(fit?'':`<div class="g-group"><h2>${g}<small>${ids.length}</small></h2><p>${GROUPS[g]}</p></div>`+(g===G2?matrix():''))+'<div class="g-grid"></div>';
+    section.querySelectorAll('.g-mx button').forEach(b=>b.onclick=()=>openView(+b.dataset.i,b));
+    const grid=section.lastElementChild;
+    for(const i of ids){const tile=document.createElement('article'),s=SCREENS[i];tile.className='g-tile';
+      tile.innerHTML=`<div class="g-cap"><b>${num(i)}</b><span>${s.name}</span>${s.hero?'<em>主打</em>':''}</div><div class="g-frame" tabindex="0" role="button" aria-label="放大 ${s.name}"></div>`;
+      grid.append(tile);const f=tile.lastElementChild;if(fit)f.title=num(i)+' '+s.name;if(device(f,i))tile.firstElementChild.insertAdjacentHTML('beforeend',SCROLL);
+      f.onclick=()=>openView(i,f);f.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openView(i,f)}}}
+  }
+  layout();
+}
+function openView(i,f){current=i;if(f)last=f;viewer.hidden=false;document.body.style.overflow='hidden';
+  $('#viewer strong').innerHTML=`<b>${num(i)}</b>${SCREENS[i].name}`;const v=$('#viewer .g-frame');
+  device(v,i,f?f.querySelector('.bd')?.scrollTop:0);scale(v);$('.v-close').focus({preventScroll:true})}
+function closeView(){viewer.hidden=true;document.body.style.overflow='';last?.focus({preventScroll:true})}
+function step(n){const all=visible.includes(current)?visible:SCREENS.map((s,i)=>i);openView(all[(all.indexOf(current)+n+all.length)%all.length])}
+$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);$('.v-close').onclick=closeView;
+$('#real').onclick=()=>{const on=viewer.classList.toggle('real');$('#real').textContent=on?'符合視窗':'實際大小';$('#real').setAttribute('aria-pressed',on);viewer.scrollTop=0;scale($('#viewer .g-frame'))};
+viewer.onclick=e=>{if(e.target===viewer)closeView()};
+document.onkeydown=e=>{if(viewer.hidden)return;if(e.key==='Escape')closeView();if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)};
+$('#fit').onclick=()=>{fit=!fit;selected='';custom=0;draw();window.scrollTo(0,0)};
+function resize(d){custom=Math.max(1,Math.min(8,(custom||(innerWidth<650?2:innerWidth<1060?3:innerWidth<1500?4:5))+d));if(fit){fit=false;draw()}else layout()}
+$('#smaller').onclick=()=>resize(1);$('#bigger').onclick=()=>resize(-1);
+addEventListener('resize',layout);draw();
+document.fonts?.ready.then(layout);
+</script>
+</body>
+</html>
