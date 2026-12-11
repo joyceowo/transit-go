@@ -1,0 +1,104 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:greenway/main.dart';
+
+void main() {
+  test('步道保留中間轉折、道路名稱，拒絕偏離端點', () {
+    final a = place('甲', 25.04, 121.51), b = place('乙', 25.041, 121.511);
+    final response = <String, dynamic>{
+      'code': 'Ok',
+      'routes': [
+        {
+          'geometry': {
+            'coordinates': [
+              [121.51, 25.04],
+              [121.511, 25.04],
+              [121.511, 25.041],
+            ],
+          },
+          'distance': 215.2,
+          'duration': 183,
+          'legs': [
+            {
+              'steps': [
+                {
+                  'name': '站前路',
+                  'distance': 110,
+                  'maneuver': {'type': 'depart'},
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    final path = parseFootRoute(response, a, b);
+    expect(path['points'], hasLength(3));
+    expect(path['minutes'], 4);
+    expect(path['steps'].first, contains('站前路'));
+    expect(
+      () => parseFootRoute(response, a, place('遠', 25.06, 121.58)),
+      throwsFormatException,
+    );
+  });
+  test('以中途站時刻提前提醒，缺時刻以段長推算', () {
+    final l = <String, dynamic>{
+      'depart': '2026-12-10T07:00:00+08:00',
+      'arrive': '2026-12-10T07:10:00+08:00',
+      'waypoints': <Json>[
+        {},
+        {},
+        {'scheduled': '2026-12-10T07:08:00+08:00'},
+        {},
+      ],
+    };
+    expect(rideOffsets(l), [0, 200, 480, 600]);
+    expect(rideWarning(rideOffsets(l)), 480);
+    expect(rideWarning([0, 220]), 130);
+    expect(rideWarning([]), -1);
+  });
+  test('GPS 只向前比對，低精度不進站', () {
+    final stops = [
+      place('甲', 25.04, 121.51),
+      place('乙', 25.05, 121.51),
+      place('丙', 25.06, 121.51),
+    ];
+    expect(nearestRideStop(stops, 0, 25.05, 121.51, 10), 1);
+    expect(nearestRideStop(stops, 0, 25.05, 121.51, 180), 0);
+    expect(nearestRideStop(stops, 1, 25.04, 121.51, 10), 1);
+  });
+  testWidgets('無通知權限仍可前一站提醒、轉乘、下車及確認抵達', (t) async {
+    t.view.physicalSize = const Size(360, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(const GreenWay(query: previewQuery));
+    await t.pumpAndSettle();
+    Future<void> tap(String text) async {
+      final f = find.text(text).first;
+      await t.ensureVisible(f);
+      await t.pumpAndSettle();
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    await tap('轉乘示範 · 公車 → 捷運');
+    await tap('開始乘車');
+    await tap('已上車，開始提醒');
+    await tap('下一站');
+    expect(find.text('轉乘通知'), findsOneWidget);
+    expect(find.textContaining('預估剩 4 分'), findsOneWidget);
+    expect(find.textContaining('未啟用系統通知'), findsOneWidget);
+    await tap('已下車，前往轉乘');
+    await tap('已上車，開始提醒');
+    for (int i = 0; i < 3; i++) {
+      await tap('下一站');
+    }
+    expect(find.text('下車提醒'), findsOneWidget);
+    await tap('我已下車');
+    await tap('確認抵達目的地');
+    expect(find.text('已抵達目的地'), findsOneWidget);
+    await tap('返回首頁');
+    expect(find.text('路線規劃'), findsWidgets);
+  });
+}

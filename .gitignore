@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+.vs/
+.env
+*.user
+*.log
+**/appsettings.Local.json
+*.apk
+*.aab

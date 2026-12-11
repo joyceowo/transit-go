@@ -1,0 +1,158 @@
+namespace GreenWay;
+
+public record Point(double Lat, double Lng, string? Label = null);
+public record JourneyRequest(Point? Origin, Point? Destination, int MaxWalkMeters = 500,
+    string WalkSpeedMode = "STANDARD", string[]? Modes = null, string SortBy = "FASTEST", bool NeedElevator = false,
+    DateTimeOffset? Depart = null, DateTimeOffset? Arrival = null);
+
+public static class Planner
+{
+    public static (int? Eta, string Status) Pick(int walk, int[] times)
+    {
+        var eta = times.Order().FirstOrDefault(t => t >= walk + 1, -1);
+        return eta < 0 ? (null, "MISSED") : (eta, eta - walk == 1 ? "TIGHT" : "CATCHABLE");
+    }
+
+    public static async Task<IResult> Compare(JourneyRequest request, TimeProvider clock, Boards boards, Maas maas, ILogger<Maas> log, CancellationToken ct)
+    {
+        var speed = request.WalkSpeedMode switch { "SLOW" => 60, "STANDARD" => 75, "FAST" => 90, _ => 0 };
+        if (request.Origin is not { } a || request.Destination is not { } b || !Geo.Valid(a.Lat, a.Lng) ||
+           !Geo.Valid(b.Lat, b.Lng) || speed == 0 || request.MaxWalkMeters is < 1 or > 1500 ||
+           request.SortBy is not ("FASTEST" or "EASIEST" or "CHEAPEST") ||
+           request.Modes is { Length: 0 } || request.Depart != null && request.Arrival != null ||
+           (request.Depart ?? request.Arrival) <= clock.GetUtcNow() ||
+           request.Modes?.Any(m => m is not ("BUS" or "METRO" or "TRA" or "LIGHT_RAIL")) == true)
+            return Results.BadRequest();
+        var now = clock.GetUtcNow();
+        async Task<(object[] Rows, bool Failed)> DirectRoute(Route route)
+        {
+            try
+            {
+                if (!await boards.Serves(route, a, b, request.MaxWalkMeters, ct)) return ([], false);
+                var board = await boards.Get(route, ct);
+                return (Direct(board, a, b, request.MaxWalkMeters, speed), board.Fallback);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or
+                InvalidDataException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+            { log.LogWarning("Bus {Route} failed: {Reason}", route.Key, (ex as HttpRequestException)?.StatusCode?.ToString() ?? ex.GetType().Name); return ([], true); }
+        }
+        var immediate = request.Depart == null && request.Arrival == null;
+        var applicable = immediate && !request.NeedElevator && (request.Modes == null || request.Modes.Contains("BUS"));
+        var buses = applicable ? Task.WhenAll(Route.Supported.Select(DirectRoute)) : Task.FromResult(Array.Empty<(object[] Rows, bool Failed)>());
+        if (boards.Source == "Tdx")
+        {
+            var state = request.NeedElevator ? "ACCESSIBILITY_UNVERIFIED" : "OK";
+            Plan[] plans = [];
+            if (!request.NeedElevator)
+            {
+                try { plans = await maas.Get(request, speed, ct); }
+                catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or
+                    TaskCanceledException or InvalidDataException or System.Text.Json.JsonException or InvalidOperationException)
+                {
+                    log.LogWarning("MaaS failed: {Reason}", (ex as HttpRequestException)?.StatusCode?.ToString() ?? ex.GetType().Name);
+                    state = (ex as HttpRequestException)?.StatusCode == System.Net.HttpStatusCode.TooManyRequests ? "RATE_LIMITED" : "UNAVAILABLE";
+                }
+            }
+            var results = await buses;
+            return Results.Ok(new
+            {
+                source = "Tdx",
+                maasStatus = state,
+                coverage = Route.Supported.Select(r => r.Key),
+                generatedAt = clock.GetUtcNow(),
+                fallback = results.Any(x => x.Failed) || state != "OK",
+                candidates = plans.Cast<object>().Concat(results.SelectMany(x => x.Rows))
+            });
+        }
+        if (!immediate) return Results.BadRequest("Demo supports current departures only");
+        var options = new[]{
+            new {Mode="METRO",Name="淡水信義線",Start=Demo.Hubs[0],End=Demo.Hubs[2],Times=new[]{2,6,12},Ride=16,Fare=25},
+            new {Mode="BUS",Name="信義幹線",Start=Demo.Stops[0].Stop,End=Demo.Hubs[3],Times=new[]{1,7,19},Ride=24,Fare=15}
+        };
+        int Walk(int meters) => (int)Math.Ceiling((double)meters / speed);
+        var candidates = from o in options
+                         where (request.Modes == null || request.Modes.Contains(o.Mode)) &&
+                             (!request.NeedElevator || (o.Start.HasElevator == true && o.End.HasElevator == true))
+                         let start = (int)Math.Ceiling(Geo.Meters(a.Lat, a.Lng, o.Start.Lat, o.Start.Lng))
+                         let end = (int)Math.Ceiling(Geo.Meters(b.Lat, b.Lng, o.End.Lat, o.End.Lng))
+                         where Math.Max(start, end) <= request.MaxWalkMeters
+                         let walk = Walk(start)
+                         let pick = Pick(walk, o.Times)
+                         where pick.Eta.HasValue
+                         let duration = pick.Eta.GetValueOrDefault() + o.Ride + Walk(end)
+                         orderby request.SortBy switch { "CHEAPEST" => o.Fare, "EASIEST" => start + end, _ => duration }, duration
+                         select new
+                         {
+                             candidateId = "DEMO_" + o.Mode,
+                             badgeType = o.Mode + "_DIRECT",
+                             routeTitle = o.Name,
+                             boardingStop = new { o.Start.StopUid, o.Start.Name, walkMeters = start, walkMinutes = walk },
+                             alightingStop = new { o.End.StopUid, o.End.Name, walkMeters = end, walkMinutes = Walk(end) },
+                             catchability = new
+                             {
+                                 status = pick.Status,
+                                 recommendedEtaMinutes = pick.Eta,
+                                 bufferMinutes = pick.Eta - walk,
+                                 upcomingEtasMinutes = o.Times,
+                                 note = (pick.Eta > o.Times[0] ? "首班恐趕不上 · " : "") + $"步行 {walk} 分 · 建議搭 {pick.Eta} 分後班次"
+                             },
+                             totalDurationMinutes = duration,
+                             estimatedArrivalTime = now.ToOffset(TimeSpan.FromHours(8)).AddMinutes(duration).ToString("HH:mm"),
+                             transferCount = 0,
+                             fare = new { amount = o.Fare, currency = "TWD", tpassIncluded = true },
+                             amenities = new { lowFloorBus = o.Mode == "BUS" ? (bool?)true : null, crowdingLevel = o.Mode == "METRO" ? "MODERATE" : null }
+                         };
+        return Results.Ok(new
+        {
+            source = "Demo",
+            generatedAt = now,
+            dataFreshnessSeconds = 0,
+            candidates = candidates.Cast<object>().Concat((await buses).SelectMany(x => x.Rows))
+        });
+    }
+    public static object[] Direct(Board board, Point origin, Point destination, int radius, int speed)
+    {
+        int Distance(Point point, BoardRow row) => (int)Math.Ceiling(Geo.Meters(point.Lat, point.Lng, row.Lat, row.Lng));
+        var starts = board.Stops.Select(row => (row, meters: Distance(origin, row))).Where(x => x.meters <= radius);
+        var ends = board.Stops.Select(row => (row, meters: Distance(destination, row))).Where(x => x.meters <= radius);
+        var pairs = from start in starts
+                    from end in ends
+                    where start.row.Pattern == end.row.Pattern && start.row.Direction == end.row.Direction &&
+                          start.row.Seq < end.row.Seq && start.row.StopUid != end.row.StopUid
+                    let walk = (int)Math.Ceiling((double)start.meters / speed)
+                    let seconds = start.row.EtaSeconds
+                    let margin = seconds - walk * 60
+                    let status = margin switch { null => start.row.Status, < 60 => "MISSED", < 120 => "TIGHT", _ => "CATCHABLE" }
+                    orderby margin >= 60 descending, start.meters + end.meters, start.row.Seq
+                    select new
+                    {
+                        candidateId = $"{board.Route}:{start.row.Pattern}:{start.row.Direction}:{start.row.Seq}:{end.row.Seq}",
+                        badgeType = "BUS_DIRECT",
+                        liveBoard = true,
+                        routeTitle = $"公車 {board.Route.Split(':')[1]} · {start.row.DirectionHint}",
+                        boardingStop = new { start.row.StopUid, start.row.Name, walkMeters = start.meters, walkMinutes = walk },
+                        alightingStop = new { end.row.StopUid, end.row.Name, walkMeters = end.meters },
+                        stopCount = end.row.Seq - start.row.Seq,
+                        waypoints = board.Stops.Where(s => s.Pattern == start.row.Pattern &&
+                            s.Direction == start.row.Direction && s.Seq >= start.row.Seq && s.Seq <= end.row.Seq)
+                            .OrderBy(s => s.Seq).Select(s => new TripStop(s.Name, s.Lat, s.Lng, "stop")),
+                        transferCount = 0,
+                        catchability = new
+                        {
+                            status,
+                            etaSeconds = seconds,
+                            start.row.UpdatedAt,
+                            note = status switch
+                            {
+                                "MISSED" => "本班恐趕不上，請等候後續班次資訊",
+                                "STALE" => "資料延遲，請更新",
+                                "UNAVAILABLE" => "尚無預估到站時間",
+                                _ => $"步行 {walk} 分 · 約 {Math.Ceiling(seconds.GetValueOrDefault() / 60d)} 分後進站 · " + (status == "TIGHT" ? "時間緊迫" : "可趕上")
+                            }
+                        }
+                    };
+        return pairs.DistinctBy(p => (p.routeTitle, p.boardingStop.StopUid))
+            .Take(8).Cast<object>().ToArray();
+    }
+}
+

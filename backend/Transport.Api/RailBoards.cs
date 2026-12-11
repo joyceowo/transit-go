@@ -1,0 +1,138 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+
+namespace GreenWay;
+
+public record RailRow(string StationId, string Name, string Service, string Destination,
+    DateTimeOffset UpdatedAt, DateTimeOffset? Due, string? Scheduled, int? DelayMinutes, string? Platform);
+
+public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoards> logger)
+{
+    public static bool Valid(string system, string id) => system switch
+    {
+        "TRTC" => id is "ALL" or "BL12" or "R10" or "BL07" or "BL11" or "R03" or "G09" or "BL22",
+        "TRA" => id is "1000" or "1020" or "1010" or "0990" or "0980" or "1040" or "0960",
+        _ => false
+    };
+
+    sealed class Entry
+    {
+        public readonly SemaphoreSlim Gate = new(1);
+        public RailRow[]? Rows;
+        public DateTimeOffset Attempt, Fetched;
+        public bool Failed;
+    }
+    readonly ConcurrentDictionary<string, Entry> cache = new();
+
+    public async Task<object> Get(string system, string id, CancellationToken ct)
+    {
+        if (!Valid(system, id)) throw new ArgumentException("Unsupported station");
+        var metro = system == "TRTC";
+        var live = feed as TdxFeed;
+        // One system-wide request serves all TRTC station selectors.
+        var key = metro && live != null ? system : system + id;
+        var e = cache.GetOrAdd(key, _ => new());
+        await e.Gate.WaitAsync(ct);
+        try
+        {
+            var now = clock.GetUtcNow();
+            if (now - e.Attempt >= TimeSpan.FromSeconds(30))
+            {
+                e.Attempt = now;
+                try
+                {
+                    var path = metro ? "api/basic/v2/Rail/Metro/LiveBoard/TRTC?$format=JSON" :
+                        $"api/basic/v3/Rail/TRA/StationLiveBoard/Station/{id}?$format=JSON";
+                    e.Rows = live == null ? DemoRows(id, metro, now) : Parse(await live.Read(path, ct), metro);
+                    e.Fetched = clock.GetUtcNow();
+                    e.Failed = false;
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or
+                    TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+                {
+                    logger.LogWarning("Rail query failed: {System} {Type}", system, ex.GetType().Name);
+                    e.Failed = true;
+                }
+            }
+            if (e.Rows == null) throw new InvalidDataException();
+            now = clock.GetUtcNow();
+            return new
+            {
+                source = live == null ? "Demo" : "Tdx",
+                system,
+                station = id,
+                fetched = e.Fetched,
+                fallback = e.Failed,
+                stops = e.Rows.Where(r => id == "ALL" || r.StationId == id).Select(r => Project(r, now)).ToArray()
+            };
+        }
+        finally { e.Gate.Release(); }
+    }
+
+    public static object Project(RailRow row, DateTimeOffset now)
+    {
+        var stale = now - row.UpdatedAt > TimeSpan.FromSeconds(90);
+        int? eta = !stale && row.Due >= now.AddSeconds(-15)
+            ? Math.Max(0, (int)Math.Ceiling((row.Due.Value - now).TotalSeconds)) : null;
+        return new
+        {
+            row.StationId,
+            row.Name,
+            row.Service,
+            row.Destination,
+            row.UpdatedAt,
+            row.Scheduled,
+            row.Platform,
+            etaSeconds = eta,
+            delayMinutes = stale ? null : row.DelayMinutes,
+            status = stale ? "STALE" : eta == null && row.Scheduled == null ? "UNAVAILABLE" : "OK"
+        };
+    }
+
+    static string? Text(JsonElement row, string key) =>
+        row.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    static string Zh(JsonElement row, string key) =>
+        row.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Object ? Text(value, "Zh_tw") ?? "" : "";
+    static int? Number(JsonElement row, string key) =>
+        row.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) ? n : null;
+
+    public static RailRow[] Parse(JsonElement json, bool metro)
+    {
+        List<RailRow> rows = [];
+        foreach (var r in (metro ? json : json.GetProperty("StationLiveBoards")).EnumerateArray())
+        {
+            if (Text(r, "StationID") is not { } id || !DateTimeOffset.TryParse(Text(r, "UpdateTime"), out var updated)) continue;
+            if (metro)
+            {
+                var seconds = Number(r, "EstimateTime");
+                var due = Number(r, "ServiceStatus") == 0 && seconds is >= 0 and <= 86400 ?
+                    updated.AddSeconds(seconds.Value) : (DateTimeOffset?)null;
+                rows.Add(new(id, Zh(r, "StationName"), Zh(r, "LineName"), Zh(r, "DestinationStationName"),
+                    updated, due, null, null, null));
+            }
+            else
+            {
+                rows.Add(new(id, Zh(r, "StationName"), Zh(r, "TrainTypeName") + " " + Text(r, "TrainNo"),
+                    Zh(r, "EndingStationName"), updated, null, Text(r, "ScheduleDepartureTime"),
+                    Number(r, "DelayTime"), Text(r, "Platform")));
+            }
+        }
+        return rows.ToArray();
+    }
+
+    static RailRow[] DemoRows(string id, bool metro, DateTimeOffset now)
+    {
+        var time = now.ToOffset(TimeSpan.FromHours(8));
+        if (id == "ALL") return [
+            new("BL12","臺北車站","板南線","頂埔",now,now.AddMinutes(3),null,null,"1"),
+            new("R03","台北101／世貿","淡水信義線","淡水",now,now.AddMinutes(6),null,null,"2")
+        ];
+        return metro ? [
+            new(id,id,"捷運示範","方向一",now,now.AddMinutes(3),null,null,"1"),
+            new(id,id,"捷運示範","方向二",now,now.AddMinutes(6),null,null,"2")
+        ] : [
+            new(id,id,"區間 1142","基隆",now,null,time.AddMinutes(5).ToString("HH:mm:ss"),3,"2"),
+            new(id,id,"自強 123","臺中",now,null,time.AddMinutes(11).ToString("HH:mm:ss"),0,"3")
+        ];
+    }
+}

@@ -1,0 +1,175 @@
+# GreenWay 雙北綠行
+
+**[開發待辦與驗收紀錄](TODO.md)** · 每次開發後在這裡更新完成項目、待辦和驗證結果。
+
+[開發規格](docs/開發規格.md) · [68 個手機畫面](mobile-overview.html) · [原始規格](sa.txt) · [HTTP 請求範例](backend/Transport.Api/Transport.Api.http)
+
+第七階段最小可執行版。[68 畫面進度](docs/畫面進度.md) · [轉乘行程](previews/v5-trip.png) · [步行路徑](previews/v5-walk.png) · [選點畫面](previews/point-picker.png)。以下指令在 PowerShell 執行，起始位置為本目錄。
+
+在「路網」開啟「捷運選站與無障礙改道」，點起訖站選站，展開區間查看站序，點車站查看電梯或坡道。可排除轉乘站或查停機公告重算。[資料與限制](docs/metro-sources.md)說明票價與改道依據。在「我的通勤」開啟上班時間、TPASS 與離線時刻表，手填首末班後可看倒數。Android 小工具由使用者自行確認加入桌面。
+
+## Pixel 10 Pro 示範版
+
+1. 首頁選「轉乘示範 · 公車 → 捷運」，點步行段，再按「查詢實際步行路徑」。這會將該段座標交給會記錄請求的 [FOSSGIS](https://routing.openstreetmap.de/about.html)。綠線表示步道路網，虛線僅示意兩端。返回步行頁可看轉向。室內、樓梯、臨時封路及無障礙通行請以現場為準。
+2. 回到行程詳情，按「開始乘車」及「已上車，開始提醒」。允許通知才會有 Android 系統提示。示範時按一次「下一站」即可查看轉乘通知。
+3. 按「已下車，前往轉乘」，再次確認上車。第二段按三次「下一站」查看下車提醒，再按「我已下車」及「確認抵達目的地」。返回鍵可以暫離，已排定的時刻提醒仍保留。按「結束行程」才會清除進度與提醒。
+4. 正式公車可選 GPS。Android 允許通知後，切到其他 APP 時以常駐通知持續比對站點。退出進度頁、到站或結束即停止定位。無時刻的公車沒有備援鬧鐘，請留意車內廣播。
+5. 有時刻的行程可在上車前點「設定精確提醒（選用）」。未允許精確鬧鐘時，使用可能延遲的一般提醒。Android 系統通知仍需使用者同意。強制停止、停用通知或省電限制可能中斷提醒。
+6. 暫離後按首頁右上角乘車圖示繼續。六小時內重新開啟會自動復原最後一趟，重新核對站點後再繼續。暫存包含行程、起訖座標、車站及校正時間，未保存 GPS 移動軌跡。確認抵達或結束會刪除，過期紀錄在下次啟動時清除。
+7. 從「捷運示範線」進入「出口與電梯」，點「查詢停機與維修」，或手動排除現場停用的出口。台北車站可切換 M2／M4，台北101／世貿可切換 3／5 號出口。畫面提供候選出口，未驗證全程連通。公告由[臺北市資料大平臺](https://data.taipei/dataset/detail?id=d884a9c6-f86c-4854-8da7-e6516ddbe612)提供，另參照[北捷電梯預排保養](https://data.taipei/dataset/detail?id=4f8b6fcd-5508-48fd-9b2f-98308ad1b0c4)，今日預排採整日保守排除。查詢不傳送使用者座標。
+
+開啟「雙北綠行」，點「捷運示範線」後選「路線總覽」或「出口與電梯」。時間軸上的步行段可看步行地圖，乘車段可展開站序。首頁往下滑到「直達公車 · 站序示範」可查看逐站詳情。示範資料不可用於搭乘，底圖需連網。
+
+這次安裝 x86_64 AOT release，沿用本機開發簽章，尚不可上架。右上角雲朵可切換到已啟動的 API，預設連線位址為模擬器的 10.0.2.2:5146。正式行程的步行導航按鈕會將該段座標交給 Google 地圖。一般建置仍預設線上模式。重建本次模擬器版本可執行以下指令。
+
+~~~powershell
+cd mobile
+flutter build apk --release --split-per-abi --target-platform android-x64 --dart-define=PREVIEW_FIRST=true --build-number=2
+~~~
+
+後端在 MaaS 各段及即時直達候選增加 `waypoints`，每個節點含 `name`、`lat`、`lng`、`kind`。舊後端需重新建置。乘車依站序繪製，MaaS 中途站可含 scheduled 時刻。設施資料取自北捷[台北車站](https://web.metro.taipei/pages2026/WebStation/051)及[台北101／世貿](https://web.metro.taipei/pages2026/WebStation/100)，不提供即時停機判定。
+
+## 選擇位置與常用站牌
+
+1. 點路線規劃的起點或終點。輸入文字可直接篩選熱門樞紐，按放大鏡才將查詢交給手機系統的地址服務。選取結果前可點地圖圖示查看位置。
+2. 「目前位置」只要求前景單次定位。確認精度與座標後點選結果。拒絕或定位失敗時可改用車站、地址或地圖。
+3. 「地圖選點」可拖曳、縮放或點按地圖，確認中央圖釘後套用。圖磚與系統地址服務可能需要網路，即使交通資料採離線示範也一樣。
+4. 在「我的通勤」點住家或公司設定位置，點方向圖示從目前起點規劃，點叉號移除。自訂地點僅在手動收藏路線或設定捷徑時寫入裝置偏好，屬一般本機儲存。移除捷徑不會刪除另存的路線。
+5. 在即時看板選公車及方向，輸入站名篩選，再按星號。從「我的通勤」的收藏站牌可重新開啟對應路線。示範站序與正式站序可能不同。
+
+正式路線查詢會將座標交給後端與 TDX，地址文字會以起點、終點代稱。地圖服務會收到可視範圍的圖磚請求。開發用 HTTP 僅供本機測試，正式環境須使用 HTTPS。
+
+## 在本機試跑
+
+第一個終端機啟動 API，預設為 Demo 模式，無須憑證或容器。
+
+~~~powershell
+dotnet restore GreenWay.sln
+dotnet run --project backend/Transport.Api --launch-profile http
+~~~
+
+瀏覽 [服務設定](http://localhost:5146/health) 及 [307 看板](http://localhost:5146/api/v1/bus/Taipei/307)。第二個終端機啟動 Android 模擬器後執行：
+
+~~~powershell
+cd mobile
+flutter pub get
+flutter devices
+flutter run
+~~~
+
+手機提供路線規劃、即時看板、路網圖和我的通勤。正式查詢需啟動 API。未啟動後端時，等畫面出現連線提示後點「離線預覽 · 使用模擬資料」，即可瀏覽四個分頁與行程詳情。點頂部雲朵圖示可回到線上模式。預覽資料不可作搭乘依據。
+
+| 試用情境 | 建議操作 |
+|---|---|
+| 235 | 選西盛 → 西門，或到公車看板選 235 |
+| 939 | 選臺北大學正門 → 市政府，可在看板切換方向與子路線 |
+| 307 | 選臺北車站 → 南京復興 |
+| MaaS | Tdx 模式下選西盛 → 台北101／世貿，指定明早出發，點「查看行程」展開分段 |
+| 收藏 | 起訖欄下按星號，到「我的通勤」查看收藏及調整步速 |
+
+時間選單使用臺北時區，已過的鐘點視為隔日。路網圖只繪製主要站點示意。Demo API 提供示範候選和站序，指定時間及真實規劃需 Tdx。
+
+- Android 模擬器預設連到 http://10.0.2.2:5146 。Android 的明文 HTTP 僅在 debug 設定開放。
+- Android USB 偵錯實機可在電腦執行 `adb reverse tcp:5146 tcp:5146`，再於 mobile 執行 `flutter run --dart-define=API_BASE=http://127.0.0.1:5146`。
+- iOS 需 macOS 與 Xcode。使用裝置可存取的 HTTPS 網址設定 API_BASE。網址不含 /api/v1。勿將開發伺服器直接對外公開。
+
+## 即時看板
+
+Flutter 的即時看板可切換 307、235、939 公車、北捷與臺鐵。北捷預設列出當次有資料的車站，也可選指定站。臺鐵提供臺北、板橋、萬華、松山、南港、樹林及汐止。指定站沒有回報時顯示缺資料，不推論停駛。
+
+| API | 用途 |
+|---|---|
+| GET /api/v1/rail/TRTC/ALL | 北捷當次有資料的站點及方向 |
+| GET /api/v1/rail/TRTC/BL12 | 板南線臺北車站，與 ALL 共用上游快照 |
+| GET /api/v1/rail/TRA/1000 | 臺鐵臺北站表定發車、誤點分鐘與可用月台 |
+
+## TDX 交通資料實測
+
+停止 Demo 服務後，在專案根目錄設定本專案自己的 User Secrets。將下方占位字換成個人憑證，請勿將值寫入程式碼、環境範例或版控。可改由安全管道注入 Tdx__ClientId、Tdx__ClientSecret 兩個環境變數。
+
+~~~powershell
+dotnet user-secrets set Tdx:ClientId "<client-id>" --project backend/Transport.Api
+dotnet user-secrets set Tdx:ClientSecret "<client-secret>" --project backend/Transport.Api
+$env:Provider = "Tdx"
+dotnet run --project backend/Transport.Api --launch-profile http
+~~~
+
+手機端可執行 `flutter run --dart-define=BUS_FIRST=true` 直接開啟看板。記憶體模式先查詢路線才會載入站點，PostGIS 可直接使用已匯入的站點。下列請求會使用 TDX 額度。
+
+~~~powershell
+$base = "http://localhost:5146/api/v1"
+$board = Invoke-RestMethod "$base/bus/Taipei/307"
+$board.stops | Group-Object status
+Invoke-RestMethod "$base/stops/nearby?lat=25.047&lng=121.517&radius=500"
+~~~
+
+- 預設沒有背景輪詢。需要時在啟動前設定 `$env:RefreshEnabled = "true"`，會持續用量至路線閒置三分鐘。切回 Demo 先停止服務，再執行 `$env:Provider = "Demo"`、`$env:RefreshEnabled = "false"`，重新啟動。
+- 未提供 TDX 憑證時 Tdx 模式拒絕啟動。realtime-board 合併 MaaS 表定計畫與三線即時直達配對。完整時間、轉乘與可用票價僅由 MaaS 提供。Demo 不會寫入正式站點表。
+- 本次授權僅用於少量測試。先前專案的憑證沒有複製到這個專案，也沒有儲存至手機。
+
+## PostgreSQL、PostGIS 與 Redis
+
+### Windows 快速啟動
+
+本機已安裝 Docker Desktop 和 WSL 2 並通過整合測試。於專案根目錄使用 PowerShell 執行：
+
+~~~powershell
+.\scripts\start-local.ps1 -CheckOnly
+~~~
+
+### 更新站點
+
+本機已完成首次匯入。需要重新同步時，先設定本專案專用的 TDX 憑證，再執行下列指令。會呼叫兩市公車、北捷及臺鐵共四個資料端點，另需授權請求。
+
+~~~powershell
+.\scripts\start-local.ps1 -Tdx -ImportStops -CheckOnly
+~~~
+
+四個來源均有有效資料後才整批寫入，依 UID 新增或更新，保留既有方向欄位。不會自動刪除來源中已消失的站點。臺鐵限看板支援的 7 站。完成後可用 `.\scripts\start-local.ps1 -Tdx` 啟動服務。
+
+腳本會在缺少 .env 時產生隨機密碼、確認本機 Docker 連線、啟動引擎、等待容器就緒並執行資料庫與快取測試。只想驗證 Compose 語法可使用 -ConfigOnly。去掉 -CheckOnly 可在檢查後啟動 Demo API。已設定本專案 User Secrets 時可改用 -Tdx 讓真實公車站點寫入 PostGIS。腳本結束後容器仍保留，使用 docker compose stop 停止。
+
+### 手動啟動
+
+需要可執行 Linux 容器的 Docker Compose。第一次啟動前在根目錄建立不納入版控的 .env，內容為 `POSTGRES_PASSWORD=自行產生的隨機英數密碼`。以下範例讀取此單行設定，服務只開放本機埠。
+
+~~~powershell
+docker compose up -d --wait
+$password = ((Get-Content .env | Where-Object { $_ -like "POSTGRES_PASSWORD=*" }) -split "=",2)[1]
+$env:ConnectionStrings__Postgres = "Host=127.0.0.1;Port=55432;Database=greenway;Username=greenway;Password=$password"
+$env:ConnectionStrings__Redis = "127.0.0.1:56379,abortConnect=false"
+dotnet run --project backend/Transport.Checks -- --infrastructure
+~~~
+
+同一終端機啟動 Tdx 模式以使用 PostGIS，查詢公車後再檢查附近站點。Demo 一律使用記憶體示範站點。初始化 SQL 僅在新資料卷自動執行，已有資料卷請依序手動套用 database 目錄的 SQL。檢查工具以交易回滾測試站，並刪除自己建立的 Redis 測試鍵。使用 `docker compose stop` 可停機保留資料。
+
+## 可重現的離線檢查
+
+~~~powershell
+dotnet build GreenWay.sln
+dotnet run --project backend/Transport.Checks
+cd mobile
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --debug
+~~~
+
+產物位於 `mobile/build/app/outputs/flutter-apk/app-debug.apk`。這是偵錯版，尚未完成正式簽章與發布設定。
+
+## 2026-12-10 驗證紀錄
+
+| 項目 | 結果 |
+|---|---|
+| .NET 編譯 | 0 個警告、0 個錯誤 |
+| 後端測試 | 第五階段離線檢查及 MaaS 回應重播通過，容器整合紀錄見 [TODO.md](TODO.md) |
+| Demo HTTP | 兩個候選，共 24 與 34 分鐘。無效緯度回 400 |
+| TDX 307 | 原始回應 4 組站序、254 筆到站。另一輪 API 實測精確篩選後 128 筆站序，其中 116 筆可顯示預估、12 筆無預估。臺北車站測點 500 m 內 3 站，連續要求命中相同快照 |
+| 軌道看板 | 北捷官方回應涵蓋站點會變動，指定站可能沒有資料。臺鐵臺北站一次實測回傳 2 筆，過期資料已隱藏誤點 |
+| Flutter | 第六階段靜態分析無問題，21 項測試通過，Pixel 10 Pro 模擬器安裝成功 |
+| Docker | PostGIS、Redis 均為 healthy。已驗證空間查詢、站點批次寫入、Redis TTL 與 API 重啟後快照重用 |
+| 尚未驗證 | iOS 編譯與雙平台實機、交通準點率、MaaS 全運具實地驗證、完整雙北路網、效能與額度 |
+
+交通數據為單次觀測，站序、到站原始列及可用預估各自代表不同統計單位。不可作為準點率或供應完整度。
+
+

@@ -1,0 +1,13 @@
+# 捷運離線資料與改道
+
+2026-12-11 匯入臺北市資料大平臺的臺北大眾捷運股份有限公司公開資料，依[政府資料開放授權條款第 1 版](https://data.gov.tw/license)標示來源。資料經正規化與重組，規劃結果由 GreenWay 計算。
+
+- [車站無障礙設施](https://data.taipei/dataset/detail?id=3c799405-4e44-40dd-b747-daed09e88cdb) 提供 119 個站名、站碼、電梯與輪椅坡道合併欄、詢問處、無障礙閘門、輪椅停放區。保留原文，統一幸福站異體字。台北車站及台北101／世貿沿用前期核對的出口。共用出入口視為一處，紅樹林停車場專用出口不列入替代。
+- [相鄰站行駛及停靠時間](https://data.taipei/dataset/detail?id=513e97fe-6a98-4a0d-b7dc-11122c8638d4) 依 12 組運行區間建立雙向邊，含支線、區間車與環狀線。反向沿用正向估時，未串接實際時刻、候車及出站轉乘。以車站和列車區間為搜尋狀態，每次換車加 300 秒。排除站仍可通過，不安排上下車或轉乘。
+- [捷運系統票價](https://data.taipei/dataset/detail?id=4acb4911-0360-4063-808d-fcee629508b3) 按站名折疊同站轉乘識別碼，核對重複票價一致。119 × 119 含對角線，介面拒絕同站查詢。顯示一般全票，不含優惠。
+- 使用者觸發後才查詢[異常公告](https://data.taipei/dataset/detail?id=d884a9c6-f86c-4854-8da7-e6516ddbe612)與[預排保養](https://data.taipei/dataset/detail?id=4f8b6fcd-5508-48fd-9b2f-98308ad1b0c4)。當日保養保守排除整日。異常站避開轉乘，起訖站若無可辨識的其他出口或停機位置不明，提示換站。結果不保證設備可用，缺少跨樓層連通資料及現場驗證。
+- 夜間公車使用[212夜](https://ebus.gov.taipei/EBus/VsSimpleMap?rid=16132)和[265夜](https://ebus.gov.taipei/EBus/VsSimpleMap?gb=1&routeid=0100026540)官方頁確認當日資訊。
+
+## 更新方式
+
+在專案根目錄執行 PowerShell 7 的 `./scripts/import-metro.ps1 -Download`。省略參數可重用 mobile/build 中的來源快取。原檔為 JSON 及 Big5 CSV。資料規模、站名或票價不一致時應先檢查來源格式，勿略過檢核。產物為 mobile/lib/metro_data.dart，隨 APK 出貨。於 mobile 執行 `dart format lib/metro_data.dart`、`flutter test test/metro_test.dart`。更新資料須重新建置。

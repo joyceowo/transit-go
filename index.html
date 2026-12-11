@@ -1,0 +1,219 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GreenWay 雙北綠行</title>
+<style>
+*{box-sizing:border-box}body{--g:#3b8754;--d:#245936;--mint:#e8f5ec;--bg:#f5f8f6;--w:#fff;--ink:#18261d;--sub:#56695d;--line:#dfe8e1;--bad:#c44040;--orange:#a65b09;margin:0;color:var(--ink);background:var(--bg);font:15px/1.5 Arial,"Microsoft JhengHei",sans-serif}
+body.dark{--g:#5bb87a;--d:#84d49e;--mint:#1c3626;--bg:#101713;--w:#18231d;--ink:#ebf2ed;--sub:#96ab9e;--line:#33483b;--bad:#f58b8b;--orange:#ffc065;color-scheme:dark}
+button,input,select{font:inherit;color:inherit;border:0;background:none;min-width:0}button{cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:600;transition:color .16s,background-color .16s}button:hover{color:var(--g);filter:brightness(.96)}svg{display:block;flex-shrink:0}header,nav,.row,.between,.stack,.brand,.tools{display:flex;align-items:center;gap:10px}.between,header{justify-content:space-between}header{height:74px;padding:0 3%;border-bottom:1px solid var(--line);background:var(--w);position:relative;z-index:5}.brand{font-size:24px;font-weight:800;letter-spacing:-1px;color:var(--d);gap:7px}.brand span{font-size:15px;letter-spacing:1px;margin-left:3px}nav{height:100%;gap:clamp(14px,3vw,56px)}nav button{height:100%;color:var(--sub);position:relative;font-size:16px}nav .active{color:var(--g)}nav .active:after{content:'';height:4px;position:absolute;bottom:0;background:var(--g);width:100%;border-radius:8px}.icon{width:39px;height:39px;border-radius:50%;flex:none}.icon:hover,.on{background:var(--mint);color:var(--d)}.dot{position:relative}.dot:after{content:'';position:absolute;right:7px;top:7px;width:7px;height:7px;background:#ee8757;border:2px solid var(--w);border-radius:50%}
+main{display:grid;grid-template-columns:clamp(412px,34vw,515px) 1fr;height:calc(100dvh - 74px)}aside{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;box-shadow:3px 0 14px #193b2510;z-index:2}.pad{padding:20px 24px}.hero{background:linear-gradient(145deg,var(--mint),var(--bg));border-bottom:1px solid var(--line)}h1,h2,h3,p{margin:0}h1{font-size:23px;letter-spacing:.5px}h2{font-size:18px}h3{font-size:16px}small,.muted,p{font-size:13px;color:var(--sub);font-weight:400}p{margin-top:5px;line-height:1.7}.green{color:var(--g)}.bad{color:var(--bad)}.warn{color:var(--orange)}.chip,.pill,.tag{font-size:13px;border-radius:30px;padding:6px 12px;white-space:nowrap}.chip{border:1px solid var(--line);background:var(--w)}.pill,.chip.on{background:var(--mint);color:var(--d)}.tag{display:inline-flex;align-items:center;gap:5px;font-weight:bold;padding:4px 9px;background:var(--mint);color:var(--d)}.live:before{content:'';display:inline-block;width:7px;height:7px;background:#4caf6d;border-radius:50%;margin-right:6px;vertical-align:2px;box-shadow:0 0 0 3px #4caf6d21}.box,.card,.list{border:1px solid var(--line);background:var(--w);border-radius:17px;box-shadow:0 3px 8px #19372305}.box{padding:3px 56px 3px 17px;position:relative;margin:15px 0 12px}.point{display:flex;width:100%;height:50px;justify-content:flex-start;gap:13px;font-size:17px}.point+.point{border-top:1px solid var(--line)}.point b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.point small{flex:none}.start{width:14px;height:14px;border:4px solid var(--g);border-radius:50%;margin:0 3px;flex:none}.box:before{content:'';position:absolute;top:40px;left:26px;height:25px;border-left:2px dotted #9cb6a4}.swap{position:absolute;right:12px;top:calc(50% - 19px);background:var(--mint);color:var(--d)}.sort{display:flex;background:var(--line);border-radius:12px;padding:4px;margin:14px 0}.sort button{flex:1;font-size:14px;padding:8px 0;color:var(--sub);border-radius:9px;gap:5px}.sort .on{background:var(--w);color:var(--d);box-shadow:0 2px 5px #17281c12}.card{padding:17px;margin-bottom:13px}.route{cursor:pointer;position:relative}.route:hover,.selected{border-color:var(--g);box-shadow:0 0 0 1px var(--g)}.time{font-size:23px;letter-spacing:-.6px;font-weight:700;gap:8px}.big{font-size:26px;font-weight:700;line-height:1.2}.big small{font-size:14px;margin-left:3px}.sep{border-top:1px solid var(--line);margin:13px 0}.wrap{flex-wrap:wrap;gap:7px}.stack{flex-direction:column;align-items:stretch}.primary{background:var(--g);color:var(--w);padding:12px 18px;border-radius:12px;font-size:15px}.primary:hover{color:var(--w);background:var(--d)}.full{width:100%}.list{overflow:hidden;margin:10px 0 21px}.item{padding:15px;text-align:left;width:100%;justify-content:space-between;gap:10px}.item+.item{border-top:1px solid var(--line)}.grow{flex:1;min-width:0;overflow-wrap:anywhere}.item small{display:block;margin-top:4px}.field,input,select{background:var(--w);border:1px solid var(--line);border-radius:12px;padding:12px;width:100%;margin:7px 0 15px}.section{margin:20px 0 10px}.map{overflow:hidden;position:relative;background:#eef0ea;touch-action:none}.map>svg{width:100%;height:100%;cursor:grab}.dark .map>svg{filter:invert(.87) hue-rotate(165deg)}.float{position:absolute;background:var(--w);box-shadow:0 3px 14px #263e3324;border-radius:14px}.zoom{right:22px;bottom:130px;gap:0;padding:3px}.zoom button{width:43px;height:43px}.key{left:22px;top:21px;padding:11px 15px;font-size:14px}.summary{bottom:29px;left:50%;transform:translateX(-50%);padding:15px 18px;width:min(550px,92%);border-radius:19px}.summary .primary{white-space:nowrap}.caption{position:absolute;bottom:4px;right:10px;color:#53655a;font-size:11px;background:#ffffffbd;padding:1px 6px;border-radius:5px}.mobile{display:none}dialog{width:min(430px,94%);background:var(--bg);color:var(--ink);border:none;border-radius:22px;padding:22px;max-height:88dvh}dialog::backdrop{background:#10281f66}#toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%);z-index:30;background:#183922;color:white;padding:10px 18px;border-radius:13px;pointer-events:none}#toast:empty{display:none}.track{border-left:3px dotted var(--g);margin-left:23px;padding:0 0 22px 22px;position:relative}.track:before{content:'';position:absolute;left:-8px;top:5px;width:9px;height:9px;border:2px solid var(--g);border-radius:50%;background:var(--w)}.track:last-child{border-color:transparent;padding-bottom:0}.track.ride{border-left-style:solid}.car{border-radius:7px;padding:10px 0;color:#18261d;flex:1;text-align:center}.right{text-align:right}.brand svg{width:38px}
+@media(max-width:950px){.brand span{display:none}nav{gap:16px}nav button{font-size:14px}.summary{padding:12px}.summary .primary{padding:12px}}
+@media(max-width:780px){header{height:58px;padding:0 16px}.brand{font-size:21px}.brand svg{width:32px}.brand span{display:block;font-size:13px}nav{position:fixed;bottom:0;left:0;width:100%;height:calc(68px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--w);border-top:1px solid var(--line);gap:0}nav button{flex-direction:column;gap:3px;flex:1;font-size:12px}nav .active:after{top:0;width:44px;height:3px}main{height:calc(100dvh - 126px - env(safe-area-inset-bottom));display:block}aside,.map{height:100%}.map,.show aside{display:none}.show .map,.mobile{display:flex}.pad{padding:16px}.card{padding:14px}.tools{gap:2px}.key{top:14px;left:14px}.zoom{right:12px}.summary{font-size:14px}.summary .primary{font-size:13px}.time{font-size:21px}.big{font-size:23px}.chip{padding:6px 10px}.row{gap:7px}h1{font-size:21px}}
+</style><body><header></header><main><aside></aside><section class="map"></section></main><dialog></dialog><div id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s), panel=$('aside'),map=$('.map'),modal=$('dialog')
+const icons={
+route:'M6 9a3 3 0 1 0 0-6 3 3 0 1 0 0 6ZM18 21a3 3 0 1 0 0-6 3 3 0 1 0 0 6ZM9 6h8a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h8',
+radar:'M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l8-8M12 12h.1',
+map:'M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2ZM9 3v15M15 6v15',
+user:'M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 1 0 0 9ZM4 21a8 7 0 0 1 16 0',
+moon:'M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z',sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+bell:'M4 17h16l-2-4V9A6 6 0 0 0 6 9v4ZM10 20q2 3 4 0M12 2v1',home:'M3 10l9-8 9 8v11h-7v-7h-4v7H3Z',work:'M3 7h18v13H3ZM8 7V4h8v3M3 11q9 5 18 0M12 12v3',
+pin:'M12 22S4 14 4 9a8 8 0 0 1 16 0c0 5-8 13-8 13ZM15 9a3 3 0 1 0-6 0 3 3 0 1 0 6 0',
+swap:'M7 20V4L3 8M17 4v16l4-4',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l4 2',down:'M6 9l6 6 6-6',next:'M9 5l7 7-7 7',back:'M15 5l-7 7 7 7',arrow:'M3 12h18m-6-6 6 6-6 6',filter:'M3 7h5m4 0h9M3 17h10m4 0h4M8 5h4v4H8ZM13 15h4v4h-4Z',
+bolt:'M14 2 4 14h7l-1 8 10-13h-7Z',coin:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM15 8h-5a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H9m3-10v12',
+train:'M5 16V6Q5 3 9 3h6q4 0 4 3v10q0 2-3 2H8q-3 0-3-2ZM5 11h14M9 14h.1M15 14h.1M8 18l-3 4m11-4 3 4M12 3v8',bus:'M4 18V6Q4 3 8 3h8q4 0 4 3v12H4ZM4 12h16M8 15h.1M16 15h.1M6 18v3m12-3v3M4 6h16',
+walk:'M15 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0ZM5 12l2-4 5-1 4 5h4M12 7l-2 7 5 3 1 5M10 14l-2 4-4 3',
+star:'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z',close:'M5 5l14 14M5 19 19 5',plus:'M4 12h16M12 4v16',minus:'M4 12h16',loc:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM12 2v5m0 10v5M2 12h5m10 0h5',refresh:'M20 10A8 8 0 1 0 19 16M20 4v6h-6',layers:'M2 8l10-5 10 5-10 5ZM2 12l10 5 10-5M2 16l10 5 10-5',check:'M4 12l5 5L20 5'}
+const I=(k,n=20)=>'<svg width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[k]+'"/></svg>'
+const btn=(label,act,c='',title='')=>`<button class="${c}" onclick="${act}" ${title?'aria-label="'+title+'" title="'+title+'"':''}>${label}</button>`,ic=(k,a,t,c='')=>btn(I(k),a,'icon '+c,t),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;').replaceAll('>','&gt;')
+const pages=['路線規劃','即時看板','路網圖','我的通勤'],stations=['臺北車站','台北101／世貿','板橋','西門','古亭','大安','松山','南港','中正紀念堂','東門','淡水','新北產業園區','紅樹林','十四張','大坪林','忠孝復興','樹林','萬華','汐止','台北市政府','台北小巨蛋','信義安和','大安森林公園','象山']
+let prefs={home:'板橋',work:stations[1],fav:[],speed:75,amount:780,alarm:true,time:'09:00',...JSON.parse(localStorage.greenway||'{}')},a=stations[0],b=stations[1],page=0,sort=0,filter=0,mode=0,when='08:15',chosen=0,historyStack=[],view='root',arg=0,boardFilter=0,reverse=false,shown=false,offline=false,late=false,zoom=1,dx=0,dy=0,from='',to='',active=false,timer
+function save(){localStorage.greenway=JSON.stringify(prefs)}
+function toast(t){$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2400)}
+function popup(title,html){modal.innerHTML='<div class="between" style="margin-bottom:15px"><h2>'+title+'</h2>'+ic('close','modal.close()','關閉')+'</div>'+html;modal.showModal();modal.scrollTop=0}
+function go(v,i=0){historyStack.push([view,arg,panel.scrollTop]);view=v;arg=i;shown=false;render()}
+function back(){let prev=historyStack.pop();if(!prev)return tab(page);[view,arg]=prev;shown=false;render();panel.scrollTop=prev[2]}
+function tab(i){page=i;view='root';historyStack=[];shown=i===2&&innerWidth<=780;render()}
+function head(t,extra=''){return '<div class="between"><div class="row">'+ic('back','back()','返回')+'<h2>'+t+'</h2></div>'+extra+'</div><div class="section"></div>'}
+const item=(k,t,s,act,end=I('next',16))=>btn((k?'<span class="green">'+I(k,21)+'</span>':'')+'<span class="grow">'+t+'<small>'+s+'</small></span>'+end,act,'item')
+const list=s=>'<div class="list">'+s+'</div>',title=t=>'<h2 class="section">'+t+'</h2>',fmt=m=>[Math.floor((m+1440)%1440/60),(m+1440)%60].map(i=>String(i).padStart(2,'0')).join(':'),base=()=>mode?Number(when.slice(0,2))*60+Number(when.slice(3)):495
+
+const routes=[
+['淡水信義線','#d82749','train',3,6,24,25,'M8 出口','象山','車廂舒適',0,150],
+['信義幹線','#d97706','bus',4,5,34,15,'臺北車站（忠孝）','捷運昆陽站','低地板',0,75],
+['板南線','#0070bd','train',2,2,29,25,'M5 出口','南港展覽館','轉乘文湖線',1,375],
+['區間車 1142','#2b5b84','train',5,3,38,33,'第 4 月台','松山','誤點 +3 分',1,225],
+['公車 22','#d97706','bus',2,9,39,15,'臺北車站（開封）','吳興街','低地板',0,300]]
+function data(i){let [name,color,k,w,e,d,f,stop,dir,status,tr,last]=routes[i],walk=Math.ceil(w*75/prefs.speed),eta=e<walk?e+11:e,tail=Math.ceil(last/prefs.speed),dur=d+eta-e+tail-last/75,start=base()-(mode===2?dur:0),end=start+dur
+if(a!==stations[0])stop=k==='bus'?a+'（東側）':a+(i===3?' 第 2 月台':' 2 號出口')
+if(b!==stations[1])dir=b
+return {name,color,k,walk,e,eta,dur,f,stop,dir,status,tr,last,start,end,tail,dist:w*75+last+tr*150}}
+const label=r=>`<span class="tag" style="background:${r.color}16;color:${prefs.dark?'var(--ink)':r.color}">${I(r.k,17)}${r.name}</span>`
+const badges=i=>label(data(i))+(i===2||i===3?I('next',14)+label(i===2?{name:'文湖線',color:'#a87829',k:'train'}:{name:'公車 207',color:'#d97706',k:'bus'}):'')
+const timeLabel=()=>mode?when+(mode===1?' 出發':' 前抵達'):'現在出發'
+function card(i){let r=data(i),gap=r.eta-r.walk
+return `<article class="card route ${chosen===i?'selected':''}" onclick="detail(${i})">
+<div class="between"><div class="row wrap">${badges(i)}</div>${btn(I('next',19),'event.stopPropagation();detail('+i+')','muted','查看行程')}</div>
+<div class="between" style="margin:11px 0"><div class="row time">${fmt(r.start)} <span class="muted">${I('arrow',21)}</span> ${fmt(r.end)}</div><b class="big">${r.dur}<small>分鐘</small></b></div>
+${btn(I('walk',18)+'步行 '+r.walk+' 分至 '+esc(r.stop)+I('next',14),'event.stopPropagation();walkMap('+i+')','muted')}
+<div class="row wrap" style="margin-top:8px">${offline||late?'<small>表定 '+fmt(r.start+r.eta)+' 發車</small>':(r.e<r.walk?'<small class="bad">'+r.e+' 分恐趕不上</small>':'')+'<strong class="'+(gap<2?'warn':'green')+'">'+(r.e<r.walk?'下一班 ':'')+r.eta+' 分後進站</strong><span class="tag" '+(gap<2?'style="background:#fff0d8;color:#99500a"':'')+'>'+ (gap<2?'需快步':I('check',14)+'可趕上・餘裕 '+gap+' 分')+'</span>'}</div>
+<div class="sep"></div><div class="between wrap"><small>${r.tr?'轉乘 1 次':'直達'} · 步行 ${r.dist} m · ${i===2?'轉乘 2 分':r.status}</small><div class="row"><b>$${r.f}</b><b class="green" style="font-size:12px">TPASS</b></div></div></article>`}
+function ids(){return routes.map((_,i)=>i).filter(i=>!filter||(data(i).k==='bus')===(filter===1)).sort((i,j)=>{let score=r=>[r.dur,r.tr*10000+r.dist,r.f*100+r.dur][sort];return score(data(i))-score(data(j))})}
+function resetRoutes(){active=false;chosen=ids()[0];tab(0)}
+function shortcut(n){a=stations[0];b=prefs[n];if(a===b)a=stations[2];resetRoutes()}
+function planner(){let values=ids()
+return `<div class="hero pad"><div class="between"><h1>路線規劃</h1><div class="row">${btn(I('home',16)+'回家',"shortcut('home')",'chip')}${btn(I('work',16)+'上班',"shortcut('work')",'chip')}</div></div>
+<div class="box">${btn('<i class="start"></i><small>起點</small><b>'+esc(a)+'</b>',"place('a')",'point')}${btn('<span class="bad">'+I('pin')+'</span><small>終點</small><b>'+esc(b)+'</b>',"place('b')",'point')}${ic('swap','[a,b]=[b,a];resetRoutes()','交換起訖點','swap')}</div>
+<div class="between">${btn(I('clock',17)+timeLabel()+I('down',15),'timePick()','green')}${btn(I('filter',17)+['全部運具','僅公車','僅軌道'][filter]+I('down',15),'filterPick()','muted')}</div></div>
+<div class="pad"><div class="between"><h2>推薦路線 <small>（${values.length}）</small></h2><div class="row"><small class="live">${offline?'離線時刻':late?'更新於 2 分前（資料延遲）':'08:15 示範'}</small>${btn(I('refresh',15),"late=false;render();toast('示範班次已刷新')",'muted','更新班次')}${btn(I('map',17)+'地圖','showMap()','mobile chip')}</div></div>
+<div class="sort">${['最快抵達','少轉乘','最省錢'].map((t,i)=>btn(I(['bolt','route','coin'][i],16)+t,'sort='+i+';resetRoutes()',sort===i?'on':'')).join('')}</div>
+${values.map(card).join('')}<p>示範資料 · 票價、站點與時間僅供介面預覽。</p></div>`}
+function place(key){popup('選擇'+({a:'起點',b:'終點',home:'住家',work:'公司'}[key]),`<form onsubmit="event.preventDefault();setPlace('${key}',this.q.value)"><input name="q" placeholder="搜尋地點、車站或輸入地址" maxlength="42" required autofocus oninput="searchPlace(this.value)"><button class="primary full">使用輸入的地點</button></form>`+list(item('loc','目前位置','模擬定位 · 臺北車站',"setPlace('"+key+"',stations[0])"))+'<h3>常用地點與交通樞紐</h3>'+list(stations.map((t,i)=>item('pin',t,'',"setPlace('"+key+"',stations["+i+"])")).join('')))}
+function searchPlace(q){modal.querySelectorAll('.list:last-child button').forEach(el=>el.hidden=!el.textContent.replaceAll('臺','台').includes(q.replaceAll('臺','台')))}
+function setPlace(k,v){v=v.trim();if(!v||v===(k==='a'?b:k==='b'?a:null))return modal.querySelector('input').placeholder='請輸入不同的地點',modal.querySelector('input').value=''
+modal.close();if(k==='a'||k==='b'){if(k==='a')a=v;else b=v;resetRoutes()}else{prefs[k]=v;save();render()}}
+function filterPick(){popup('篩選運具',list(['全部運具','僅公車','僅軌道'].map((s,i)=>item(['layers','bus','train'][i],s,'','filter='+i+';modal.close();resetRoutes()',filter===i?I('check'):'')).join('')))}
+function timePick(){popup('出發與抵達時間','<input type="time" id="pick" value="'+when+'">'+list(['現在出發','指定出發時間','最晚抵達時間'].map((s,i)=>item('clock',s,'','chooseTime('+i+')',mode===i?I('check'):'')).join('')))}
+function chooseTime(i){when=$('#pick').value||when;mode=i;modal.close();resetRoutes()}
+function detail(i){if(i!==chosen)active=false;chosen=i;go('detail',i)}
+function walkMap(i){chosen=i;go('walk',i);showMap()}
+function favBtn(t){return btn(I('star',19)+(prefs.fav.includes(t)?'已收藏':'收藏'),'favorite()','chip '+(prefs.fav.includes(t)?'on':''))}
+function target(){return view==='detail'?a+' → '+b+' · '+data(chosen).name:view==='bus'?busNames[arg]:view==='rail'?railStations[arg]:stations[arg]}
+function favorite(){let t=target();if(prefs.fav.includes(t)){prefs.fav=prefs.fav.filter(v=>v!==t);delete prefs.links[t]}else{prefs.fav.push(t);(prefs.links??={})[t]=[view,arg,a,b]}save();render(true)}
+function openFav(i){let [v,n,x,y]=prefs.links[prefs.fav[i]];if(v==='detail'){a=x;b=y;chosen=n}go(v,n)}
+function track(t,s,desc,ride=false){return '<div class="track '+(ride?'ride':'')+'"><div class="row"><b class="green">'+t+'</b><b>'+s+'</b></div><p>'+desc+'</p></div>'}
+function journey(){let r=data(chosen),s=r.start,e=r.end-r.tail,m=s+r.eta,mid=m+Math.floor((e-m)/2)
+return head('行程詳情',favBtn(target()))+`<div class="card"><div class="row wrap">${badges(chosen)}</div><div class="between section"><b class="time">${fmt(s)} → ${fmt(r.end)}</b><b>${r.dur} 分鐘</b></div><p>步行 ${r.dist} m　${r.tr?'轉乘 1 次':'直達'}　NT$ ${r.f} · TPASS 適用</p></div>
+<div class="card">${track(fmt(s),esc(a),btn(I('walk',16)+'步行 '+r.walk+' 分 · 查看導引','walkMap(chosen)','green'))}
+${track(fmt(s+r.walk),esc(r.stop),'候車 '+(r.eta-r.walk)+' 分鐘')}
+${track(fmt(m),r.name,'往 '+esc(r.dir)+' · '+(r.tr?mid-m:e-m)+' 分鐘 · '+(r.tr?3:7)+' 站',true)}
+${r.tr?track(fmt(mid),chosen===2?'忠孝復興':'松山車站','步行轉乘 2 分鐘，預留 1 分鐘候車')+track(fmt(mid+3),chosen===2?'文湖線':'公車 207','搭乘 '+(e-mid-3)+' 分鐘 · 3 站',true):''}
+${track(fmt(e),esc(b)+'站','步行 '+r.tail+' 分鐘 · '+r.last+' m')}
+${track(fmt(r.end),'抵達 '+esc(b),'')}${r.k==='train'&&chosen!==3?btn('出口與電梯導引 '+I('next',15),"go('exit',1)",'chip'):''}</div>
+${btn(I('bell')+(active?'查看乘車進度':'開始行程與到站提醒'),"active=true;go('trip')",'primary full')}<br><br>${btn('查看路線地圖','showMap()','mobile chip full')}`}
+function trip(){let r=data(chosen);return head('乘車進度')+'<div class="card"><span class="tag">行程模擬</span>'+title(arg===2?'已抵達 '+esc(b):arg===1?(r.tr?'下一站轉乘':'下一站下車'):r.name+' · 乘車中')+'<p>'+ (arg===2?'本次行程已結束':arg===1?'請準備下車，記得攜帶隨身物品':'預計 '+fmt(r.end)+' 抵達 '+esc(b))+'</p><progress style="width:100%;margin:20px 0;accent-color:var(--g)" max="3" value="'+(arg+1)+'"></progress>'+btn(arg===2?'完成並記入 TPASS':arg?'模擬抵達':r.tr?'模擬轉乘提醒':'模擬前一站提醒','advance()','primary full')+'</div>'+list(item('bell','前一站提醒','畫面內模擬推播與震動',"toggle('alarm')",prefs.alarm?'開啟':'關閉'))+btn('結束行程','active=false;back()','full muted')}
+function advance(){if(arg===2){prefs.amount+=data(chosen).f;save();active=false;back();toast('本月搭乘金額已更新');return}arg++;render();if(arg===1&&prefs.alarm)popup('GreenWay 到站提醒','<h2>'+ (data(chosen).tr?'請準備轉乘，下一段為 '+(chosen===2?'文湖線':'207 公車'):'下一站即將抵達 '+esc(b))+'</h2><p>示範通知 · 已開啟震動提醒</p>')}
+
+const rect=(x,y,w,h,c,r=3)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`
+const line=(d,c,w,extra='')=>`<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linejoin="round" stroke-linecap="round" ${extra}/>`
+const txt=(x,y,t,size=14,c='#6a7c77',attr='')=>`<text x="${x}" y="${y}" font-size="${size}" text-anchor="middle" font-weight="600" fill="${c}" ${attr}>${esc(t)}</text>`
+const circle=(x,y,r,c,s='none',w=0)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="${s}" stroke-width="${w}"/>`
+const halo='stroke="#fff" stroke-width="4" paint-order="stroke"'
+function city(){
+let seed=17,rand=()=>((seed=seed*16807%2147483647)/2147483647),s=rect(-1600,-1500,4000,3800,'#eceee9')
+for(let i=-7;i<16;i++)for(let j=-6;j<14;j++){
+let x=i*115+8,y=j*88+7
+s+=rect(x,y,105,79,'#fafbf8',4)
+let cut=28+rand()*42
+for(let [l,w] of [[x,cut],[x+cut+4,101-cut]]){let t=y;while(t<y+72){let h=Math.min(y+79-t,15+rand()*27);s+=rect(l,t,w,h,rand()<.045?'#d5eaca':['#e9eae5','#e7e9e5','#edece6','#eaebe9','#e6e9e6'][Math.floor(rand()*5)]);t+=h+3}}
+}
+s='<g transform="rotate(-12 120 180)">'+s+'</g>'+rect(316,-600,1600,2100,'#fafaf7',0)+`<defs><pattern id="blocks" patternUnits="userSpaceOnUse" width="206" height="166">`
+for(let i=0;i<4;i++)for(let j=0;j<5;j++){let x=i*51.5,y=j*33.2;s+=rect(x+2,y+2,47,29,['#e8eae6','#ecece7','#e9ebe8','#edefe9','#e9eae4'][Math.floor(rand()*5)]);if(rand()>.55)s+=rect(x+6,y+6,20+rand()*19,10+rand()*12,'#e2e5e0')}
+s+='</pattern></defs>'+rect(316,-600,1600,2100,'url(#blocks)',0)
+let river='M68 -390 Q195 -70 49 113 T-12 416 Q22 513 149 611 T285 1045'
+s+=line(river,'#c1dfba',101)+line(river,'#a9d9ee',76)
+let roads=['M-40 206L320 132H1400','M-20 345L317 274H1400','M-80 498L358 405H1400','M-20 580L316 507H1400','M317 -400V1300','M414 -400V1300','M563 -400V1300','M671 -400V1300','M773 -400V1300','M940 -400V1300','M-60 95L319 21H1200','M215 -130L326 403 373 700','M320 350H1200','M200 632H1300','M420 850L274 520 144 -100','M305 718L557 507 780 316 1060 140']
+for(let d of roads)s+=line(d,'#e1e4dd',14)+line(d,'#fff',11)
+function park(x,y,w,h){s+=rect(x,y,w,h,'#c8e6be',7)+line('M'+(x+5)+' '+(y+h*.7)+'q'+w*.4+' '+(-h*.6)+' '+(w-10)+' '+(-h*.25),'#edf4d8',4)
+for(let i=0;i<w*h/500;i++){let cx=x+7+rand()*(w-14),cy=y+7+rand()*(h-14);s+=circle(cx,cy,3+rand()*4,rand()<.5?'#add9ac':'#b8dca9')}}
+for(let q of [[424,418,128,140],[170,229,62,71],[237,310,73,64],[684,211,74,54],[797,276,82,64],[800,421,78,70],[329,30,73,53],[585,66,71,60],[367,571,91,52],[576,363,52,32],[952,443,219,195],[330,153,79,54],[117,392,59,54],[704,523,61,60]])park(...q)
+s+='<ellipse cx="462" cy="458" rx="14" ry="24" fill="#a6dbe5" transform="rotate(30 462 458)"/>'
+for(let [x,y,t] of [[474,137,'忠 孝 東 路'],[674,279,'仁 愛 路'],[658,355,'信 義 路'],[712,512,'和 平 東 路'],[503,26,'市 民 大 道'],[560,637,'基 隆 路'],[236,458,'羅 斯 福 路']])s+=txt(x,y,t,12,'#949d96',halo)
+for(let [x,y,t] of [[565,197,'復 興 南 路'],[673,593,'敦 化 南 路'],[775,187,'光 復 南 路'],[319,87,'新 生 南 路']])s+=txt(x,y,t,12,'#949d96',halo+' transform="rotate(90 '+x+' '+y+')"')
+for(let [x,y,t] of [[473,212,'華山文創園區'],[676,90,'台北小巨蛋'],[829,256,'松山文創園區'],[727,307,'國父紀念館'],[273,389,'中正紀念堂'],[489,533,'大安森林公園'],[386,601,'師大夜市'],[134,276,'西門町'],[890,571,'象山'],[216,63,'迪化街']])s+=txt(x,y,t,14,t.includes('公園')?'#508e58':'#73827b',halo)
+for(let [x,y,t] of [[208,550,'中 正 區'],[610,565,'大 安 區'],[870,98,'信 義 區']])s+=txt(x,y,t,19,'#a5b1a9')
+s+=txt(31,146,'淡 水 河',16,'#569eb9','transform="rotate(-62 31 146)"')
+s+='<g transform="translate(273 341)">'+rect(-20,-8,40,25,'#fdfbf4')+rect(-6,1,12,16,'#8fa1ab')+'<path d="M-27 -8L-16 -14L0 -31L16 -14L27 -8Z" fill="#6286a4"/><path d="M-25 -14L0 -30L25 -14Z" fill="#466988"/>'+rect(-26,17,52,4,'#b7c1bf')+'</g>'
+s+='<g transform="translate(847 383)" stroke="#467f82" stroke-width="1">'+rect(-13,-40,26,40,'#7cb4b1')+rect(-4,-116,8,28,'#80b6ab')+line('M0 -118v-16','#477b82',2)
+for(let i=0;i<8;i++)s+='<g transform="translate(0 '+(-24-i*10)+')"><path d="M-11 0L-15 -11H15L11 0Z" fill="#8cc8bd"/><path d="M3 0L4 -11H15L11 0Z" fill="#549697"/></g>'
+return s+'</g>'}
+const streets=city()
+function marker(x,y,t,c,letter){t=t.length>12?t.slice(0,11)+'…':t;let w=55+17*t.length
+return `<g transform="translate(${x} ${y})" filter="url(#shadow)"><path d="M-9 -19L0 -8 9 -19" fill="white"/>${rect(-w/2,-60,w,43,'white',12)+circle(22-w/2,-39,13,c)+txt(22-w/2,-34,letter,15,'white')+txt(14,-33,t,16,'#20362b')}</g>`}
+function streetMap(){let r=data(chosen),bus=view==='bus',walk=view==='walk',near=page===1&&!bus&&!walk,rev=a===stations[1],c=bus?'#d97706':r.color
+let s=streets
+let d=['M224 177L250 304Q253 320 269 326L400 397Q415 405 431 405H787','M224 177L317 158V262Q317 274 329 274H758Q773 274 773 289V405H787','M224 177L400 135H548Q563 135 563 150V390Q563 405 578 405H787','M224 177L330 100H774Q800 100 800 126V390L787 405','M224 177L270 395Q272 405 286 405H787'][bus?1:chosen]
+if(walk)d='M224 177H314V274H412V347'
+if(page===3&&view==='root')return s+marker(181,144,prefs.home,'#3b8754','家')+marker(787,405,prefs.work,'#3b8754','班');if(!near){s+=line(d,'#ffffff',13)+line(d,walk?'#3b8754':c,8,walk?'stroke-dasharray="2 15"':'')
+if(!walk&&!bus&&chosen===0){for(let [x,y,t,oy] of [[237,238,'台大醫院',19],[263,323,'中正紀念堂',-14],[400,397,'東門',-17],[475,405,'大安森林公園',-17],[563,405,'大安',28],[670,405,'信義安和',28]])s+=circle(x,y,6,'white',c,3)+(x===263?'':txt(x+(x===237?48:0),y+oy,t,14,'#43574d',halo))
+s+=rect(331,309,127,33,c,9)+txt(394,331,'R   淡水信義線',15,'white')}
+if(bus)s+=circle(550,274,19,c,'white',4)+txt(550,279,'BUS',12,'white')
+s+=line('M181 144L224 177','#3b8754',5,'stroke-dasharray="1 10"')+circle(224,177,7,'white',c,4)+circle(181,144,19,'#3b875430')+circle(181,144,10,'#368555','white',4)+marker(181,144,bus?busStops()[0]:a,'#3b8754','A')
+let x=walk?412:787,y=walk?347:405
+s+=circle(x,y,9,'white',c,5)+marker(x,y,walk?r.stop:bus?busStops().at(-1):b,'#dc4d48','B')
+}else{for(let [x,y,t] of [[210,206,'臺北車站'],[395,390,'東門'],[563,402,'大安'],[784,402,'台北101／世貿']])s+=circle(x,y,10,'#398658','#fff',4)+marker(x,y,t,'#398658','M')}
+return s}
+function showMap(){shown=innerWidth<=780;$('main').classList.add('show');paint()}
+function paint(){let network=page===2&&view==='root',r=data(chosen),isPlan=page===0&&view==='root'
+map.innerHTML=`<svg viewBox="0 0 1000 730" preserveAspectRatio="xMidYMid meet"><defs><filter id="shadow" x="-40%" y="-50%" width="180%" height="220%"><feDropShadow dx="0" dy="3" stdDeviation="5" flood-opacity=".18"/></filter></defs><g id="viewport">${network?networkSvg():streetMap()}</g></svg>
+<div class="float key row">${btn(I(shown?'back':'layers',18)+(shown?'返回清單':network?'整合路網':'路線總覽'),shown?"shown=false;$('main').classList.remove('show');paint()":"layers()")}</div>
+<div class="float zoom stack">${ic('plus','scaleBy(1.25)','放大')}${ic('minus','scaleBy(.8)','縮小')}${ic('loc','resetMap()','重設視野')}</div>
+${isPlan?'<div class="float summary between"><div class="grow"><div class="row"><b style="font-size:18px">'+fmt(r.start)+' → '+fmt(r.end)+'</b><small>'+r.dur+' 分鐘</small></div><p>'+r.name+' · '+(r.tr?'轉乘 1 次':'直達')+' · NT$ '+r.f+'</p></div>'+btn('行程詳情'+I('arrow',17),'detail(chosen)','primary')+'</div>':network?'<div class="float summary between"><b>'+esc(from||'點選起點')+' → '+esc(to||'點選終點')+'</b>'+btn(to?'規劃路線':'選站清單',to?'planPair()':"shown=false;$('main').classList.remove('show')",'primary')+'</div>':''}
+<span class="caption">GreenWay · 示意地圖與模擬資料</span>`
+resetMap()}
+function transform(){let svg=map.querySelector('svg'),ratio=map.clientWidth/Math.max(1,map.clientHeight),h=1000/ratio,w=1000
+if(page===2&&view==='root'){h=map.clientWidth<600&&ratio<.74?Math.max(1130,600/ratio):Math.max(800,h);w=h*ratio}
+else if(ratio<1.28){w=840;h=w/ratio}else if(ratio>1.62){h=620;w=h*ratio}
+svg.setAttribute('viewBox',[500-w/2,330-h/2,w,h].join(' '));$('#viewport').setAttribute('transform','translate('+(500+dx)+' '+(330+dy)+') scale('+zoom+') translate(-500 -330)')}
+function scaleBy(v){zoom=Math.max(.65,Math.min(4,zoom*v));transform()}
+function resetMap(){dx=dy=0;zoom=1;if(view==='walk'){zoom=1.45;dx=315;dy=135}transform()}
+let drag
+map.onpointerdown=e=>{if(e.target.closest('button,[onclick]'))return;drag=[e.clientX,e.clientY,dx,dy];map.setPointerCapture(e.pointerId)}
+map.onpointermove=e=>{if(!drag)return;let k=map.querySelector('svg').viewBox.baseVal.width/map.clientWidth;dx=drag[2]+(e.clientX-drag[0])*k;dy=drag[3]+(e.clientY-drag[1])*k;transform()}
+map.onpointerup=map.onpointercancel=()=>drag=null
+map.onwheel=e=>{e.preventDefault();scaleBy(Math.exp(-e.deltaY*.0015))}
+window.onresize=()=>{if(page===2&&view==='root')paint();else transform()}
+function layers(){popup('地圖顯示',list(item('route','路線總覽','重設地圖視野','modal.close();resetMap()')+item('map','整合路網圖','捷運、輕軌與臺鐵','modal.close();tab(2)')))}
+
+const busNames=['信義幹線','22','307','藍 5','夜間公車 212'],railStations=['樹林','板橋','萬華','臺北車站','松山','南港','汐止']
+const busStops=()=>{let v=[['臺北車站（忠孝）','善導寺','東門市場','大安森林公園','信義安和','世貿中心','捷運昆陽站'],['臺北車站（開封）','仁愛林森路口','仁愛敦化路口','市政府','吳興街'],['板橋','萬華','西門','臺北車站','松山車站','撫遠街'],['市政府','世貿中心','吳興街'],['臺北車站','忠孝復興','市政府','南港']][arg];return reverse?v.reverse():v}
+const lines=[
+['淡水信義線','#dc294b',[10,12,0,8,9,22,5,21,1,23]],['板南線','#0070bd',[2,3,0,15,19,7]],['松山新店線','#008659',[14,4,8,3,20,6]],['中和新蘆線','#eba51e',[4,9,24,25]],['文湖線','#b58b45',[26,5,15,27]],['環狀線','#dfb70a',[11,2,13,14]],['機場捷運','#8751a3',[0,11,28]],['淡海輕軌','#2ea9bc',[12,29,30]],['安坑輕軌','#93a13b',[13,31,32]],['臺鐵','#2b5b84',[16,2,17,0,6,7,18]]]
+stations.push('忠孝新生','松江南京','動物園','南港展覽館','林口','淡金鄧公','淡海新市鎮','安康','雙城')
+const coords=[[404,283],[797,446],[228,398],[320,328],[405,514],[632,446],[795,196],[876,283],[405,393],[512,446],[402,65],[222,215],[402,141],[327,583],[492,583],[632,283],[85,398],[309,283],[949,209],[797,283],[635,196],[716,446],[569,446],[904,446],[512,321],[512,197],[632,575],[792,123],[84,215],[275,141],[156,141],[211,583],[92,583]]
+function networkSvg(){
+let vertical=map.clientWidth<600&&map.clientHeight>map.clientWidth*1.35
+let pts=vertical?coords.map(([x,y])=>[500+(y-330)*.93,280+(x-500)*.87]):coords
+let s=rect(-1000,-1000,3000,3000,'#f5faf6')
+lines.forEach(([n,c,ids],i)=>{let path=ids.map((id,j)=>(j?'L':'M')+pts[id].join(' ')).join(' ');s+=line(path,c,i===9?4:8,i===9?'stroke-dasharray="7 6"':'')})
+pts.forEach(([x,y],i)=>{let sel=[from,to].includes(stations[i]);s+='<g style="cursor:pointer" onclick="pair('+i+')">'+circle(x,y,sel?14:8,sel?'#398754':'white','#304f47',3)+txt(x+(vertical?({15:26,20:-18,0:22,7:26,18:-12,19:13,6:-14,22:56,5:-21,9:-14,24:-6}[i]||0):0),y+(vertical?([0,5,9,15,17,20,24,6,19,18].includes(i)?-19:30):[2,3,4,7,9,11,13,15,17,19,21,23,26].includes(i)?29:-18),stations[i],vertical?17:16,'#264339',halo)+circle(x,y,17,'transparent')+'</g>'});return s}
+function pair(i){if(to||!from){from=stations[i];to=''}else if(from!==stations[i])to=stations[i];else from='';let old=shown,z=zoom,x=dx,y=dy;render(true);shown=old;zoom=z;dx=x;dy=y;transform();if(to&&old&&innerWidth<=780)popup('站間資訊',fare())}
+function planPair(){modal.close();a=from;b=to;filter=2;resetRoutes()}
+function fare(){let d=Math.hypot(...coords[stations.indexOf(from)].map((x,i)=>x-coords[stations.indexOf(to)][i]));return '<div class="card"><h3>'+from+' → '+to+'</h3><p>單程 NT$ '+(20+5*Math.floor(d/240))+' · 約 '+Math.ceil(d/23)+' 分鐘</p><p>首班 06:02　末班 00:12</p><br>'+btn('比較路線','planPair()','primary full')+'</div>'}
+function network(){return '<div class="between"><h1>整合路網圖</h1>'+btn(I('map')+'開啟地圖','showMap()','chip mobile')+'</div><p>點選兩站查詢票價及首末班車 · 示意站點</p>'+title('站間查詢')+(to?fare():'<div class="card">'+(from||'選擇起點')+'　→　選擇終點</div>')+lines.map(([t,c,ids])=>'<div class="card"><h3><span style="color:'+c+'">●</span> '+t+'</h3><div class="row wrap section">'+ids.map(i=>btn(stations[i],'pair('+i+')','chip '+([from,to].includes(stations[i])?'on':''))).join('')+'</div></div>').join('')}
+function board(){
+let rows=[]
+busNames.forEach((v,i)=>rows.push([1, [80,160,230,960,1100][i],v+' · '+['臺北車站（忠孝）','臺北車站（開封）','臺北車站','市政府','臺北車站'][i],['往捷運昆陽站','往吳興街','往撫遠街','往吳興街','往南港'][i],'reverse=false;go(\'bus\','+i+')']))
+stations.forEach((v,i)=>{let l=lines.filter(l=>l[2].includes(i)&&l[0]!=='臺鐵');if(l.length)rows.push([2,i?500+i*390:130,v,l.map(x=>x[0]).join(' · '),"go('station',"+i+")"])})
+railStations.forEach((v,i)=>rows.push([3,250+Math.abs(i-3)*2400,'臺鐵 '+v,'區間車 · 自強號',"go('rail',"+i+")"]))
+return '<h1>即時看板</h1><p class="live">'+(offline?'離線 · 僅顯示表定資料':late?'更新於 2 分前（資料延遲）':'臺北車站周邊 · 模擬定位')+'</p><input placeholder="搜尋公車路線、站牌或車站" oninput="findRow(this.value)"><div class="row wrap">'+['全部','公車','捷運／輕軌','臺鐵'].map((s,i)=>btn(s,'boardFilter='+i+';render()','chip '+(boardFilter===i?'on':''))).join('')+'</div>'+title('附近站點')+'<div id="matches">'+list(rows.sort((x,y)=>x[1]-y[1]).filter(r=>!boardFilter||r[0]===boardFilter).map(([k,d,v,t,act],i)=>item(k===1?'bus':'train',v,t+' · '+(d<1000?d+' m':(d/1000).toFixed(1)+' km'),act,'<b class="green">'+(offline||late?fmt(498+i):2+i%10+' 分')+'</b>'+I('next',14))).join(''))+'</div><p id="empty" hidden>沒有符合的站點，請更換關鍵字。</p>'}
+function findRow(q){let count=0;document.querySelectorAll('#matches button').forEach(el=>{el.hidden=!el.textContent.replaceAll('臺','台').includes(q.trim().replaceAll('臺','台'));if(!el.hidden)count++});$('#empty').hidden=!!count}
+function bus(){let stops=busStops();return head('公車 '+busNames[arg],favBtn(target()))+'<div class="card"><div class="between"><h2>往 '+stops.at(-1)+'</h2>'+btn(I('swap',17)+'切換方向','reverse=!reverse;render()','chip')+'</div><p>'+stops[0]+' → '+stops.at(-1)+'</p><br>'+btn(I('map')+'車輛位置','showMap()','chip mobile')+'</div><div class="card">'+stops.map((s,i)=>track(offline||late?fmt(498+i*3):i*3+2+' 分',s,i===2||i===5?'BUS-'+(5230+i)+' · 低地板公車':'往 '+stops.at(-1),true)).join('')+'</div>'}
+function station(){let ls=lines.filter(l=>l[2].includes(arg)&&l[0]!=='臺鐵')
+return head(stations[arg],favBtn(target()))+ls.map(([n,c,ids],j)=>'<div class="card"><h2 style="border-left:4px solid '+c+';padding-left:9px">'+n+'</h2><p>首班 06:02 · 末班 00:12</p>'+list([ids.at(-1),ids[0]].filter(i=>i!==arg).map((i,k)=>item('train','往 '+stations[i],(k+1)+' 號月台 · '+fmt(498+j+k*4)+' 發車','platform('+i+')',offline||late?'表定':3+j+k*4+' 分')).join(''))+(lines.findIndex(l=>l[0]===n)<4?crowd():'<p>此線未提供擁擠度</p>')+'</div>').join('')+list(item('pin','出口與電梯','步行方向與無障礙資訊',"go('exit',arg)")+item('map','查詢站間票價','選擇目的站','from=stations[arg];to=\'\';tab(2)'))}
+function platform(i){popup('月台資訊','<h2>往 '+stations[i]+'</h2><p>下一班 08:18 · 後續班次 08:23、08:28</p><br>'+btn('規劃至此終點站','a=stations[arg];b=stations['+i+'];modal.close();resetRoutes()','primary full'))}
+function crowd(){return '<h3>車廂擁擠度</h3><p>行進方向 →</p><div class="row" style="margin:10px 0">'+[0,1,3,2,1,0].map((n,i)=>'<b class="car" style="background:'+['#a6deae','#e5e595','#ffc47d','#fa958d'][n]+'">'+(i+1)+'</b>').join('')+'</div><small>🟢 舒適　🟡 普通　🟠 擁擠　🔴 滿載</small>'}
+function rail(){return head('臺鐵 '+railStations[arg],favBtn(target()))+'<div class="sort">'+['北上','南下'].map((t,i)=>btn(t,'reverse='+!!i+';render()',reverse===!!i?'on':'')).join('')+'</div>'+['區間車 1142','自強號 112','區間快 4022','區間車 1148','自強號 116'].map((n,i)=>{let t=499+i*13,delay=[3,0,6,0,0][i];return '<div class="card"><div class="between"><h3>'+n+'</h3><b class="warn">'+(offline||late?'表定':delay?'誤點 +'+delay+' 分':'準點')+'</b></div><p>往 '+(reverse?'樹林':'汐止')+' · 第 '+(reverse?2:1)+' 月台</p><div class="sep"></div>表定 '+fmt(t)+(offline||late?'':'　預估 <b>'+fmt(t+delay)+'</b>')+'</div>'}).join('')}
+
+function toggle(k){prefs[k]=!prefs[k];save();render(true)}
+function commute(){return '<h1>我的通勤</h1>'+title('通勤看板')+'<div class="card"><div class="between"><b class="green">建議出門時間</b>'+btn('設定','commuteTime()','chip')+'</div><b class="big">'+fmt(+prefs.time.slice(0,2)*60+Number(prefs.time.slice(3))-34)+'</b><p>'+esc(prefs.home)+' → '+esc(prefs.work)+' · '+prefs.time+' 前抵達</p><div class="sep"></div>'+btn(I('bell',17)+'公車改道 · 查看快 8 分的替代方案',"go('notice')",'warn')+'</div>'+list(item('home','住家',esc(prefs.home),"place('home')")+item('work','公司',esc(prefs.work),"place('work')")+item('star','我的收藏',prefs.fav.length+' 筆常用路線與車站',"go('fav')")+item('coin','TPASS 月票試算','本月已累計 NT$ '+prefs.amount,"go('pass')")+item('moon','末班車返家','最晚 23:38 出門',"go('night')"))+title('偏好設定')+list(item('walk','步行速度',prefs.speed+' 公尺／分','speedPick()')+item('moon','深色模式',prefs.dark?'已開啟':'已關閉',"toggle('dark')")+item('bell','到站提醒',prefs.alarm?'已開啟':'已關閉',"toggle('alarm')")+item('layers','離線資料與更新狀態','路網圖、時刻表與收藏',"go('cache')")+item('radar','桌面小工具','iOS 與 Android 預覽',"go('widget')"))+'<p>GreenWay 雙北綠行 · HTML 互動原型<br>所有交通、地理、定位與通知資料皆為模擬，僅儲存於此瀏覽器。</p>'}
+function commuteTime(){popup('上班到達時間','<input id="ct" type="time" value="'+prefs.time+'">'+btn('儲存設定',"prefs.time=$('#ct').value||prefs.time;save();modal.close();render()",'primary full'))}
+function speedPick(){popup('步行速度',list([60,75,90].map((v,i)=>item('walk',['慢速','標準','快速'][i],v+' 公尺／分鐘','prefs.speed='+v+';save();modal.close();render()',v===prefs.speed?I('check'):'')).join('')))}
+function other(){switch(view){
+case 'walk':return head('步行導引')+'<div class="card"><h2>'+esc(data(chosen).stop)+'</h2><p>步行 '+data(chosen).walk+' 分 · '+routes[chosen][3]*75+' m</p><br>'+track('01',esc(a),'往東直行至第一個路口')+track('02','右轉','沿人行道前進至斑馬線')+track('03','抵達上車點',esc(data(chosen).stop))+'</div>'+btn('查看步行地圖','showMap()','primary mobile full')
+case 'exit':return head('出口與電梯')+'<h2>'+esc(view==='exit'&&historyStack.at(-1)?.[0]==='detail'?b:stations[arg])+'</h2>'+list(item('pin','4 號出口 · 最近','步行 2 分 · 手扶梯','exitInfo(4)')+item('walk','2 號出口 · 無障礙','步行 4 分 · 電梯正常','exitInfo(2)'))
+case 'fav':return head('我的收藏')+(prefs.fav.length?list(prefs.fav.map((s,i)=>item('star',esc(s),'查看詳情或取消收藏','openFav('+i+')')).join('')):'<div class="card"><h3>還沒有收藏</h3><p>在行程詳情或站點頁點選星號，即可儲存到這裡。</p><br>'+btn('探索附近站點','tab(1)','primary')+'</div>')
+case 'notice':return head('運行情報')+'<div class="card"><span class="tag">通勤提醒</span>'+title('信義幹線臨時改道')+'<p>08:00–10:00 信義路部分站位暫停停靠，預估增加 8 分鐘。</p><div class="sep"></div><h3>改搭捷運 · 節省 8 分鐘</h3><p>前往 '+esc(prefs.work)+' · 建議改搭軌道路線</p><br>'+btn('查看替代路線',"filter=2;sort=0;shortcut('work')",'primary full')+'</div>'+list(item('train','臺鐵區間車 1142','誤點 3 分鐘 · 查看時刻表',"go('rail',3)")+item('moon','末班車返家','查看今晚班次',"go('night')"))
+case 'pass':return head('TPASS 月票試算')+'<div class="card"><h3>基北北桃 · 30 日月票</h3>'+title('NT$ '+prefs.amount+' / 1,200')+'<progress style="width:100%;accent-color:var(--g)" max="1200" value="'+prefs.amount+'"></progress><p>'+(prefs.amount>=1200?'已回本，省下 NT$ '+(prefs.amount-1200):'再搭 NT$ '+(1200-prefs.amount)+' 即可回本')+'</p></div><div class="card">本月累計原票價<input id="amount" type="number" min="0" value="'+prefs.amount+'">單趟票價<input id="fare" type="number" min="1" value="25" oninput="calc()">每月往返天數<input id="days" type="number" min="0" max="31" value="22" oninput="calc()"><p id="result"></p><br>'+btn('儲存累計金額',"prefs.amount=Math.max(0,Math.round(+$('#amount').value));save();render();toast('已更新累計金額')",'primary full')+'</div>'
+case 'night':return head('末班車返家')+'<div class="card"><span class="tag">夜間模擬 · '+(arg?'00:20':'23:10')+'</span>'+title(arg?'已錯過末班捷運':'最晚 23:38 出門')+'<p>返回 '+esc(prefs.home)+' · '+(arg?'建議改搭夜間公車':'距離出門還有 28 分鐘')+'</p><br>'+btn(arg?'查看末班車':'模擬錯過末班車','arg=1-arg;render()','chip')+'</div>'+list(arg?item('bus','夜間公車 212','00:35 發車 · 查看站序',"reverse=false;go('bus',4)"):item('train','板南線 · 23:50','步行 7 分 · 預留 5 分',"mode=1;when='23:38';filter=2;shortcut('home')"))
+case 'cache':return head('離線資料與更新狀態')+'<div class="card">已內建路網圖、臺鐵時刻與公車站序。<p>示範資料超過 90 秒未更新時，改顯示表定時間。</p></div>'+list(['模擬正常連線','模擬離線','模擬資料延遲'].map((t,i)=>item('refresh',t,'','offline='+(i===1)+';late='+(i===2)+';render()',i===(offline?1:late?2:0)?I('check'):'')).join(''))+btn('查看看板','tab(1)','primary full')
+case 'widget':return head('桌面小工具')+['iOS','Android'].map((t,i)=>title(t+' 預覽')+'<div class="card" style="border-radius:24px;background:'+(i?'var(--mint)':'var(--w)')+'"><div class="between"><b>GreenWay</b><small>住家 · '+esc(prefs.home)+'</small></div><div class="sep"></div><div class="between">公車 307 <b>5 分</b></div><div class="between">捷運板南線 <b>8 分</b></div></div>').join('')+'<p>僅供外觀預覽，無法安裝至手機桌面。</p>'
+}}
+function calc(){let cost=Math.max(0,+$('#fare').value)*Math.min(31,Math.max(0,+$('#days').value))*2;$('#result').textContent='每月票價 NT$ '+cost+' · '+(cost>=1200?'使用月票省 NT$ '+(cost-1200):'距回本差 NT$ '+(1200-cost))}
+function exitInfo(i){popup(i+' 號出口',i===2?'沿無障礙標誌前往電梯，搭至地面層後右轉。':'出閘門後向左，搭手扶梯至地面層。')}
+function render(keep=false){let y=panel.scrollTop;document.body.classList.toggle('dark',!!prefs.dark)
+$('header').innerHTML=`<button class="brand" onclick="tab(0)"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="13" fill="#398654"/><path d="M9 28Q5 11 32 7Q33 31 15 31L23 21H15L26 13 10 23H18Z" fill="white"/></svg>GreenWay<span>雙北綠行</span></button><nav>${pages.map((s,i)=>btn(I(['route','radar','map','user'][i],21)+s,'tab('+i+')',page===i?'active':'')).join('')}</nav><div class="tools">${ic(prefs.dark?'sun':'moon',"toggle('dark')",'切換深淺色')}${ic('bell',"go('notice')",'運行情報','dot')}</div>`
+$('main').classList.toggle('show',shown)
+let html=view==='root'?[planner,board,network,commute][page]():({detail:journey,trip,bus,station,rail}[view]||other)()
+panel.innerHTML=view==='root'&&!page?html:'<div class="pad">'+html+'</div>'
+if(view==='pass')calc();panel.scrollTop=keep?y:0;paint()}
+render()
+</script><style>[hidden]{display:none!important}</style></body></html>

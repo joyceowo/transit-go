@@ -1,0 +1,182 @@
+using GreenWay;
+using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Configuration;
+using System.Net;
+using System.Text;
+
+static void Check(bool result, string title)
+{
+    if (!result) throw new Exception(title);
+    Console.WriteLine("PASS " + title);
+}
+
+if (args.Contains("--infrastructure")) await Infrastructure.Check();
+var request = new JourneyRequest(new(25.01924, 121.43325), new(25.0339, 121.5645),
+    Modes: ["BUS", "METRO"], Depart: DateTimeOffset.Parse("2026-12-11T08:10:00+08:00"));
+var before = request.Depart!.Value.AddHours(-1);
+var query = Maas.Query(request, 75, before);
+Check(query.Contains("transit=5,6") && query.Contains("depart=2026-12-11T08:10:00") &&
+    !query.Contains("arrival="), "Taipei departure and mode encoding");
+var arriveQuery = Maas.Query(request with { Depart = null, Arrival = request.Depart }, 75, before);
+Check(arriveQuery.Contains("arrival=") && !arriveQuery.Contains("depart="), "exclusive arrival query");
+object Section(string mode, int start, int end, int meters = 0) => new
+{
+    transport = new { mode, name = mode },
+    travelSummary = new { length = meters },
+    departure = new { time = request.Depart.Value.AddMinutes(start).ToString("yyyy-MM-ddTHH:mm:ss"), place = new { name = "A" } },
+    arrival = new { time = request.Depart.Value.AddMinutes(end).ToString("yyyy-MM-ddTHH:mm:ss"), place = new { name = "B" } }
+};
+var payload = JsonSerializer.SerializeToElement(new
+{
+    data = new
+    {
+        routes = new object[]{
+    new {sections=new[]{Section("pedestrian",0,3,120),Section("Bus",3,10),Section("waiting",10,13),Section("MRT",13,19)}},
+    new {total_price=25,sections=new[]{Section("Bus",5,25)}},
+    new {total_price=5,sections=new[]{Section("Bus",-1,8)}},
+    new {sections=new[]{Section("pedestrian",0,15,501),Section("MRT",15,30)}},
+    new {sections=new[]{Section("cycle",0,2),Section("MRT",2,17)}}
+}
+    }
+});
+var options = Maas.Parse(payload, request, 75, before);
+Check(options.Length == 2 && options[0].TransferCount == 1 && options[0].Legs[2].Mode == "WAIT", "parse transfer and reject invalid departure, walk, mode");
+Check(options[0].Price == null && Maas.Parse(payload, request with { SortBy = "CHEAPEST" }, 75, before)[0].Price == 25, "unknown fare never sorts as free");
+Check(Maas.Parse(payload, request with { Modes = ["BUS"] }, 75, before).Length == 1, "exclude non-bus connections");
+Check(Maas.Parse(payload, request with { SortBy = "EASIEST" }, 75, before).First().TransferCount == 0, "fewest transfers");
+if (Array.IndexOf(args, "--replay") is int index && index >= 0)
+{
+    using var sample = JsonDocument.Parse(File.ReadAllText(args[index + 1]));
+    var replay = Maas.Parse(sample.RootElement, request, 75, before);
+    Check(replay.Any(r => r.TransferCount == 2), "live MaaS multi-modal response replay");
+    Check(replay.SelectMany(r => r.Legs).SelectMany(l=>l.Waypoints).Any(p=>p.Scheduled!=null),
+        "intermediate timetable for ride reminders");
+    Check(replay.SelectMany(r => r.Legs).Any(l => l.Waypoints.Length > 2 && l.Waypoints[1].Lat != null &&
+        l.Waypoints[1].Name.Length > 0), "MaaS intermediate stop name and position");
+    foreach (var row in replay) Console.WriteLine($"{row.RouteTitle} {row.Departure:HH:mm} -> {row.Arrival:HH:mm}");
+}
+foreach (var r in Route.Supported.Skip(1))
+{
+    var visits = DemoFeed.Visits(r);
+    var start = visits.First().Stop; var end = visits[1].Stop;
+    var mock = new Boards(new DemoFeed(TimeProvider.System), new MemoryStops(true), TimeProvider.System, NullLogger<Boards>.Instance);
+    Check(await mock.Serves(r, new(start.Lat, start.Lng), new(end.Lat, end.Lng), 500, default) &&
+        await mock.Serves(r, new(end.Lat, end.Lng), new(start.Lat, start.Lng), 500, default) && !mock.Active.Any(),
+        r.Number + " both directions without ETA polling");
+}
+using var stationSample = JsonDocument.Parse("""
+    [{"StopUID":"TPE42","StopName":{"Zh_tw":"甲"},"StopPosition":{"PositionLat":25.1,"PositionLon":121.5}},
+     {"StopUID":"TPE43","StopName":{"Zh_tw":"甲"},"StopPosition":{"PositionLat":25.1,"PositionLon":121.51}},
+     {"StopUID":"TPE44","StopName":{"Zh_tw":"乙"},"StopPosition":{"PositionLat":0,"PositionLon":0}}]
+    """);
+var parsed = StationImport.Parse("TPE", stationSample.RootElement).ToArray();
+Check(parsed.Length == 2 && parsed[0].StopUid == "TDX:BUS:TPE42" && parsed[1].StopUid != parsed[0].StopUid,
+    "station import retains unique IDs and excludes invalid coordinates");
+var route = Route.Supported[0];
+var clock = new Clock();
+var feed = new Fake(clock);
+var store = new MemoryStops(false);
+var boards = new Boards(feed, store, clock, NullLogger<Boards>.Instance);
+await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => boards.Get(route, default)));
+Check(feed.Calls == 1, "20 concurrent reads use one upstream request");
+var nearby = await store.Search(25.0464, 121.517, 100, default);
+Check(nearby.Length == 2 && nearby[0].WalkMeters == 0, "opposite stops retained, distant stops excluded");
+var first = await boards.Get(route, default);
+var a = new Point(25.0464, 121.517);
+var b = new Point(25.0449, 121.523);
+Check(Planner.Direct(first, a, b, 100, 75).Length == 1, "direct trip finds downstream stop only");
+var sequence = JsonSerializer.SerializeToElement(Planner.Direct(first, a, b, 100, 75)[0]).GetProperty("waypoints");
+Check(sequence.GetArrayLength() == 2 && sequence[0].GetProperty("Lat").GetDouble() == a.Lat &&
+    sequence[1].GetProperty("Lng").GetDouble() == b.Lng, "direct sequence retains matching direction and coordinates");
+Check(Planner.Direct(first, b, a, 100, 75).Length == 0, "reject reverse sequence and opposite direction");
+Check(Planner.Direct(first, a, new Point(25.04, 121.52), 100, 75).Length == 0, "destination outside radius");
+var tight = first with { Stops = first.Stops.Select(r => r with { EtaSeconds = 59 }).ToArray() };
+Check(JsonSerializer.SerializeToElement(Planner.Direct(tight, a, b, 100, 75)[0]).GetProperty("catchability").GetProperty("status").GetString() == "MISSED",
+    "do not round up an insufficient boarding margin");
+Check(first.Stops.First().EtaSeconds == 240 && first.Stops.Last().EtaSeconds == null, "directions isolated");
+clock.Add(31);
+var fallback = await boards.Get(route, default);
+Check(fallback.Fallback && fallback.Stops.First().Status == "CACHED", "temporary failure uses valid cache");
+clock.Add(60);
+var expired = await boards.Get(route, default, false);
+Check(expired.Stops.All(s => s.Status == "STALE" && s.EtaSeconds == null), "expired data hides ETA");
+clock.Add(121);
+Check(!boards.Active.Any(), "refresh stops after three idle minutes");
+Check(Planner.Pick(4, [2, 5, 10]) == (5, "TIGHT"), "skip first train and include buffer");
+Check(Planner.Pick(5, [1, 3, 5]).Eta == null, "no catchable departure");
+Check(Planner.Pick(2, [8, 4]) == (4, "CATCHABLE"), "sort before selecting");
+var handler = new Stub();
+using var client = new HttpClient(handler) { BaseAddress = new Uri("https://example.invalid/") };
+var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+{
+    ["Tdx:ClientId"] = "mock",
+    ["Tdx:ClientSecret"] = "mock"
+}).Build();
+var tdx = new TdxFeed(client, config, clock);
+await tdx.Times(route, default);
+await tdx.Times(route, default);
+Check(handler.Grants == 1, "reuse access token");
+clock.Add(61);
+await tdx.Times(route, default);
+Check(handler.Grants == 2, "renew before expiry");
+handler.Reject = true;
+await tdx.Times(route, default);
+Check(handler.Grants == 3, "refresh once on 401");
+
+var metro = RailBoards.Parse(JsonDocument.Parse("""
+    [{"StationID":"BL12","LineName":{"Zh_tw":"板南線"},"DestinationStationName":{"Zh_tw":"頂埔"},
+    "ServiceStatus":0,"EstimateTime":123,"UpdateTime":"2026-12-10T08:00:00+08:00"}]
+    """).RootElement, true).Single();
+var train = RailBoards.Parse(JsonDocument.Parse("""
+    {"StationLiveBoards":[{"StationID":"1000","TrainTypeName":{"Zh_tw":"區間"},"TrainNo":"1142",
+    "ScheduleDepartureTime":"08:15:00","DelayTime":3,"UpdateTime":"2026-12-10T08:00:00+08:00"}]}
+    """).RootElement, false).Single();
+Check(metro.Due == metro.UpdatedAt.AddSeconds(123) && metro.Destination == "頂埔", "TRTC live board parsing");
+Check(train.Service == "區間 1142" && train.DelayMinutes == 3 && train.Scheduled == "08:15:00", "TRA envelope and delay");
+Check(JsonSerializer.SerializeToElement(RailBoards.Project(train, train.UpdatedAt.AddSeconds(91))).GetProperty("delayMinutes").ValueKind == JsonValueKind.Null,
+    "stale train delay suppressed");
+Check(!RailBoards.Valid("TRA", "BL12") && !RailBoards.Valid("TRTC", "1000"), "rail station whitelist");
+
+sealed class Clock : TimeProvider
+{
+    DateTimeOffset now = DateTimeOffset.UtcNow;
+    public override DateTimeOffset GetUtcNow() => now;
+    public void Add(int seconds) => now = now.AddSeconds(seconds);
+}
+
+sealed class Fake(Clock clock) : IFeed
+{
+    public int Calls;
+    public Task<Visit[]> Stops(Route route, CancellationToken ct) => Task.FromResult(Demo.Stops);
+    public async Task<Snapshot> Times(Route route, CancellationToken ct)
+    {
+        await Task.Delay(10, ct);
+        if (++Calls > 1) throw new HttpRequestException();
+        var now = clock.GetUtcNow();
+        return new Snapshot(now, [new Arrival("DEMO:BUS:1",0,now.AddMinutes(4),now),
+            new Arrival("DEMO:BUS:3",0,now.AddMinutes(3),now)]);
+    }
+}
+
+sealed class Stub : HttpMessageHandler
+{
+    public int Grants;
+    public bool Reject;
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var auth = request.Method == HttpMethod.Post;
+        if (auth) Grants++;
+        else if (Reject)
+        {
+            Reject = false;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        }
+        var json = auth ? """{"access_token":"fake","expires_in":120}""" : "[]";
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        });
+    }
+}
+

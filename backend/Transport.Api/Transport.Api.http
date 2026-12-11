@@ -1,0 +1,35 @@
+@base = http://localhost:5146
+
+GET {{base}}/health
+
+###
+GET {{base}}/api/v1/rail/TRTC/ALL
+
+###
+GET {{base}}/api/v1/rail/TRA/1000
+
+###
+GET {{base}}/api/v1/bus/Taipei/307
+
+###
+GET {{base}}/api/v1/bus/Taipei/235
+
+###
+GET {{base}}/api/v1/bus/NewTaipei/939
+
+###
+GET {{base}}/api/v1/stops/nearby?lat=25.047&lng=121.517&radius=500
+
+###
+POST {{base}}/api/v1/journey/realtime-board
+Content-Type: application/json
+
+{
+  "origin": {"lat":25.0458,"lng":121.5173,"label":"臺北車站"},
+  "destination": {"lat":25.0339,"lng":121.5645,"label":"台北101／世貿"},
+  "maxWalkMeters":500,
+  "walkSpeedMode":"STANDARD",
+  "modes":["BUS","METRO","TRA"],
+  "sortBy":"FASTEST",
+  "needElevator":false
+}
