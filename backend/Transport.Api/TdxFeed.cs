@@ -4,12 +4,12 @@ using System.Net;
 
 namespace GreenWay;
 
-public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider clock) : IFeed
+public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider clock, ILogger<TdxFeed>? logger = null) : IFeed
 {
     readonly SemaphoreSlim gate = new(1);
     readonly SemaphoreSlim pacing = new(1);
     DateTimeOffset nextRequest;
-    long blockedUntil;
+    long blockedUntilTicks;
 
     async Task Pace(CancellationToken ct)
     {
@@ -18,12 +18,35 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
         {
             var delay = nextRequest - clock.GetUtcNow();
             if (delay > TimeSpan.Zero) await Task.Delay(delay, ct);
-            if (clock.GetUtcNow().ToUnixTimeSeconds() < Interlocked.Read(ref blockedUntil))
+            if (clock.GetUtcNow().UtcTicks < Interlocked.Read(ref blockedUntilTicks))
                 throw new HttpRequestException("TDX cooldown", null, HttpStatusCode.TooManyRequests);
             nextRequest = clock.GetUtcNow().AddMilliseconds(550);
         }
         finally { pacing.Release(); }
     }
+
+    async Task<HttpResponseMessage> Send(HttpRequestMessage request, CancellationToken ct)
+    {
+        await Pace(ct);
+        var response = await http.SendAsync(request, ct);
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            var retry = response.Headers.RetryAfter;
+            var now = clock.GetUtcNow();
+            var until = retry?.Date ?? now.Add(retry?.Delta ?? TimeSpan.FromSeconds(30));
+            long previous;
+            do
+            {
+                previous = Interlocked.Read(ref blockedUntilTicks);
+            } while (until.UtcTicks > previous &&
+                     Interlocked.CompareExchange(ref blockedUntilTicks, until.UtcTicks, previous) != previous);
+        }
+        if (!response.IsSuccessStatusCode)
+            logger?.LogWarning("TDX {Operation} returned HTTP {StatusCode}",
+                request.Method == HttpMethod.Post ? "token" : "data", (int)response.StatusCode);
+        return response;
+    }
+
     string? token;
     DateTimeOffset renew;
 
@@ -39,7 +62,8 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
                 ["client_id"] = config["Tdx:ClientId"]!,
                 ["client_secret"] = config["Tdx:ClientSecret"]!
             });
-            using var response = await http.PostAsync("auth/realms/TDXConnect/protocol/openid-connect/token", body, ct);
+            using var request = new HttpRequestMessage(HttpMethod.Post, "auth/realms/TDXConnect/protocol/openid-connect/token") { Content = body };
+            using var response = await Send(request, ct);
             response.EnsureSuccessStatusCode();
             var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
             renew = clock.GetUtcNow().AddSeconds(Math.Max(0, json.GetProperty("expires_in").GetInt32() - 60));
@@ -61,17 +85,10 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             var value = await Token(ct);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", value);
-            await Pace(ct);
-            using var response = await http.SendAsync(req, ct);
-            if (response.StatusCode == HttpStatusCode.TooManyRequests)
-            {
-                var retry = response.Headers.RetryAfter;
-                var until = retry?.Date ?? clock.GetUtcNow().Add(retry?.Delta ?? TimeSpan.FromSeconds(30));
-                Interlocked.Exchange(ref blockedUntil, until.ToUnixTimeSeconds());
-            }
+            using var response = await Send(req, ct);
             if (response.StatusCode == HttpStatusCode.Unauthorized && attempt == 0)
             {
-                if (token == value) token = null;
+                Interlocked.CompareExchange(ref token, null, value);
                 continue;
             }
             response.EnsureSuccessStatusCode();

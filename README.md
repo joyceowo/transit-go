@@ -127,6 +127,14 @@ Invoke-RestMethod "$base/stops/nearby?lat=25.047&lng=121.517&radius=500"
 - 未提供 TDX 憑證時 Tdx 模式拒絕啟動。realtime-board 合併 MaaS 表定計畫與三線即時直達配對。完整時間、轉乘與可用票價僅由 MaaS 提供。Demo 不會寫入正式站點表。
 - 本次授權僅用於少量測試。先前專案的憑證沒有複製到這個專案，也沒有儲存至手機。
 
+API 啟動後，在另一個終端機從專案根目錄執行：
+
+~~~powershell
+dotnet run --project backend/Transport.Checks -- --tdx-live http://localhost:5146
+~~~
+
+驗收先確認後端使用 Tdx，再依序檢查 307 到站、307 公車定位、北捷、臺鐵臺北站與隔日早上西盛到台北 101／世貿的 MaaS 路線。各項間隔 12 秒，以降低連續請求觸發限流的機會。退出碼 0 表示全部取得可用資料，1 表示後端模式、請求或上游狀態異常，2 表示請求成功但目前資料不足，可在營運時段複驗。驗收只列結果與筆數。上游 HTTP 失敗時，後端紀錄標明來自授權或資料端點及其狀態碼。
+
 ## PostgreSQL、PostGIS 與 Redis
 
 ### Windows 快速啟動

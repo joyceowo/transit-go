@@ -23,7 +23,7 @@ if (live)
         AllowAutoRedirect = false
     });
     services.AddSingleton<IFeed>(sp => new TdxFeed(sp.GetRequiredService<IHttpClientFactory>().CreateClient("tdx"),
-        config, TimeProvider.System));
+        config, TimeProvider.System, sp.GetRequiredService<ILogger<TdxFeed>>()));
 }
 else services.AddSingleton<IFeed, DemoFeed>();
 

@@ -34,7 +34,22 @@ public sealed class Maas(IFeed feed, TimeProvider clock)
     {
         if (feed is not TdxFeed tdx) return [];
         var now = clock.GetUtcNow();
-        var key = Query(req, speed, DateTimeOffset.FromUnixTimeSeconds(now.ToUnixTimeSeconds() / 60 * 60));
+        var queryTime = DateTimeOffset.FromUnixTimeSeconds(now.ToUnixTimeSeconds() / 60 * 60);
+        var json = await Read(tdx, Query(req, speed, queryTime), ct);
+        var plans = Parse(json, req, speed, clock.GetUtcNow());
+        if (plans.Length != 0 || req.Depart is not { } departure ||
+            json.GetProperty("data").GetProperty("routes").GetArrayLength() == 0)
+            return plans;
+
+        // TDX can return routes whose first walk starts before its requested departure.
+        // Give the next search one first-mile window, then enforce the original departure.
+        var walkMinutes = (int)Math.Ceiling((double)req.MaxWalkMeters / speed);
+        var later = await Read(tdx, Query(req with { Depart = departure.AddMinutes(walkMinutes) }, speed, queryTime), ct);
+        return Parse(later, req, speed, clock.GetUtcNow());
+    }
+
+    async Task<JsonElement> Read(TdxFeed tdx, string key, CancellationToken ct)
+    {
         var gate = gates[(int)((uint)key.GetHashCode() % gates.Length)];
         await gate.WaitAsync(ct);
         try
@@ -46,7 +61,7 @@ public sealed class Maas(IFeed feed, TimeProvider clock)
                     !d.TryGetProperty("routes", out var r) || r.ValueKind != JsonValueKind.Array) throw new InvalidDataException();
                 cache.Set(key, json, new MemoryCacheEntryOptions().SetSize(1).SetAbsoluteExpiration(TimeSpan.FromSeconds(60)));
             }
-            return Parse(json, req, speed, clock.GetUtcNow());
+            return json;
         }
         finally { gate.Release(); }
     }

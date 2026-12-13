@@ -11,6 +11,11 @@ static void Check(bool result, string title)
     Console.WriteLine("PASS " + title);
 }
 
+if (args is ["--tdx-live", var baseUrl])
+{
+    Environment.ExitCode = await TdxLive.Check(baseUrl);
+    return;
+}
 if (args.Contains("--infrastructure")) await Infrastructure.Check();
 var request = new JourneyRequest(new(25.01924, 121.43325), new(25.0339, 121.5645),
     Modes: ["BUS", "METRO"], Depart: DateTimeOffset.Parse("2026-12-11T08:10:00+08:00"));
@@ -123,6 +128,33 @@ Check(handler.Grants == 2, "renew before expiry");
 handler.Reject = true;
 await tdx.Times(route, default);
 Check(handler.Grants == 3, "refresh once on 401");
+clock.Add(61);
+handler.ThrottleGrant = true;
+for (int attempt = 0; attempt < 2; attempt++)
+{
+    try
+    {
+        await tdx.Times(route, default);
+        throw new Exception("Expected TDX token cooldown");
+    }
+    catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.TooManyRequests) { }
+}
+Check(handler.Grants == 4, "token endpoint 429 suppresses subsequent upstream calls");
+clock.Add(31);
+await tdx.Times(route, default);
+Check(handler.Grants == 5, "TDX resumes after token Retry-After");
+handler.MaasReplies.Enqueue(JsonSerializer.Serialize(new
+{
+    data = new { routes = new[] { new { sections = new[] { Section("Bus", -1, 8) } } } }
+}));
+handler.MaasReplies.Enqueue(JsonSerializer.Serialize(new
+{
+    data = new { routes = new[] { new { sections = new[] { Section("Bus", 5, 25) } } } }
+}));
+var maas = new Maas(tdx, new ClockAt(before));
+var recovered = (await maas.Get(request, 75, default)).Single();
+Check(recovered.Departure == request.Depart!.Value.AddMinutes(5) && handler.MaasReplies.Count == 0,
+    "retry early MaaS results and enforce the original departure");
 
 var metro = RailBoards.Parse(JsonDocument.Parse("""
     [{"StationID":"BL12","LineName":{"Zh_tw":"板南線"},"DestinationStationName":{"Zh_tw":"頂埔"},
@@ -165,6 +197,11 @@ sealed class Clock : TimeProvider
     public void Add(int seconds) => now = now.AddSeconds(seconds);
 }
 
+sealed class ClockAt(DateTimeOffset now) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => now;
+}
+
 sealed class Fake(Clock clock) : IFeed
 {
     public int Calls;
@@ -183,16 +220,29 @@ sealed class Stub : HttpMessageHandler
 {
     public int Grants;
     public bool Reject;
+    public bool ThrottleGrant;
+    public Queue<string> MaasReplies { get; } = new();
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var auth = request.Method == HttpMethod.Post;
-        if (auth) Grants++;
+        if (auth)
+        {
+            Grants++;
+            if (ThrottleGrant)
+            {
+                ThrottleGrant = false;
+                var throttled = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                throttled.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(30));
+                return Task.FromResult(throttled);
+            }
+        }
         else if (Reject)
         {
             Reject = false;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
         }
-        var json = auth ? """{"access_token":"fake","expires_in":120}""" : "[]";
+        var json = auth ? """{"access_token":"fake","expires_in":120}"""
+            : request.RequestUri!.AbsolutePath == "/api/maas/routing" ? MaasReplies.Dequeue() : "[]";
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent(json, Encoding.UTF8, "application/json")
