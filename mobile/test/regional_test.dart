@@ -61,4 +61,73 @@ void main() {
     await tap(bus);
     expect(selected, (0, 2));
   });
+
+  testWidgets('三個新增系統查詢官方首末班、即時班次與票價', (t) async {
+    final paths = <String>[];
+    await t.pumpWidget(
+      GreenWay(
+        query: (path, body) async {
+          if (!path.startsWith('official/')) return previewQuery(path, body);
+          paths.add(path.split('?').first);
+          if (path.contains('/first-last')) {
+            return {
+              'source': 'Tdx',
+              'rows': [
+                {
+                  'time': '06:00',
+                  'end': '00:14',
+                  'service': '輕軌',
+                  'destination': '終點',
+                },
+              ],
+            };
+          }
+          if (path.contains('/fares')) {
+            return {
+              'source': 'Tdx',
+              'rows': [
+                {'price': 25, 'service': '單程全票'},
+              ],
+            };
+          }
+          return {'source': 'Tdx', 'rows': []};
+        },
+      ),
+    );
+    await t.pumpAndSettle();
+
+    Future<void> tap(String label) async {
+      final target = find.text(label).hitTestable().last;
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    await tap('規劃');
+    final official = find.text('官方班表與票價');
+    await t.scrollUntilVisible(
+      official,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tap('官方班表與票價');
+    for (final (mode, system, station) in [
+      ('淡海輕軌', 'NTDLRT', 'V01'),
+      ('安坑輕軌', 'NTALRT', 'K09'),
+      ('機場捷運', 'TYMC', 'A1'),
+    ]) {
+      await tap(mode);
+      await tap('首末班');
+      await tap('查詢首末班');
+      expect(paths.last, 'official/rail/$system/$station/first-last');
+      expect(find.text('首班 06:00 · 末班 00:14'), findsOneWidget);
+      await tap('即時班次');
+      await tap('查詢即時班次');
+      expect(paths.last, 'official/rail/$system/$station/live');
+      expect(find.textContaining('沒有有效的即時班次'), findsOneWidget);
+      await tap('票價');
+      await tap('查詢票價');
+      expect(paths.last, 'official/rail/$system/fares');
+      expect(find.textContaining('25'), findsOneWidget);
+    }
+  });
 }

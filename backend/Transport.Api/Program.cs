@@ -120,6 +120,20 @@ app.MapGet("/api/v1/official/rail/{system}/fares",
     from == to || !OfficialTransit.IsStation(system, from) || !OfficialTransit.IsStation(system, to)
         ? Results.BadRequest()
         : Results.Ok(new { source = "Tdx", rows = await data.RailFares(system, from, to, ct) }));
+app.MapGet("/api/v1/official/rail/{system}/{station}/first-last",
+    async (string system, string station, DateOnly? date, bool? holiday, OfficialTransit data, CancellationToken ct) =>
+{
+    var day = date ?? data.Today;
+    if (!OfficialTransit.IsRegionalRail(system) || !OfficialTransit.IsStation(system, station) ||
+        day < data.Today || day > data.Today.AddDays(59))
+        return Results.BadRequest();
+    return Results.Ok(new { source = "Tdx", date = day, rows = await data.FirstLast(system, station, day, holiday == true, ct) });
+});
+app.MapGet("/api/v1/official/rail/{system}/{station}/live",
+    async (string system, string station, OfficialTransit data, CancellationToken ct) =>
+    !OfficialTransit.IsRegionalRail(system) || !OfficialTransit.IsStation(system, station)
+        ? Results.BadRequest()
+        : Results.Ok(new { source = "Tdx", rows = await data.LiveArrivals(system, station, ct) }));
 app.MapGet("/api/v1/official/bus/{city}/{number}/schedule",
     async (string city, string number, DateOnly? date, OfficialTransit data, CancellationToken ct) =>
 {

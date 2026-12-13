@@ -6,6 +6,15 @@ GET {{base}}/health
 GET {{base}}/api/v1/official/rail/TRTC/stations
 
 ###
+GET {{base}}/api/v1/official/rail/NTDLRT/V01/live
+
+###
+GET {{base}}/api/v1/official/rail/NTALRT/K09/first-last
+
+###
+GET {{base}}/api/v1/official/rail/TYMC/fares?from=A1&to=A13
+
+###
 GET {{base}}/api/v1/official/rail/TRTC/BL12/schedule
 
 ###

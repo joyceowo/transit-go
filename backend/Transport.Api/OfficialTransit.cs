@@ -8,6 +8,7 @@ public sealed record OfficialStation(string Id, string Name, double? Lat, double
 public sealed record OfficialDeparture(string Service, string Destination, string Time, string? End = null,
     int? MinMinutes = null, int? MaxMinutes = null, string? Note = null, bool Suspended = false);
 public sealed record OfficialFare(string Service, decimal Price, string? Note = null);
+public sealed record OfficialArrival(string Service, string Destination, int? EtaSeconds, DateTimeOffset UpdatedAt);
 public sealed record OfficialAlert(string Title, string Description, DateTimeOffset? StartsAt,
     DateTimeOffset? EndsAt, DateTimeOffset? UpdatedAt, string? Url, string[] Affected);
 
@@ -15,7 +16,8 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
 {
     readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 48 });
     readonly SemaphoreSlim[] gates = Enumerable.Range(0, 8).Select(_ => new SemaphoreSlim(1)).ToArray();
-    public static bool IsRail(string system) => system is "TRTC" or "TRA";
+    public static bool IsRegionalRail(string system) => system is "NTDLRT" or "NTALRT" or "TYMC";
+    public static bool IsRail(string system) => system is "TRTC" or "TRA" || IsRegionalRail(system);
     public static bool IsStation(string system, string id) =>
         IsRail(system) && id.Length is >= 2 and <= 6 && id.All(char.IsAsciiLetterOrDigit);
     public DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(8)).DateTime);
@@ -74,8 +76,8 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
 
     public async Task<OfficialStation[]> Stations(string system, CancellationToken ct)
     {
-        var metro = system == "TRTC";
-        var json = await Read(metro ? "v2/Rail/Metro/Station/TRTC" : "v3/Rail/TRA/Station",
+        var metro = system != "TRA";
+        var json = await Read(metro ? $"v2/Rail/Metro/Station/{system}" : "v3/Rail/TRA/Station",
             TimeSpan.FromHours(24), ct);
         return Items(metro ? json : Field(json, "Stations"))
             .Select(r => new OfficialStation(Text(r, "StationID"), Text(r, "StationName"),
@@ -86,10 +88,11 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
 
     public async Task<OfficialDeparture[]> RailSchedule(string system, string station, DateOnly date, bool holiday, CancellationToken ct)
     {
-        if (system == "TRTC")
+        if (system != "TRA")
         {
-            var json = await Read("v2/Rail/Metro/StationTimeTable/TRTC?$filter=" +
-                Uri.EscapeDataString($"StationID eq '{station}'"), TimeSpan.FromHours(12), ct);
+            var json = await Read(MetroStationPath("StationTimeTable", system, station), TimeSpan.FromHours(12), ct);
+            if (IsRegionalRail(system))
+                return ParseRegionalSchedule(json, system, station, date, holiday);
             return ParseMetroSchedule(json, date, holiday);
         }
         var day = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -104,6 +107,89 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
                from train in Array(route, "Timetables")
                select new OfficialDeparture(Text(route, "RouteID"), Text(route, "DestinationStationName"),
                    Text(train, "DepartureTime"), Note: Text(service, "ServiceTag")));
+
+    static string MetroStationPath(string method, string system, string station) =>
+        $"v2/Rail/Metro/{method}/{system}?$filter=" + Uri.EscapeDataString($"StationID eq '{station}'");
+
+    static string RegionalService(string system, int? trainType) => system switch
+    {
+        "TYMC" => trainType switch
+        {
+            1 => "普通車",
+            2 => "直達車",
+            _ => "機場捷運"
+        },
+        "NTDLRT" => "淡海輕軌",
+        "NTALRT" => "安坑輕軌",
+        _ => system
+    };
+
+    static string Destination(JsonElement row)
+    {
+        var name = Text(row, "DestinationStationName");
+        return name.Length > 0 ? name : Text(row, "TripHeadSign").TrimStart('往').Trim();
+    }
+
+    static OfficialDeparture[] ParseRegionalSchedule(JsonElement json, string system, string station, DateOnly date, bool holiday) =>
+        Sorted(from route in Items(json)
+               let service = Field(route, "ServiceDay")
+               where Text(route, "StationID") == station && HasDay(service, holiday ? "NationalHolidays" : Day(date))
+               from train in Array(route, "Timetables")
+               select new OfficialDeparture(RegionalService(system, Int(train, "TrainType")),
+                   Destination(route), Text(train, "DepartureTime"), Note: Text(service, "ServiceTag")));
+
+    public async Task<OfficialDeparture[]> FirstLast(string system, string station, DateOnly date, bool holiday, CancellationToken ct)
+    {
+        if (system != "NTALRT" && system != "NTDLRT")
+        {
+            var json = await Read(MetroStationPath("FirstLastTimetable", system, station), TimeSpan.FromHours(12), ct);
+            return ParseFirstLast(json, system, station, date, holiday);
+        }
+        return FirstLastFromSchedule(await RailSchedule(system, station, date, holiday, ct));
+    }
+
+    public static OfficialDeparture[] ParseFirstLast(JsonElement json, string system, string station, DateOnly date, bool holiday) =>
+        Sorted(from row in Items(json)
+               let day = Field(row, "ServiceDay")
+               let last = Text(row, "LastTrainTime")
+               where Text(row, "StationID") == station && HasDay(day, holiday ? "NationalHolidays" : Day(date)) && IsTime(last)
+               select new OfficialDeparture(RegionalService(system, Int(row, "TrainType")),
+                   Destination(row), Text(row, "FirstTrainTime"), last, Note: Text(day, "ServiceTag")));
+
+    public static OfficialDeparture[] FirstLastFromSchedule(OfficialDeparture[] departures) =>
+        Sorted(from row in departures
+               where row.Destination.Length > 0 && IsTime(row.Time)
+               group row by (row.Service, row.Destination) into direction
+               let times = direction.OrderBy(r => OperatingTime(r.Time)).ToArray()
+               select times[0] with { End = times[^1].Time, Note = "依官方車站表定班次整理" });
+
+    static int OperatingTime(string time)
+    {
+        var hour = int.Parse(time.AsSpan(0, 2), CultureInfo.InvariantCulture);
+        var minute = int.Parse(time.AsSpan(3, 2), CultureInfo.InvariantCulture);
+        return ((hour < 4 ? hour + 24 : hour) * 60) + minute;
+    }
+
+    public async Task<OfficialArrival[]> LiveArrivals(string system, string station, CancellationToken ct)
+    {
+        var json = await Read($"v2/Rail/Metro/LiveBoard/{system}", TimeSpan.FromSeconds(30), ct);
+        return ParseRegionalArrivals(json, system, station, clock.GetUtcNow());
+    }
+
+    public static OfficialArrival[] ParseRegionalArrivals(JsonElement json, string system, string station, DateTimeOffset now) =>
+        (from row in Items(json)
+         let updated = Instant(row, "SrcUpdateTime") ?? Instant(row, "UpdateTime")
+         let estimate = Int(row, "EstimateTime")
+         let destination = Destination(row)
+         where Text(row, "StationID") == station && destination.Length > 0
+            && updated >= now.AddSeconds(-90) && updated <= now.AddSeconds(10)
+            && Int(row, "ServiceStatus") == 0 && estimate is >= 0 and <= 86400
+         let remaining = updated!.Value.AddSeconds(estimate!.Value) - now
+         where remaining >= TimeSpan.FromSeconds(-15)
+         orderby remaining
+         select new OfficialArrival(RegionalService(system, Int(row, "TrainType")),
+             destination, Math.Max(0, (int)Math.Ceiling(remaining.TotalSeconds)), updated.Value))
+        .Distinct().ToArray();
 
     public static OfficialDeparture[] ParseTrainSchedule(JsonElement json, string station) =>
         Sorted(from train in Items(Field(json, "TrainTimetables"))
@@ -138,8 +224,8 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
 
     public async Task<OfficialFare[]> RailFares(string system, string from, string to, CancellationToken ct)
     {
-        var metro = system == "TRTC";
-        var json = await Read(metro ? "v2/Rail/Metro/ODFare/TRTC?$filter=" +
+        var metro = system != "TRA";
+        var json = await Read(metro ? $"v2/Rail/Metro/ODFare/{system}?$filter=" +
             Uri.EscapeDataString($"OriginStationID eq '{from}' and DestinationStationID eq '{to}'")
             : $"v3/Rail/TRA/ODFare/{from}/to/{to}", TimeSpan.FromHours(12), ct);
         return (from row in Items(metro ? json : Field(json, "ODFares"))

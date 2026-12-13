@@ -14,6 +14,8 @@
 
 跨系統以同名站銜接，每段相鄰站計 1，換車另加 4，以較少停站與轉乘為優先。此分數不換算時間。未驗證站外步行、無障礙動線、直達車、班次及跨系統票價。307、235、939 只按既有示意樞紐提供起訖查詢捷徑，規劃結果不限該公車。北捷原有時間、全票和電梯改道仍使用獨立資料。
 
+淡海輕軌、安坑輕軌及機場捷運的線上車站、班次、首末班和單程全票可在「官方班表與票價」查詢，涵蓋 TDX 車站目錄。見[正式資料來源與驗收](regional-rail-live.md)。
+
 ## 更新方式
 
 在專案根目錄執行 PowerShell 7 的 `./scripts/import-metro.ps1 -Download`。省略參數可重用 mobile/build 中的來源快取。原檔為 JSON 及 Big5 CSV。資料規模、站名或票價不一致時應先檢查來源格式，勿略過檢核。產物為 mobile/lib/metro_data.dart，隨 APK 出貨。於 mobile 執行 `dart format lib/metro_data.dart`、`flutter test test/metro_test.dart`。更新資料須重新建置。

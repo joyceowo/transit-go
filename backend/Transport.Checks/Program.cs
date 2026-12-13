@@ -168,6 +168,37 @@ var monday = new DateOnly(2026, 12, 14);
 Check(OfficialTransit.ParseMetroSchedule(timetable.RootElement, monday).Single().Time == "06:00" &&
     OfficialTransit.ParseMetroSchedule(timetable.RootElement, monday, holiday: true).Select(r => r.Time)
         .SequenceEqual(new[] { "06:08", "24:20" }), "official metro weekday, holiday and after-midnight times");
+
+var regionalDepartures = new[]
+{
+    new OfficialDeparture("淡海輕軌", "崁頂", "00:31"),
+    new OfficialDeparture("淡海輕軌", "崁頂", "06:14"),
+    new OfficialDeparture("淡海輕軌", "淡水漁人碼頭", "23:55"),
+    new OfficialDeparture("淡海輕軌", "淡水漁人碼頭", "06:24")
+};
+var regionalLimits = OfficialTransit.FirstLastFromSchedule(regionalDepartures);
+Check(regionalLimits is [{ Time: "06:14", End: "00:31" }, { Time: "06:24", End: "23:55" }],
+    "regional first and last trains preserve each destination and service day across midnight");
+var airportLimits = JsonDocument.Parse("""
+    [{"StationID":"A1","TrainType":2,"DestinationStationName":{"Zh_tw":"機場第二航廈站"},
+      "FirstTrainTime":"06:08","LastTrainTime":"23:38","ServiceDay":{"Monday":true}},
+     {"StationID":"A12","TrainType":1,"TripHeadSign":"往台北車站",
+      "FirstTrainTime":"06:12","LastTrainTime":"23:55","ServiceDay":{"Monday":true}}]
+    """).RootElement;
+Check(OfficialTransit.ParseFirstLast(airportLimits, "TYMC", "A1", new DateOnly(2026, 12, 14), false).Single()
+    is { Service: "直達車", Time: "06:08", End: "23:38" }, "airport first and last trains use the selected station and train type");
+
+var regionalLive = JsonDocument.Parse("""
+    [{"StationID":"K09","TripHeadSign":"往雙城","ServiceStatus":0,"EstimateTime":120,
+      "SrcUpdateTime":"2026-12-14T10:00:00+08:00","UpdateTime":"2026-12-14T10:00:20+08:00"},
+     {"StationID":"K09","TripHeadSign":"往十四張","ServiceStatus":0,"EstimateTime":200,
+      "SrcUpdateTime":"2026-10-07T11:09:13+08:00","UpdateTime":"2026-12-14T10:00:20+08:00"},
+     {"StationID":"K01","TripHeadSign":"往十四張","ServiceStatus":0,"EstimateTime":120,
+      "SrcUpdateTime":"2026-12-14T10:00:00+08:00","UpdateTime":"2026-12-14T10:00:20+08:00"}]
+    """).RootElement;
+Check(OfficialTransit.ParseRegionalArrivals(regionalLive, "NTALRT", "K09", DateTimeOffset.Parse("2026-12-14T10:00:20+08:00"))
+    .Single() is { Destination: "雙城", EtaSeconds: 100 },
+    "regional live trains discard wrong stations and old source timestamps despite a fresh TDX timestamp");
 using var notices = JsonDocument.Parse("""
     {"Alerts":[{"AlertID":"0","Title":"正常營運"},
      {"AlertID":"1","Title":"已結束","EndTime":"2026-12-13T08:00:00+08:00"},

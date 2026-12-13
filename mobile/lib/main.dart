@@ -1045,7 +1045,7 @@ class _BoardState extends State<_Board> {
               ListTile(
                 leading: const _ModeIcon(Icons.confirmation_number_outlined),
                 title: const Text('官方班表與票價'),
-                subtitle: const Text('查詢公車、北捷與臺鐵'),
+                subtitle: const Text('公車、捷運、輕軌與臺鐵'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _openOfficialTransit(context, owner),
               ),

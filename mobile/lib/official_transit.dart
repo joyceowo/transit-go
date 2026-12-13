@@ -1,7 +1,11 @@
 part of 'main.dart';
 
-const _officialModes = ['公車', '北捷', '臺鐵'];
-const _officialSystems = ['BUS', 'TRTC', 'TRA'];
+const _officialModes = ['公車', '北捷', '臺鐵', '淡海輕軌', '安坑輕軌', '機場捷運'];
+const _officialSystems = ['BUS', 'TRTC', 'TRA', 'NTDLRT', 'NTALRT', 'TYMC'];
+const _officialOrigins = ['Taipei/307', 'BL12', '1000', 'V01', 'K09', 'A1'];
+const _officialDestinations = ['', 'R03', '1020', 'V26', 'K01', 'A13'];
+
+enum _OfficialView { schedule, live, firstLast, fares }
 
 void _openOfficialTransit(
   BuildContext context,
@@ -35,15 +39,26 @@ class _OfficialTransitPage extends StatefulWidget {
 
 class _OfficialTransitPageState extends State<_OfficialTransitPage> {
   late int mode = widget.initialMode;
-  late String from = widget.selection ?? ['Taipei/307', 'BL12', '1000'][mode];
-  late String to = mode == 1
-      ? (from == 'R03' ? 'BL12' : 'R03')
-      : (from == '1020' ? '1000' : '1020');
-  bool fares = false, holiday = false;
+  late String from = widget.selection ?? _officialOrigins[mode];
+  late String to = from == _officialDestinations[mode]
+      ? _officialOrigins[mode]
+      : _officialDestinations[mode];
+  _OfficialView view = _OfficialView.schedule;
+  bool get fares => view == _OfficialView.fares;
+  bool get live => view == _OfficialView.live;
+  bool get firstLast => view == _OfficialView.firstLast;
+  bool get regional => mode >= 3;
+  String? get operatorLivePage => switch (system) {
+    'NTDLRT' => 'https://trainstatus.ntmetro.com.tw/roadmap/danhai.php',
+    'NTALRT' => 'https://trainstatus.ntmetro.com.tw/roadmap/ankeng.php',
+    _ => null,
+  };
+  bool holiday = false;
   late DateTime date = today;
   Future<Json>? result, directory;
   String? direction;
   final names = <String, String>{};
+  Timer? livePoll;
 
   Query get query => widget.owner.widget.query;
   String get system => _officialSystems[mode];
@@ -53,18 +68,54 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
   }
 
   String get dateText => date.toIso8601String().split('T').first;
-  String name(String id) => names[id] ?? _BoardState.stations[mode][id] ?? id;
+  String name(String id) =>
+      names[id] ??
+      (regional ? _regionalStationNames[id] : _BoardState.stations[mode][id]) ??
+      id;
+
+  static const _regionalStationNames = {
+    'V01': '紅樹林',
+    'V26': '淡水漁人碼頭',
+    'K09': '十四張',
+    'K01': '雙城',
+    'A1': '台北車站',
+    'A13': '機場第二航廈',
+  };
+
+  @override
+  void dispose() {
+    livePoll?.cancel();
+    super.dispose();
+  }
 
   void load() {
     final path = mode == 0
         ? (fares ? 'bus/$from/fares' : 'bus/$from/schedule?date=$dateText')
-        : (fares
-              ? 'rail/$system/fares?from=$from&to=$to'
-              : 'rail/$system/$from/schedule?date=$dateText&holiday=$holiday');
+        : switch (view) {
+            _OfficialView.fares => 'rail/$system/fares?from=$from&to=$to',
+            _OfficialView.live => 'rail/$system/$from/live',
+            _OfficialView.firstLast =>
+              'rail/$system/$from/first-last?date=$dateText&holiday=$holiday',
+            _OfficialView.schedule =>
+              'rail/$system/$from/schedule?date=$dateText&holiday=$holiday',
+          };
     setState(() {
       direction = null;
       result = query('official/$path', null);
     });
+    if (live) {
+      livePoll?.cancel();
+      livePoll = Timer(const Duration(seconds: 30), () {
+        if (mounted &&
+            live &&
+            result != null &&
+            ModalRoute.of(context)?.isCurrent == true &&
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed) {
+          load();
+        }
+      });
+    }
   }
 
   Future<void> chooseDate() async {
@@ -130,25 +181,49 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
                       selected: index == mode,
                       onSelected: (_) => setState(() {
                         mode = index;
-                        from = ['Taipei/307', 'BL12', '1000'][mode];
-                        to = mode == 1 ? 'R03' : '1020';
+                        from = _officialOrigins[mode];
+                        to = _officialDestinations[mode];
+                        if (!regional && (live || firstLast)) {
+                          view = _OfficialView.schedule;
+                        }
                         result = directory = null;
                         holiday = false;
                       }),
                     ),
                 ],
               ),
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('全日班表')),
-                  ButtonSegment(value: true, label: Text('票價')),
-                ],
-                selected: {fares},
-                onSelectionChanged: (value) => setState(() {
-                  fares = value.single;
-                  result = null;
-                }),
-              ),
+              if (regional)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final option in _OfficialView.values)
+                      ChoiceChip(
+                        label: Text(switch (option) {
+                          _OfficialView.schedule => '全日班表',
+                          _OfficialView.live => '即時班次',
+                          _OfficialView.firstLast => '首末班',
+                          _OfficialView.fares => '票價',
+                        }),
+                        selected: view == option,
+                        onSelected: (_) => selectView(option),
+                      ),
+                  ],
+                )
+              else
+                SegmentedButton<_OfficialView>(
+                  segments: const [
+                    ButtonSegment(
+                      value: _OfficialView.schedule,
+                      label: Text('全日班表'),
+                    ),
+                    ButtonSegment(
+                      value: _OfficialView.fares,
+                      label: Text('票價'),
+                    ),
+                  ],
+                  selected: {view},
+                  onSelectionChanged: (value) => selectView(value.single),
+                ),
               Wrap(
                 spacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -179,12 +254,12 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
                         child: Text('迄站 · ${name(to)}'),
                       ),
                   ],
-                  if (!fares)
+                  if (!fares && !live)
                     OutlinedButton(
                       onPressed: chooseDate,
                       child: Text(dateText),
                     ),
-                  if (!fares && mode == 1)
+                  if (!fares && !live && (mode == 1 || regional))
                     FilterChip(
                       label: const Text('採用國定假日班表'),
                       selected: holiday,
@@ -198,14 +273,36 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
               FilledButton.icon(
                 onPressed: load,
                 icon: const Icon(Icons.search),
-                label: Text(fares ? '查詢票價' : '查詢班表'),
+                label: Text(
+                  fares
+                      ? '查詢票價'
+                      : live
+                      ? '查詢即時班次'
+                      : firstLast
+                      ? '查詢首末班'
+                      : '查詢班表',
+                ),
               ),
+              if (live)
+                if (operatorLivePage case final String url)
+                  TextButton.icon(
+                    onPressed: () => launchUrl(
+                      Uri.parse(url),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('新北捷運即時動態'),
+                  ),
               if (result != null)
                 Expanded(
                   child: _OfficialRows(
                     future: result!,
                     retry: load,
-                    empty: fares ? '官方目前未提供此組票價。' : '官方班表目前無符合資料。',
+                    empty: fares
+                        ? '官方目前未提供此組票價。'
+                        : live
+                        ? 'TDX 目前沒有有效的即時班次。可切換至首末班或全日班表。'
+                        : '官方班表目前無符合資料。',
                     render: renderResults,
                   ),
                 ),
@@ -215,6 +312,11 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
       ),
     ),
   );
+
+  void selectView(_OfficialView option) => setState(() {
+    view = option;
+    result = null;
+  });
 
   Widget renderResults(List<Json> rows) {
     final directions = rows
@@ -230,6 +332,10 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
         _InfoStrip(
           fares
               ? (mode == 0 ? 'TDX · 段次票價，總車資依搭乘區間計算。' : 'TDX · 官方站間單程全票。')
+              : live
+              ? 'TDX · 即時到站預估'
+              : firstLast
+              ? 'TDX · $dateText 首末班'
               : (mode == 0
                     ? 'TDX · 路線起站的表定發車時間或班距。'
                     : 'TDX · $dateText 全日表定班次。'),
@@ -270,6 +376,7 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
                 final service = row['service'], time = row['time'];
                 final notes = [
                   if (!fares && row['destination'] != '') row['destination'],
+                  if (firstLast) service,
                   if (min != null && max != null)
                     min == max ? '每 $min 分' : '每 $min–$max 分',
                   if (row['suspended'] == true) '停駛',
@@ -277,13 +384,18 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
                 ].join(' · ');
                 return Card(
                   child: ListTile(
-                    title: Text(
-                      fares
-                          ? '$service · NT\$ ${row['price']}'
-                          : (end == null
-                                ? '$time  $service'
-                                : '$time–$end  $service'),
-                    ),
+                    title: Text(switch (view) {
+                      _OfficialView.fares => '$service · NT\$ ${row['price']}',
+                      _OfficialView.live =>
+                        row['etaSeconds'] == 0
+                            ? '$service · 即將到站'
+                            : '$service · 約 ${((row['etaSeconds'] as int) / 60).ceil()} 分鐘',
+                      _OfficialView.firstLast => '首班 $time · 末班 $end',
+                      _OfficialView.schedule =>
+                        end == null
+                            ? '$time  $service'
+                            : '$time–$end  $service',
+                    }),
                     subtitle: notes.isEmpty ? null : Text(notes),
                   ),
                 );
