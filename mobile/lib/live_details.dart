@@ -129,12 +129,9 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
           children: [
             if (loading) const LinearProgressIndicator(),
             if (demo)
-              const Text(
-                '示範資料 · 非即時資訊',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              )
+              const _InfoStrip('示範資料 · 非即時資訊')
             else if (data != null && data!['source'] != 'Unavailable')
-              Text(bus ? 'TDX 車輛定位 · 每 30 秒更新' : '擁擠度快照 · 每 30 秒更新'),
+              _InfoStrip(bus ? 'TDX 車輛定位 · 每 30 秒更新' : '擁擠度快照 · 每 30 秒更新'),
             if (failed)
               const Text('查詢失敗，請重新整理')
             else if (data?['source'] == 'Unavailable')
@@ -154,7 +151,7 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
               for (final v in items)
                 ListTile(
                   selected: v == active,
-                  leading: const Icon(Icons.directions_bus),
+                  leading: const _ModeIcon(Icons.directions_bus),
                   title: Text(v['plate']),
                   subtitle: Text('${coords(v)} · ${taipei(v["updatedAt"])}'),
                   trailing: const Icon(Icons.my_location),
@@ -162,6 +159,7 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
                       setState(() => plate = v == active ? null : v['plate']),
                 ),
             ] else if (!bus && items.isNotEmpty) ...[
+              const _SectionBand('月臺與車廂'),
               const Text('依資料順序顯示各車廂。月臺與車廂分別標示，缺值顯示無資料。'),
               for (final r in items)
                 Card(
@@ -279,5 +277,121 @@ class _VehicleMap extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _DepartureList extends StatefulWidget {
+  const _DepartureList({
+    required this.title,
+    required this.rows,
+    required this.demo,
+    required this.metro,
+    required this.receivedAt,
+  });
+  final String title;
+  final List<Json> rows;
+  final bool demo, metro;
+  final DateTime receivedAt;
+  @override
+  State<_DepartureList> createState() => _DepartureListState();
+}
+
+class _DepartureListState extends State<_DepartureList> {
+  String? destination;
+  late final Timer timer;
+  @override
+  void initState() {
+    super.initState();
+    timer = Timer.periodic(const Duration(seconds: 5), (t) {
+      setState(() {});
+      if (DateTime.now().difference(widget.receivedAt).inSeconds >= 90) {
+        t.cancel();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final directions = widget.rows
+        .map((r) => r['destination'])
+        .whereType<String>()
+        .toSet();
+    final visible = widget.rows.where(
+      (r) => destination == null || r['destination'] == destination,
+    );
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.metro ? '月臺時刻表' : '臺鐵班次時刻')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(14),
+          children: [
+            _InfoStrip(
+              '${widget.demo ? '示範資料' : '看板快照'} · 僅顯示本次查詢的班次，時間為臺灣時間。',
+            ),
+            Wrap(
+              spacing: 6,
+              children: [
+                ChoiceChip(
+                  label: const Text('全部'),
+                  selected: destination == null,
+                  onSelected: (_) => setState(() => destination = null),
+                ),
+                for (final d in directions)
+                  ChoiceChip(
+                    label: Text('往 $d'),
+                    selected: destination == d,
+                    onSelected: (_) => setState(() => destination = d),
+                  ),
+              ],
+            ),
+            _SectionBand(widget.title),
+            if (visible.isEmpty) const _InfoStrip('本站暫無班次時刻，請返回看板更新。'),
+            Card(
+              child: Column(
+                children: [
+                  for (final row in visible)
+                    ListTile(
+                      leading: Text(
+                        time(row),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      title: Text(row['service'] ?? '班次'),
+                      subtitle: Text(
+                        "往 ${row['destination'] ?? '未提供'} · ${row['platform'] ?? '—'} 月臺",
+                      ),
+                      trailing: Text(row['scheduled'] == null ? '推估' : '表定'),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String time(Json row) {
+    final scheduled = row['scheduled'] as String?;
+    if (scheduled != null) return scheduled.split(':').take(2).join(':');
+    final timestamp = DateTime.tryParse(row['updatedAt'] ?? ''),
+        eta = row['etaSeconds'];
+    return timestamp != null &&
+            eta is int &&
+            row['status'] != 'STALE' &&
+            DateTime.now().difference(timestamp).inSeconds < 90
+        ? taipei(
+            widget.receivedAt.add(Duration(seconds: eta)).toIso8601String(),
+          )
+        : '—';
   }
 }

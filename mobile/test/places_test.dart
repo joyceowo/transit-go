@@ -23,6 +23,7 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
+    await tap(t, find.text('規劃'));
     await tap(t, find.byTooltip('選擇起點'));
     await tap(t, find.text('目前位置'));
     expect(find.textContaining('未授權'), findsOneWidget);
@@ -46,6 +47,7 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
+    await tap(t, find.text('規劃'));
     await tap(t, find.byTooltip('選擇起點'));
     await tap(t, find.text('目前位置'));
     expect(last!['origin']['lat'], 25.0458);
@@ -70,25 +72,40 @@ void main() {
   testWidgets('住家、公司設定與回家捷徑', (t) async {
     await t.pumpWidget(const GreenWay(query: previewQuery));
     await t.pumpAndSettle();
-    await tap(t, find.text('我的通勤'));
+    await tap(t, find.text('我的'));
     for (final name in ['住家', '公司']) {
       await tap(t, find.text(name));
       await tap(t, find.text(name == '住家' ? '西門' : '南京復興'));
     }
+    await tap(t, find.text('接力'));
+    expect(find.text('西門 → 南京復興'), findsOneWidget);
+    await tap(t, find.text('查看其他班次'));
+    expect(find.text('南京復興'), findsWidgets);
+    await tap(t, find.text('我的'));
+    await tap(t, find.byTooltip('去公司'));
+    expect(find.text('南京復興'), findsWidgets);
+    await tap(t, find.text('我的'));
     await tap(t, find.byTooltip('回家'));
     expect(find.text('西門'), findsWidgets);
   });
   testWidgets('站牌搜尋、無結果及收藏回看', (t) async {
     await t.pumpWidget(const GreenWay(query: previewQuery));
     await t.pumpAndSettle();
-    await tap(t, find.text('即時看板'));
+    await tap(t, find.text('即時'));
+    await tap(t, find.text('公車'));
     await t.enterText(find.byType(TextField), '找不到');
     await t.pumpAndSettle();
     expect(find.textContaining('查無站點'), findsOneWidget);
     await t.enterText(find.byType(TextField), '台北');
     await t.pumpAndSettle();
     await tap(t, find.byTooltip('收藏站牌'));
-    await tap(t, find.text('我的通勤'));
+    await tap(t, find.text('我的'));
+    await t.scrollUntilVisible(
+      find.text('我的收藏'),
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tap(t, find.text('我的收藏'));
     await tap(t, find.text('307 · 臺北車站'));
     expect(find.byTooltip('移除站牌'), findsOneWidget);
     expect(find.text('西門'), findsNothing);
@@ -102,6 +119,7 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
+    await tap(t, find.text('規劃'));
     await tap(t, find.byTooltip('選擇終點'));
     await t.enterText(find.byType(TextField), '舊查詢');
     await t.pump();

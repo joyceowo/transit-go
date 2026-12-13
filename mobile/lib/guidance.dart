@@ -48,7 +48,7 @@ void _showDirect(
     'name': destination['label'],
   }, row['alightingStop']['walkMeters']);
   _open(context, '直達行程', [
-    if (demo) const Text('示範資料 · 不可用於搭乘'),
+    if (demo) const _InfoStrip('示範資料 · 不可用於搭乘'),
     Text(row['routeTitle'], style: Theme.of(context).textTheme.titleLarge),
     _TripTools(
       legs: [
@@ -62,7 +62,7 @@ void _showDirect(
       Card(
         elevation: 0,
         child: ListTile(
-          leading: const Icon(Icons.directions_walk, color: teal),
+          leading: const _ModeIcon(Icons.directions_walk),
           title: Text(pair.$1),
           subtitle: Text(
             "直線 ${pair.$2['meters']} m · 估計至少 ${pair.$2['minutes']} 分",
@@ -122,14 +122,14 @@ void _showSegment(BuildContext context, Json leg, bool demo) {
         leg['arrive'],
       ).difference(DateTime.parse(leg['depart'])).inMinutes;
   _open(context, walk ? '步行導引' : '逐站詳情', [
-    if (demo) const Text('示範資料 · 不可用於搭乘'),
+    if (demo) const _InfoStrip('示範資料 · 不可用於搭乘'),
     Text(
       "${_name(a, '起點')} → ${_name(b, '終點')}",
       style: Theme.of(context).textTheme.titleLarge,
     ),
     const SizedBox(height: 12),
     if (walk) ...[
-      Text(
+      _InfoStrip(
         "${leg['straight'] == true ? '直線估算' : '表定步行'} · ${leg['meters'] > 0 ? '${leg['meters']} m' : '距離未提供'} · $minutes 分",
       ),
       for (final p in [a, b])
@@ -176,7 +176,12 @@ void _showSegment(BuildContext context, Json leg, bool demo) {
 }
 
 class _TripTools extends StatelessWidget {
-  const _TripTools({required this.legs, required this.demo});
+  const _TripTools({
+    required this.legs,
+    required this.demo,
+    this.showStart = true,
+  });
+  final bool showStart;
   final List<Json> legs;
   final bool demo;
   @override
@@ -199,7 +204,7 @@ class _TripTools extends StatelessWidget {
               icon: const Icon(Icons.elevator_outlined),
               label: const Text('出口與電梯'),
             ),
-          if (legs.any(_rideLeg))
+          if (showStart && legs.any(_rideLeg))
             FilledButton.icon(
               onPressed: () => context
                   .findAncestorStateOfType<_GreenWayState>()!
@@ -240,7 +245,7 @@ void _access(
     }
   }
   _open(context, '出口與電梯', [
-    const Text('北捷公開設施資料 · 請依現場公告確認電梯狀態。'),
+    const _InfoStrip('北捷公開設施資料 · 請依現場公告確認電梯狀態。', icon: Icons.accessible),
     for (final p
         in legs
             .expand(_points)
@@ -259,7 +264,7 @@ void _access(
         child: Column(
           children: [
             ListTile(
-              leading: const Icon(Icons.elevator, color: teal),
+              leading: const _ModeIcon(Icons.elevator),
               title: Text(n),
               subtitle: Text(
                 info.containsKey(n)
@@ -275,7 +280,12 @@ void _access(
                 onTap: () => _open(context, '無障礙動線', [
                   Text(n, style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 12),
-                  Text(details.$3),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(details.$3),
+                    ),
+                  ),
                   const SizedBox(height: 16),
                   const Text('以上為進站方向，出站請循反向指標。僅提供站內參考，未驗證全程無障礙或即時運轉。'),
                 ]),
@@ -325,7 +335,7 @@ void _map(BuildContext context, List<Json> legs, String title, bool demo) {
       'type': 'line',
       'source': 'part$i',
       'paint': {
-        'line-color': walk ? '#007f80' : '#1d69bb',
+        'line-color': walk ? '#00777F' : '#1763CF',
         'line-width': 5,
         if (walk && leg['footPath'] == null) 'line-dasharray': [1.5, 1.5],
       },
@@ -348,7 +358,7 @@ void _map(BuildContext context, List<Json> legs, String title, bool demo) {
       'circle-radius': 5,
       'circle-color': '#ffffff',
       'circle-stroke-width': 3,
-      'circle-stroke-color': '#007f80',
+      'circle-stroke-color': '#00777F',
     },
   });
   final ys = extent.map((p) => (p['lat'] as num).toDouble()).toList()..sort();
@@ -404,7 +414,7 @@ void _map(BuildContext context, List<Json> legs, String title, bool demo) {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              Text(
+              _InfoStrip(
                 routed
                     ? '藍線為站序 · 綠線為步道路網 · 虛線為示意'
                     : '藍線乘車 · 虛線步行 · 依已知座標連線，非實際路徑',

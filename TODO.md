@@ -1,8 +1,14 @@
 # GreenWay 開發清單
 
-更新日期 2026-12-11 · [操作手冊](README.md) · [開發規格](docs/開發規格.md) · [UI 總覽](mobile-overview.html)
+更新日期 2026-12-11 · [操作手冊](README.md) · [開發規格](docs/開發規格.md) · [UI 總覽](mobile-overview-v2.html)
 
 本檔追蹤實作與驗收。每次開發結束時更新勾選、測試證據、未解限制與下一步。只有通過該項驗收才勾選，HTML 畫面不算 Flutter 功能完成。
+
+## 順搭 UI v2
+
+- [x] Flutter 與網頁原型採用順搭品牌、接力首頁與五分頁導覽。Flutter 已通過 33 項測試，網頁已在 390 px 視窗驗證首頁載入。
+- [x] Pixel 10 Pro 模擬器啟動示範版，操作五個主分頁、行程與通勤子頁。[93 個 v2 畫面對照與未接線狀態](docs/UI-v2對照.md)。
+- [ ] Android、iOS 實體裝置與系統鎖屏通知驗收。
 
 ## Transit Go 進度總覽（2026-12-11）
 

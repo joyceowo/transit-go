@@ -1,0 +1,303 @@
+part of 'main.dart';
+
+class _SectionBand extends StatelessWidget {
+  const _SectionBand(this.title, {this.action});
+  final String title;
+  final Widget? action;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 8, 2, 6),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        ?action,
+      ],
+    ),
+  );
+}
+
+enum _TransitStatus {
+  ready(
+    Color(0xff177a42),
+    Color(0xffdff2e5),
+    Color(0xff66d08e),
+    Color(0xff11341f),
+  ),
+  tight(
+    Color(0xff935000),
+    Color(0xffffefd3),
+    Color(0xfff4b95e),
+    Color(0xff39290b),
+  ),
+  missed(
+    Color(0xffbe302a),
+    Color(0xfffce7e5),
+    Color(0xffff948b),
+    Color(0xff401e1b),
+  ),
+  unknown(
+    Color(0xff3f565c),
+    Color(0xffe3ebec),
+    Color(0xffb5c8cb),
+    Color(0xff1a3136),
+  );
+
+  const _TransitStatus(this.ink, this.fill, this.darkInk, this.darkFill);
+  final Color ink, fill, darkInk, darkFill;
+  Color foreground(Brightness brightness) =>
+      brightness == Brightness.dark ? darkInk : ink;
+  Color background(Brightness brightness) =>
+      brightness == Brightness.dark ? darkFill : fill;
+}
+
+class _InfoStrip extends StatelessWidget {
+  const _InfoStrip(this.text, {this.icon = Icons.info_outline, this.status});
+  final _TransitStatus? status;
+  final String text;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color:
+            status?.background(c.brightness) ??
+            Color.alphaBlend(c.primary.withAlpha(22), c.surface),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: 18,
+            color: status?.foreground(c.brightness) ?? c.primary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(fontSize: 13, color: c.onSurface),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModeIcon extends StatelessWidget {
+  const _ModeIcon(this.icon, {this.rail = false});
+  final IconData icon;
+  final bool rail;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final tone = rail ? c.secondary : c.primary;
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(tone.withAlpha(26), c.surface),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(icon, color: tone, size: 21),
+    );
+  }
+}
+
+class _Metrics extends StatelessWidget {
+  const _Metrics(this.items);
+  final List<(String, String)> items;
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 8),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final item in items)
+            Expanded(
+              child: Column(
+                children: [
+                  Text(item.$1, style: Theme.of(context).textTheme.labelMedium),
+                  Text(
+                    item.$2,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _PageHero extends StatelessWidget {
+  const _PageHero(this.title, this.subtitle, {this.status});
+  final _TransitStatus? status;
+  final String title, subtitle;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color:
+          status?.background(Theme.of(context).brightness) ??
+          Theme.of(context).appBarTheme.backgroundColor ??
+          teal,
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            color:
+                status?.foreground(Theme.of(context).brightness) ??
+                Colors.white,
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          subtitle,
+          style: TextStyle(
+            color:
+                status?.foreground(Theme.of(context).brightness) ??
+                const Color(0xffddf3f3),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<int?> _chooseOption(
+  BuildContext context,
+  String title,
+  List<String> options,
+  int selected,
+) => showModalBottomSheet<int>(
+  context: context,
+  useSafeArea: true,
+  showDragHandle: true,
+  builder: (ctx) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+        child: Text(title, style: Theme.of(ctx).textTheme.titleLarge),
+      ),
+      for (final (index, option) in options.indexed)
+        ListTile(
+          title: Text(option),
+          trailing: Icon(
+            index == selected
+                ? Icons.radio_button_checked
+                : Icons.radio_button_off,
+          ),
+          onTap: () => Navigator.pop(ctx, index),
+        ),
+      const SizedBox(height: 12),
+    ],
+  ),
+);
+
+Future<bool> _permissionGuide(
+  BuildContext context, {
+  required bool location,
+}) async {
+  return await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (ctx) => Scaffold(
+            appBar: AppBar(title: Text(location ? '定位授權' : '通知授權')),
+            body: SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  _PageHero(
+                    location ? '允許順搭使用你的位置' : '該出門、該下車時提醒你',
+                    location ? '單次讀取目前位置，選定後再帶入路線規劃。' : '在乘車途中接收到站或轉乘提醒。',
+                  ),
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: _ModeIcon(
+                            location
+                                ? Icons.my_location
+                                : Icons.notifications_active_outlined,
+                          ),
+                          title: Text(location ? '找出目前的上車位置' : '前一站提醒'),
+                          subtitle: Text(
+                            location
+                                ? '定位後可在地圖確認，再設為起點或終點。'
+                                : '依本次行程可用的時刻或站序提醒下車。',
+                          ),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: _ModeIcon(
+                            location ? Icons.search : Icons.directions_transit,
+                          ),
+                          title: Text(location ? '手動搜尋地點' : '畫面內提醒'),
+                          subtitle: Text(
+                            location
+                                ? '也可以輸入地址、選擇車站或在地圖上選點。'
+                                : '略過通知授權，仍可在乘車頁查看進度。',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            bottomNavigationBar: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text(location ? '允許使用位置' : '開啟通知'),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('之後再說'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ) ??
+      false;
+}

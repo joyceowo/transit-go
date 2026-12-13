@@ -44,7 +44,8 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    await tap('即時看板');
+    await tap('即時');
+    await tap('公車');
     await tap('返程');
     await tap('公車車輛位置');
     expect(path, 'bus/Taipei/307/vehicles');

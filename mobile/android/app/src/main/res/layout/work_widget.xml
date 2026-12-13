@@ -1,4 +1,10 @@
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/work_time" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:gravity="center" android:background="#007F80" android:textColor="#FFFFFF"
-    android:textSize="18sp" android:textStyle="bold" android:text="GreenWay 通勤" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_body" android:orientation="vertical" android:gravity="center_vertical"
+    android:paddingHorizontal="14dp" android:paddingVertical="6dp" android:background="@drawable/widget_surface"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:text="順搭 · 上班接力" android:textColor="#A6BABD" android:textSize="12sp"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/work_time" android:textColor="#45CCCF" android:textSize="19sp"
+        android:textStyle="bold" android:text="設定上班時間"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+</LinearLayout>

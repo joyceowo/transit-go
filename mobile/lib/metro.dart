@@ -104,13 +104,20 @@ Map<String, List<(String, String, int)>> _makeTrack() {
 }
 
 class MetroPlanner extends StatefulWidget {
-  const MetroPlanner({super.key});
+  const MetroPlanner({
+    super.key,
+    this.initialStation = '西門',
+    this.destinationStation,
+  });
+  final String initialStation;
+  final String? destinationStation;
   @override
   State<MetroPlanner> createState() => _MetroPlannerState();
 }
 
 class _MetroPlannerState extends State<MetroPlanner> {
-  String a = '西門', b = '台北101/世貿';
+  late String a = widget.initialStation,
+      b = widget.destinationStation ?? (a == '台北101/世貿' ? '西門' : '台北101/世貿');
   final manual = <String>{};
   final reports = <String, LiftReport>{};
   bool busy = false;
@@ -311,9 +318,9 @@ class _MetroPlannerState extends State<MetroPlanner> {
             if (route == null)
               Text(a == b ? '請選擇不同車站' : '無可確認的替代路線，請更換起訖或洽站務人員。')
             else ...[
-              Text(
+              _InfoStrip(
                 '${avoid.isEmpty ? "建議" : "替代"}路線 · 約 ${(route.$1 / 60).ceil()} 分 · 全票 ${metroFare(a, b)} 元',
-                style: Theme.of(context).textTheme.titleMedium,
+                icon: Icons.route,
               ),
               const Text('轉乘每次估 5 分，不含候車。排除站可搭車通過。未核實全程無階梯，請先確認月臺連通。'),
             ],

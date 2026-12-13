@@ -2,7 +2,11 @@ part of 'main.dart';
 
 // Opt-in examples only. No request, device location or real-time data is used.
 Future<Json> previewQuery(String path, Json? body) async {
-  final now = DateTime.now().toUtc();
+  final now = body?['depart'] is String
+      ? DateTime.parse(
+          body!['depart'],
+        ).toUtc().subtract(const Duration(minutes: 1))
+      : DateTime.now().toUtc();
   String at(int minutes) =>
       now.add(Duration(minutes: minutes)).toIso8601String();
   if (body == null) {
@@ -206,7 +210,10 @@ Future<Json> previewQuery(String path, Json? body) async {
         ],
       },
     if (modes.contains('BUS')) plan(false),
-    if (standard && modes.contains('BUS'))
+    if (standard &&
+        modes.contains('BUS') &&
+        body['depart'] == null &&
+        body['arrival'] == null)
       <String, dynamic>{
         'liveBoard': true,
         'badgeType': 'BUS_DIRECT',
@@ -222,8 +229,25 @@ Future<Json> previewQuery(String path, Json? body) async {
         ],
       },
   ];
-  return {
-    'source': 'Demo',
-    'candidates': body['sortBy'] == 'FASTEST' ? rows : rows.reversed.toList(),
+  if (body['arrival'] case final String deadline) {
+    final target = DateTime.parse(deadline).toUtc();
+    for (final row in rows.where((row) => row['arrival'] is String)) {
+      final delta = target.difference(DateTime.parse(row['arrival']));
+      String shifted(String t) =>
+          DateTime.parse(t).add(delta).toUtc().toIso8601String();
+      row['departure'] = shifted(row['departure']);
+      row['arrival'] = shifted(row['arrival']);
+      for (final leg in row['legs']) {
+        leg['depart'] = shifted(leg['depart']);
+        leg['arrive'] = shifted(leg['arrive']);
+      }
+    }
+  }
+  num score(Json row) => switch (body['sortBy']) {
+    'CHEAPEST' => row['price'] ?? double.infinity,
+    'EASIEST' => row['transferCount'] ?? double.infinity,
+    _ => row['totalDurationMinutes'] ?? double.infinity,
   };
+  rows.sort((a, b) => score(a).compareTo(score(b)));
+  return {'source': 'Demo', 'candidates': rows};
 }

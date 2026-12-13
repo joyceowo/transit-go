@@ -149,8 +149,8 @@ class _RegionalNetworkState extends State<RegionalNetwork> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('軌道站序', style: Theme.of(context).textTheme.titleLarge),
-          const Text('離線示意 · 機捷僅含 A1 至 A9 普通車。未計候車、步行與票價，請另查即時班次。'),
+          const _SectionBand('軌道站序'),
+          const _InfoStrip('離線示意 · 機捷僅含 A1 至 A9 普通車。未計候車、步行與票價，請另查即時班次。'),
           Wrap(
             spacing: 6,
             children: [
@@ -192,10 +192,7 @@ class _RegionalNetworkState extends State<RegionalNetwork> {
           if (legs.isEmpty)
             const Text('此區間無可用站序')
           else ...[
-            Text(
-              '$count 站 · 轉乘 ${legs.length - 1} 次',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            _InfoStrip('$count 站 · 轉乘 ${legs.length - 1} 次', icon: Icons.route),
             for (final (index, leg) in legs.indexed)
               Card(
                 child: ExpansionTile(

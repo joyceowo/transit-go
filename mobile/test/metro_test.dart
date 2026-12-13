@@ -86,7 +86,12 @@ void main() {
     await t.pump();
     expect(find.textContaining('已回本'), findsOneWidget);
     expect(prefs.getInt('tpass3'), 1300);
-    await t.ensureVisible(find.byTooltip('新增時刻表'));
+    await t.scrollUntilVisible(
+      find.byTooltip('新增時刻表'),
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.pumpAndSettle();
     await t.tap(find.byTooltip('新增時刻表'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextFormField), '西門 平日');

@@ -9,10 +9,10 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <application
-        android:label="雙北綠行"
+        android:label="順搭"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
-        <receiver android:name=".WorkWidget" android:exported="false" android:label="GreenWay 通勤">
+        <receiver android:name=".WorkWidget" android:exported="false" android:label="順搭通勤">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/work_widget" />
         </receiver>

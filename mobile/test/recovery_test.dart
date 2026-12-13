@@ -65,6 +65,8 @@ void main() {
     }
 
     await launch();
+    await tap('規劃');
+    await tap('搜尋路線');
     await tap('轉乘示範 · 公車 → 捷運');
     await tap('開始乘車');
     await tap('已上車，開始提醒');
@@ -91,6 +93,10 @@ void main() {
   });
   testWidgets('手動排除單一及所有電梯出口', (t) async {
     await t.pumpWidget(const GreenWay(query: previewQuery));
+    await t.pumpAndSettle();
+    await t.tap(find.text('規劃'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('搜尋路線'));
     await t.pumpAndSettle();
     for (final text in ['捷運示範線', '出口與電梯', '排除 M2 出口', '排除 M4 出口']) {
       final f = find.text(text).first;

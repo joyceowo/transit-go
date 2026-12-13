@@ -114,6 +114,13 @@ class _PlacePickerState extends State<_PlacePicker> {
     FocusScope.of(context).unfocus();
     final q = input.text.trim();
     if (!gps && q.isEmpty) return;
+    if (gps &&
+        (Platform.isAndroid || Platform.isIOS) &&
+        !widget.owner.explainedLocation) {
+      if (!await _permissionGuide(context, location: true) || !mounted) return;
+      widget.owner.explainedLocation = true;
+      widget.owner.widget.prefs?.setBool('explainedLocation', true);
+    }
     setState(() {
       reset();
       busy = true;
@@ -230,7 +237,7 @@ class _PlacePickerState extends State<_PlacePicker> {
               Card(
                 elevation: 0,
                 child: ListTile(
-                  leading: const Icon(Icons.place, color: teal),
+                  leading: const _ModeIcon(Icons.place),
                   title: Text(p['label']),
                   subtitle: Text('${coords(p)}\n點選套用，或在地圖確認'),
                   onTap: () => Navigator.pop(context, p),
@@ -253,10 +260,7 @@ class _PlacePickerState extends State<_PlacePicker> {
                   onTap: () => Navigator.pop(context, e.value),
                 ),
             const SizedBox(height: 12),
-            Text(
-              q.isEmpty ? '常用地點與交通樞紐' : '符合的車站',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            _SectionBand(q.isEmpty ? '常用地點與交通樞紐' : '符合的車站'),
             if (hubs.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
@@ -264,7 +268,7 @@ class _PlacePickerState extends State<_PlacePicker> {
               ),
             for (final p in hubs)
               ListTile(
-                leading: const Icon(Icons.train_outlined, color: blue),
+                leading: const _ModeIcon(Icons.train_outlined, rail: true),
                 title: Text(p['label']),
                 trailing: const Icon(Icons.north_west, size: 18),
                 onTap: () => Navigator.pop(context, p),
@@ -286,7 +290,7 @@ class _PickMap extends StatefulWidget {
 
 class _PickMapState extends State<_PickMap> {
   static const style =
-      '''{"version":8,"sources":{"tw":{"type":"raster","tiles":["https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}"],"tileSize":256,"maxzoom":19}},"layers":[{"id":"base","type":"raster","source":"tw"}]}''';
+      '''{"version":8,"sources":{"tw":{"type":"raster","tiles":["https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}"],"tileSize":256,"maxzoom":19}},"layers":[{"id":"background","type":"background","paint":{"background-color":"#DFE9EB"}},{"id":"base","type":"raster","source":"tw"}]}''';
   late LatLng center = toLatLng(widget.initial);
   MapLibreMapController? controller;
   bool moving = false;

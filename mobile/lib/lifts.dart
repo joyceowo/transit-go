@@ -182,7 +182,7 @@ class _LiftPanelState extends State<_LiftPanel> {
             label: const Text('查詢停機與維修'),
           ),
           if (busy) const LinearProgressIndicator(),
-          Text(status),
+          _InfoStrip(status, icon: Icons.elevator_outlined),
           for (final s in report?.notices ?? <String>[]) Text(s),
           if (report?.maintenance.isNotEmpty == true)
             ExpansionTile(
@@ -212,7 +212,7 @@ class _LiftPanelState extends State<_LiftPanel> {
           if (stops.isNotEmpty)
             Text('排除 ${stops.join('、')} · 含現場選擇、停機公告或今日預排保養'),
           if (report?.uncertain == true || alternatives.isEmpty)
-            const Text('無法確認完整電梯動線，請洽站務人員協助。')
+            const _InfoStrip('無法確認完整電梯動線，請洽站務人員協助。', icon: Icons.warning_amber)
           else if (stops.isNotEmpty)
             Text(
               '替代出口候選 · ${alternatives.join('、')}，請先確認電梯與月臺連通。',

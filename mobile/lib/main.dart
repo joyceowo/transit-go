@@ -20,11 +20,14 @@ part 'regional.dart';
 part 'live_details.dart';
 part 'commute_tools.dart';
 part 'screens.dart';
+part 'transit_ui.dart';
+part 'network_diagram.dart';
+part 'service_notices.dart';
 part 'preview.dart';
 
-const teal = Color(0xff007f80);
-const blue = Color(0xff1d69bb);
-const green = Color(0xff16834b);
+const teal = Color(0xff00777f);
+const blue = Color(0xff1763cf);
+const green = Color(0xff17803f);
 typedef Json = Map<String, dynamic>;
 typedef Query = Future<Json> Function(String path, Json? body);
 
@@ -77,6 +80,10 @@ class _GreenWayState extends State<GreenWay> {
   final navigator = GlobalKey<NavigatorState>();
   Json? activeRide;
   bool rideVisible = false;
+  late bool explainedLocation =
+      widget.prefs?.getBool('explainedLocation') ?? false;
+  late bool explainedNotifications =
+      widget.prefs?.getBool('explainedNotifications') ?? false;
   @override
   void initState() {
     super.initState();
@@ -213,7 +220,12 @@ class _GreenWayState extends State<GreenWay> {
     widget.prefs?.setBool('dark', value);
   }
 
-  int tab = const bool.fromEnvironment('BUS_FIRST') ? 1 : 0;
+  void refreshCommute() => setState(() {});
+
+  void selectTab(int index) => setState(() => tab = index);
+
+  final recentPlaces = <(Json, Json)>[];
+  int tab = const bool.fromEnvironment('BUS_FIRST') ? 1 : 4;
   @override
   Widget build(BuildContext context) {
     final scheme =
@@ -221,42 +233,124 @@ class _GreenWayState extends State<GreenWay> {
           seedColor: teal,
           brightness: dark ? Brightness.dark : Brightness.light,
         ).copyWith(
-          primary: dark ? const Color(0xff48d1c4) : teal,
-          surface: dark ? const Color(0xff142f39) : Colors.white,
+          primary: dark ? const Color(0xff45cccf) : teal,
+          secondary: dark ? const Color(0xff82b2ff) : blue,
+          onSurface: dark ? const Color(0xffe7f1f1) : const Color(0xff0d2a2f),
+          onSurfaceVariant: dark
+              ? const Color(0xffa6babd)
+              : const Color(0xff48606a),
+          outlineVariant: dark
+              ? const Color(0xff223b3f)
+              : const Color(0xffd7e3e5),
+          surface: dark ? const Color(0xff0f2124) : Colors.white,
         );
     return MaterialApp(
       navigatorKey: navigator,
       debugShowCheckedModeBanner: false,
-      title: '雙北綠行',
+      title: '順搭 SHUNDA',
       theme: ThemeData(
         colorScheme: scheme,
         scaffoldBackgroundColor: dark
-            ? const Color(0xff0d2029)
-            : const Color(0xfff1f7f8),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: teal,
+            ? const Color(0xff071315)
+            : const Color(0xffecf2f3),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: scheme.surface,
+          prefixIconColor: scheme.primary,
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: scheme.outlineVariant),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: scheme.primary, width: 2),
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            backgroundColor: scheme.surface,
+            side: BorderSide(color: scheme.outlineVariant),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        listTileTheme: ListTileThemeData(
+          iconColor: scheme.primary,
+          titleTextStyle: TextStyle(
+            color: scheme.onSurface,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+          subtitleTextStyle: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 13,
+          ),
+        ),
+        cardTheme: CardThemeData(
+          color: scheme.surface,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(
+              color: dark ? const Color(0xff223b3f) : const Color(0xffd7e3e5),
+            ),
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          height: 66,
+          backgroundColor: scheme.surface,
+          indicatorColor: dark
+              ? const Color(0xff0f3b3f)
+              : const Color(0xffd9f0f0),
+        ),
+        appBarTheme: AppBarTheme(
+          backgroundColor: dark ? const Color(0xff0b2428) : teal,
           foregroundColor: Colors.white,
           centerTitle: false,
         ),
       ),
       home: Scaffold(
         appBar: AppBar(
-          title: const FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Row(
-              children: [
-                Icon(Icons.eco),
-                SizedBox(width: 8),
-                Text(
-                  'GreenWay ',
-                  style: TextStyle(fontWeight: FontWeight.w800),
+          title: tab != 4
+              ? Text(['路線規劃', '即時看板', '整合路網', '我的通勤'][tab])
+              : const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    children: [
+                      _RelayMark(),
+                      SizedBox(width: 8),
+                      Text(
+                        '順搭 ',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      Text(
+                        'SHUNDA',
+                        style: TextStyle(fontSize: 12, letterSpacing: 2),
+                      ),
+                    ],
+                  ),
                 ),
-                Text('雙北綠行', style: TextStyle(fontSize: 15)),
-              ],
-            ),
-          ),
           actions: [
+            if (tab == 4)
+              IconButton(
+                tooltip: '營運快訊',
+                icon: const Icon(Icons.notifications_none),
+                onPressed: () => navigator.currentState!.push(
+                  MaterialPageRoute(
+                    builder: (_) => _ServiceNotices(owner: this),
+                  ),
+                ),
+              ),
             if (activeRide != null)
               IconButton(
                 tooltip: '繼續行程',
@@ -281,6 +375,7 @@ class _GreenWayState extends State<GreenWay> {
         ),
         body: SafeArea(
           child: switch (tab) {
+            4 => _RelayHome(owner: this),
             2 => NetworkPage(plan: plan),
             3 => _CommutePage(owner: this),
             _ => _Board(
@@ -292,18 +387,19 @@ class _GreenWayState extends State<GreenWay> {
           },
         ),
         bottomNavigationBar: NavigationBar(
-          selectedIndex: tab,
-          onDestinationSelected: (i) => setState(() => tab = i),
+          selectedIndex: (tab + 1) % 5,
+          onDestinationSelected: (i) => setState(() => tab = (i + 4) % 5),
           destinations: const [
+            NavigationDestination(icon: Icon(Icons.timeline), label: '接力'),
             NavigationDestination(
               icon: Icon(Icons.route_outlined),
-              label: '路線規劃',
+              label: '規劃',
             ),
-            NavigationDestination(icon: Icon(Icons.radar), label: '即時看板'),
-            NavigationDestination(icon: Icon(Icons.map_outlined), label: '路網圖'),
+            NavigationDestination(icon: Icon(Icons.radar), label: '即時'),
+            NavigationDestination(icon: Icon(Icons.map_outlined), label: '路線'),
             NavigationDestination(
               icon: Icon(Icons.person_outline),
-              label: '我的通勤',
+              label: '我的',
             ),
           ],
         ),
@@ -316,11 +412,13 @@ class _Board extends StatefulWidget {
   const _Board({
     super.key,
     required this.bus,
+    this.relay = false,
     required this.query,
     required this.owner,
   });
   final _GreenWayState owner;
   final bool bus;
+  final bool relay;
   final Query query;
   @override
   State<_Board> createState() => _BoardState();
@@ -339,8 +437,14 @@ class _BoardState extends State<_Board> {
     {'label': '板橋車站', 'lat': 25.0145, 'lng': 121.4638},
     {'label': '南港車站', 'lat': 25.052, 'lng': 121.607},
   ];
-  late Json origin = widget.owner.origin,
-      destination = widget.owner.destination;
+  late Json origin = widget.relay
+          ? widget.owner.shortcuts['住家']!
+          : widget.owner.origin,
+      destination = widget.relay
+          ? widget.owner.shortcuts['公司']!
+          : widget.owner.destination;
+  bool showingResults = false;
+  bool returningHome = false;
   int filter = 0;
   String timeMode = 'now', pattern = '';
   DateTime? planned;
@@ -353,6 +457,7 @@ class _BoardState extends State<_Board> {
         start ? Icons.trip_origin : Icons.location_on_outlined,
         color: start ? teal : blue,
       ),
+      subtitle: Text(start ? '起點' : '終點'),
       title: Text(
         current['label'],
         maxLines: 1,
@@ -401,6 +506,7 @@ class _BoardState extends State<_Board> {
     },
   ];
   int mode = 0;
+  bool allBoards = false, favoritesOnly = false;
   String station = 'Taipei/307';
   final stopSearch = TextEditingController();
   String? selectedUid;
@@ -414,6 +520,7 @@ class _BoardState extends State<_Board> {
       : 'rail/${mode == 1 ? 'TRTC' : 'TRA'}/$station';
   int sort = 0, direction = 0, version = 0;
   Json? data;
+  late DateTime receivedAt;
   String? error;
   Timer? timer;
   bool stale = false;
@@ -421,6 +528,10 @@ class _BoardState extends State<_Board> {
   void initState() {
     super.initState();
     final target = widget.owner.pendingStop;
+    allBoards =
+        widget.bus &&
+        target == null &&
+        !const bool.fromEnvironment('BUS_FIRST');
     if (widget.bus && target != null) {
       station = target['route'];
       direction = target['direction'];
@@ -440,7 +551,7 @@ class _BoardState extends State<_Board> {
   }
 
   Future<void> load() async {
-    if (!widget.bus) widget.owner.route(origin, destination);
+    if (!widget.bus && !widget.relay) widget.owner.route(origin, destination);
     final id = ++version;
     timer?.cancel();
     setState(() {
@@ -449,35 +560,37 @@ class _BoardState extends State<_Board> {
       stale = false;
     });
     try {
-      final result = await widget.query(
-        widget.bus ? boardPath : 'journey/realtime-board',
-        widget.bus
-            ? null
-            : {
-                'origin': requestPoint(origin, '起點'),
-                'destination': requestPoint(destination, '終點'),
-                'maxWalkMeters': 500,
-                'walkSpeedMode': [
-                  'SLOW',
-                  'STANDARD',
-                  'FAST',
-                ][widget.owner.speed],
-                'modes': const [
-                  ['BUS', 'METRO', 'TRA', 'LIGHT_RAIL'],
-                  ['BUS'],
-                  ['METRO', 'TRA', 'LIGHT_RAIL'],
-                ][filter],
-                if (timeMode != 'now')
-                  timeMode: planned!.toUtc().toIso8601String(),
-                'sortBy': ['FASTEST', 'EASIEST', 'CHEAPEST'][sort],
-                'needElevator': false,
-              },
-      );
+      final result = allBoards
+          ? await loadOverview()
+          : await widget.query(
+              widget.bus ? boardPath : 'journey/realtime-board',
+              widget.bus
+                  ? null
+                  : {
+                      'origin': requestPoint(origin, '起點'),
+                      'destination': requestPoint(destination, '終點'),
+                      'maxWalkMeters': 500,
+                      'walkSpeedMode': [
+                        'SLOW',
+                        'STANDARD',
+                        'FAST',
+                      ][widget.owner.speed],
+                      'modes': const [
+                        ['BUS', 'METRO', 'TRA', 'LIGHT_RAIL'],
+                        ['BUS'],
+                        ['METRO', 'TRA', 'LIGHT_RAIL'],
+                      ][filter],
+                      if (timeMode != 'now')
+                        timeMode: planned!.toUtc().toIso8601String(),
+                      'sortBy': ['FASTEST', 'EASIEST', 'CHEAPEST'][sort],
+                      'needElevator': false,
+                    },
+            );
       if (!mounted || id != version) return;
       setState(() {
         data = result;
       });
-      final received = DateTime.now();
+      final received = receivedAt = DateTime.now();
       timer = Timer.periodic(const Duration(seconds: 5), (t) {
         if (!mounted) return;
         setState(
@@ -494,6 +607,200 @@ class _BoardState extends State<_Board> {
         setState(() => error = '無法取得交通資料，請確認 API 已啟動與網路連線。');
       }
     }
+  }
+
+  Future<Json> loadOverview() async {
+    final feeds = [
+      ('bus/Taipei/307', 0, '307'),
+      ('rail/TRTC/ALL', 1, '捷運'),
+      ('rail/TRA/1000', 2, '臺鐵臺北'),
+    ];
+    final snapshots = await Future.wait(
+      feeds.map((feed) async {
+        try {
+          final snapshot = await widget.query(feed.$1, null);
+          return (
+            snapshot['source'],
+            [
+              for (final stop
+                  in (snapshot['stops'] as List? ?? []).cast<Json>())
+                if (feed.$2 != 0 || stop['direction'] == 0)
+                  {...stop, 'boardMode': feed.$2, 'routeLabel': feed.$3},
+            ],
+          );
+        } catch (_) {
+          return (null, <Json>[]);
+        }
+      }),
+    );
+    if (snapshots.every((s) => s.$1 == null)) {
+      throw const HttpException('看板暫時無法載入');
+    }
+    final rows = [for (final snapshot in snapshots) ...snapshot.$2];
+    rows.sort(
+      (a, b) => ((a['etaSeconds'] as int?) ?? 999999).compareTo(
+        (b['etaSeconds'] as int?) ?? 999999,
+      ),
+    );
+    return {
+      'source': snapshots.any((s) => s.$1 == 'Demo') ? 'Demo' : 'Tdx',
+      'fallback': snapshots.any((s) => s.$1 == null),
+      'stops': rows,
+    };
+  }
+
+  void changeBoard(int next) {
+    allBoards = next < 0;
+    favoritesOnly = false;
+    mode = allBoards ? 0 : next;
+    clearStop();
+    direction = 0;
+    pattern = '';
+    station = stations[mode].keys.first;
+    load();
+  }
+
+  Widget overviewBoards() {
+    final rows = (data?['stops'] as List? ?? []).cast<Json>();
+    return RefreshIndicator(
+      onRefresh: load,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        children: [
+          Wrap(
+            spacing: 6,
+            children: [
+              ChoiceChip(
+                label: const Text('全部'),
+                selected: !favoritesOnly,
+                onSelected: (_) => setState(() => favoritesOnly = false),
+              ),
+              for (final (i, label) in ['公車', '捷運', '臺鐵'].indexed)
+                ActionChip(label: Text(label), onPressed: () => changeBoard(i)),
+              ChoiceChip(
+                label: const Text('收藏'),
+                selected: favoritesOnly,
+                onSelected: (_) => setState(() => favoritesOnly = true),
+              ),
+            ],
+          ),
+          _SectionBand(
+            favoritesOnly ? '收藏站牌' : '即時到站',
+            action: IconButton(
+              tooltip: '更新',
+              onPressed: load,
+              icon: const Icon(Icons.refresh),
+            ),
+          ),
+          if (favoritesOnly) ...[
+            if (widget.owner.savedStops.isEmpty)
+              const _InfoStrip('尚無收藏站牌，可在公車看板點選星號。'),
+            for (final key in widget.owner.savedStops)
+              _CommutePage(owner: widget.owner).stopTile(
+                key,
+                onOpen: () {
+                  allBoards = false;
+                  final target = jsonDecode(key) as Json;
+                  mode = 0;
+                  station = target['route'];
+                  direction = target['direction'];
+                  pattern = target['pattern'] ?? '';
+                  stopSearch.text = target['name'];
+                  selectedUid = target['uid'];
+                  load();
+                },
+              ),
+          ] else if (error != null) ...[
+            _InfoStrip(error!),
+            TextButton(onPressed: load, child: const Text('重新載入')),
+            if (!widget.owner.preview)
+              OutlinedButton(
+                onPressed: () => widget.owner.setPreview(true),
+                child: const Text('離線預覽 · 使用模擬資料'),
+              ),
+          ] else if (data == null)
+            const LinearProgressIndicator()
+          else ...[
+            if (data?['fallback'] == true) const _InfoStrip('部分看板暫時無法載入'),
+            if (rows.isEmpty) const _InfoStrip('目前沒有可用班次。'),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (final (index, r) in rows.take(24).indexed) ...[
+                    if (index > 0) const Divider(height: 1),
+                    ListTile(
+                      leading: _ModeIcon(
+                        r['boardMode'] == 0
+                            ? Icons.directions_bus
+                            : Icons.train,
+                        rail: r['boardMode'] != 0,
+                      ),
+                      title: Text(
+                        "${r['routeLabel']} · ${r['name'] ?? r['service'] ?? '車站'}",
+                      ),
+                      subtitle: Text(
+                        r['directionHint'] ?? "往 ${r['destination'] ?? '未提供'}",
+                      ),
+                      trailing: Text(
+                        overviewEta(r),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 18,
+                        ),
+                      ),
+                      onTap: () {
+                        allBoards = false;
+                        favoritesOnly = false;
+                        mode = r['boardMode'];
+                        clearStop();
+                        direction = r['direction'] ?? 0;
+                        pattern = r['pattern'] ?? '';
+                        station = stations[mode].keys.first;
+                        if (mode == 0) {
+                          stopSearch.text = r['name'];
+                          selectedUid = r['stopUid'];
+                        } else if (stations[mode].containsKey(r['stationId'])) {
+                          station = r['stationId'];
+                        }
+                        load();
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            _InfoStrip(
+              data?['source'] == 'Demo'
+                  ? '示範資料 · 僅供功能驗證'
+                  : '307、北捷與臺鐵臺北站 · 下拉更新',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String overviewEta(Json row) {
+    final updated = DateTime.tryParse(row['updatedAt'] ?? '');
+    if (stale ||
+        row['status'] == 'STALE' ||
+        updated == null ||
+        DateTime.now().difference(updated).inSeconds >= 90) {
+      return '資料延遲';
+    }
+    if (row['boardMode'] == 2) {
+      return (row['scheduled'] as String?)?.split(':').take(2).join(':') ??
+          '無時刻';
+    }
+    final eta = row['etaSeconds'] as int?;
+    return eta == null
+        ? '無預估'
+        : eta < 60
+        ? '將進站'
+        : '${(eta / 60).ceil()} 分';
   }
 
   Future<void> pickTime(String type) async {
@@ -522,77 +829,211 @@ class _BoardState extends State<_Board> {
     load();
   }
 
+  Future<void> chooseMode() async {
+    final choice = await _chooseOption(context, '運具與偏好', [
+      '全部運具',
+      '僅公車',
+      '僅軌道',
+    ], filter);
+    if (!mounted || choice == null) return;
+    filter = choice;
+    load();
+  }
+
+  Future<void> chooseTime() async {
+    const modes = ['now', 'depart', 'arrival'];
+    final choice = await _chooseOption(context, '時間設定', [
+      '現在出發',
+      '指定出發',
+      '最晚抵達',
+    ], modes.indexOf(timeMode));
+    if (mounted && choice != null) await pickTime(modes[choice]);
+  }
+
   Widget controls() {
     final key = pairKey(origin, destination);
-    return Column(
+    return Row(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: DropdownButton<int>(
-                value: filter,
-                isExpanded: true,
-                items: const [
-                  DropdownMenuItem(value: 0, child: Text('全部運具')),
-                  DropdownMenuItem(value: 1, child: Text('僅公車')),
-                  DropdownMenuItem(value: 2, child: Text('僅軌道')),
-                ],
-                onChanged: (i) {
-                  filter = i ?? 0;
-                  load();
-                },
-              ),
-            ),
-            IconButton(
-              tooltip: '交換起訖點',
-              icon: const Icon(Icons.swap_vert),
-              onPressed: () {
-                final previous = origin;
-                origin = destination;
-                destination = previous;
-                load();
-              },
-            ),
-            IconButton(
-              tooltip: '收藏起訖點',
-              icon: Icon(
-                widget.owner.saved.contains(key)
-                    ? Icons.star
-                    : Icons.star_outline,
-              ),
-              onPressed: () => widget.owner.togglePair(key),
-            ),
-          ],
-        ),
-        if (data?['source'] != 'Demo' || planned != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: PopupMenuButton<String>(
-              onSelected: pickTime,
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'now', child: Text('現在出發')),
-                PopupMenuItem(value: 'depart', child: Text('指定出發')),
-                PopupMenuItem(value: 'arrival', child: Text('最晚抵達')),
-              ],
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.schedule, size: 18),
-                    const SizedBox(width: 6),
-                    Text(
-                      planned == null
-                          ? '現在出發'
-                          : '${taipei(planned!.toIso8601String(), date: true)} ${timeMode == 'depart' ? '出發' : '前抵達'}',
-                    ),
-                    const Icon(Icons.expand_more),
-                  ],
-                ),
+        if (data?['source'] != 'Demo' ||
+            widget.owner.preview ||
+            planned != null)
+          Expanded(
+            child: TextButton.icon(
+              onPressed: chooseTime,
+              icon: const Icon(Icons.schedule, size: 16),
+              label: Text(
+                planned == null
+                    ? '現在出發'
+                    : '${taipei(planned!.toIso8601String())} ${timeMode == 'depart' ? '出發' : '前抵達'}',
               ),
             ),
           ),
-        const SizedBox(height: 6),
+        Expanded(
+          child: TextButton.icon(
+            onPressed: chooseMode,
+            icon: const Icon(Icons.tune, size: 16),
+            label: Text(['全部運具', '僅公車', '僅軌道'][filter]),
+          ),
+        ),
+        IconButton(
+          tooltip: '交換起訖點',
+          icon: const Icon(Icons.swap_vert),
+          onPressed: () {
+            final previous = origin;
+            origin = destination;
+            destination = previous;
+            load();
+          },
+        ),
+        IconButton(
+          tooltip: '收藏起訖點',
+          icon: Icon(
+            widget.owner.saved.contains(key) ? Icons.star : Icons.star_outline,
+          ),
+          onPressed: () => widget.owner.togglePair(key),
+        ),
+      ],
+    );
+  }
+
+  void searchRoutes() {
+    final recent = widget.owner.recentPlaces;
+    recent.removeWhere(
+      (pair) => samePoint(pair.$1, origin) && samePoint(pair.$2, destination),
+    );
+    recent.insert(0, (origin, destination));
+    if (recent.length > 5) recent.removeLast();
+    setState(() => showingResults = true);
+    load();
+  }
+
+  Widget plannerForm() {
+    final owner = widget.owner;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+      children: [
+        Card(
+          child: Column(
+            children: [
+              pointPicker(true),
+              const Divider(height: 1, indent: 56),
+              pointPicker(false),
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: controls(),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: searchRoutes,
+          icon: const Icon(Icons.search),
+          label: const Text('搜尋路線'),
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final name in ['住家', '公司'])
+              ActionChip(
+                avatar: Icon(
+                  name == '住家' ? Icons.home_outlined : Icons.work_outline,
+                  size: 16,
+                ),
+                label: Text(name),
+                onPressed: () async {
+                  final point =
+                      owner.shortcuts[name] ??
+                      await _pickPlace(context, owner, '設定$name', destination);
+                  if (!mounted || point == null) return;
+                  if (owner.shortcuts[name] == null) {
+                    owner.shortcut(name, point);
+                  }
+                  if (samePoint(point, origin)) origin = destination;
+                  destination = point;
+                  load();
+                },
+              ),
+            ActionChip(
+              avatar: const Icon(Icons.map_outlined, size: 16),
+              label: const Text('地圖選點'),
+              onPressed: () async {
+                final picked = await Navigator.push<Json>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => _PickMap(initial: destination),
+                  ),
+                );
+                if (!mounted || picked == null) return;
+                if (samePoint(picked, origin)) origin = destination;
+                destination = picked;
+                load();
+              },
+            ),
+          ],
+        ),
+        if (error != null) ...[
+          _InfoStrip(error!),
+          if (!owner.preview)
+            OutlinedButton(
+              onPressed: () => owner.setPreview(true),
+              child: const Text('離線預覽 · 使用模擬資料'),
+            ),
+        ],
+        if (owner.recentPlaces.isNotEmpty) ...[
+          const _SectionBand('最近搜尋'),
+          Card(
+            child: Column(
+              children: [
+                for (final pair in owner.recentPlaces)
+                  ListTile(
+                    leading: const _ModeIcon(Icons.history),
+                    title: Text("${pair.$1['label']} → ${pair.$2['label']}"),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      origin = pair.$1;
+                      destination = pair.$2;
+                      searchRoutes();
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ],
+        const _SectionBand('快速查詢'),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const _ModeIcon(Icons.nights_stay_outlined),
+                title: const Text('末班車返家'),
+                subtitle: const Text('查看離線時刻表與末班車倒數'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => CommuteTools(
+                      prefs: owner.widget.prefs,
+                      section: CommuteSection.schedule,
+                    ),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const _ModeIcon(Icons.confirmation_number_outlined),
+                title: const Text('站間票價'),
+                subtitle: const Text('查詢捷運站間全票'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const MetroPlanner()),
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -633,7 +1074,8 @@ class _BoardState extends State<_Board> {
           text,
           style: TextStyle(
             color: expired || eta == null ? null : green,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w800,
+            fontSize: 19,
           ),
         ),
       ),
@@ -665,7 +1107,7 @@ class _BoardState extends State<_Board> {
     return Card(
       elevation: 0,
       child: ListTile(
-        leading: Icon(mode == 1 ? Icons.subway : Icons.train, color: blue),
+        leading: _ModeIcon(mode == 1 ? Icons.subway : Icons.train, rail: true),
         title: Text(
           station == 'ALL'
               ? "${row['name']} · ${row['service']}"
@@ -696,7 +1138,27 @@ class _BoardState extends State<_Board> {
   Widget option(Json row) {
     final bus = row['badgeType'] == 'BUS_DIRECT';
     final catchInfo = row['catchability'];
-    if (row['badgeType'] == 'MAAS') return JourneyCard(row: row, stale: stale);
+    if (row['badgeType'] == 'MAAS') {
+      return JourneyCard(
+        row: row,
+        stale: stale,
+        pin: () {
+          final key = pairKey(origin, destination);
+          if (!widget.owner.saved.contains(key)) widget.owner.togglePair(key);
+        },
+        changeService: data?['source'] == 'Demo' && !widget.owner.preview
+            ? null
+            : (later) {
+                final proposed = DateTime.parse(
+                  row['departure'],
+                ).toUtc().add(Duration(minutes: later ? 10 : -10));
+                final now = DateTime.now().toUtc();
+                planned = proposed.isBefore(now) ? now : proposed;
+                timeMode = 'depart';
+                load();
+              },
+      );
+    }
     if (row['liveBoard'] == true) {
       final updated = DateTime.tryParse(catchInfo['updatedAt'] ?? '');
       final expired =
@@ -799,6 +1261,7 @@ class _BoardState extends State<_Board> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.bus && allBoards) return overviewBoards();
     final bus = widget.bus;
     final result = data;
     var rows = (result?[bus ? 'stops' : 'candidates'] as List? ?? [])
@@ -824,196 +1287,367 @@ class _BoardState extends State<_Board> {
           )
           .toList();
     }
-    return RefreshIndicator(
-      onRefresh: load,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        physics: const AlwaysScrollableScrollPhysics(),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  bus
-                      ? '即時看板 · ${[station.split('/').last, '北捷', '臺鐵'][mode]}'
-                      : '路線規劃',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-              ),
-              IconButton(
-                onPressed: load,
-                icon: const Icon(Icons.refresh),
-                tooltip: '更新',
-              ),
-            ],
-          ),
-          if (bus) ...[
-            SegmentedButton<int>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 0, label: Text('公車')),
-                ButtonSegment(value: 1, label: Text('捷運')),
-                ButtonSegment(value: 2, label: Text('臺鐵')),
-              ],
-              selected: {mode},
-              onSelectionChanged: (v) {
-                mode = v.first;
-                clearStop();
-                direction = 0;
-                pattern = '';
-                station = stations[mode].keys.first;
-                load();
-              },
-            ),
-            DropdownButton<String>(
-              value: station,
-              isExpanded: true,
-              items: stations[mode].entries
-                  .map(
-                    (e) => DropdownMenuItem(value: e.key, child: Text(e.value)),
-                  )
-                  .toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  station = value;
-                  clearStop();
-                  pattern = '';
-                  direction = 0;
-                  load();
-                }
-              },
-            ),
-          ],
-          if (!bus)
-            Card(
-              elevation: 0,
+    if (widget.relay) {
+      final first = rows.firstOrNull;
+      final arrival = first?['arrival'];
+      return RefreshIndicator(
+        onRefresh: load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            Container(
+              color: Theme.of(context).appBarTheme.backgroundColor,
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 44),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  pointPicker(true),
-                  const Divider(height: 1, indent: 56),
-                  pointPicker(false),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final (value, name) in [(false, '上班'), (true, '回家')])
+                        ChoiceChip(
+                          label: Text(name),
+                          selected: value == returningHome,
+                          onSelected: (_) {
+                            if (value == returningHome) return;
+                            returningHome = value;
+                            final previous = origin;
+                            origin = destination;
+                            destination = previous;
+                            load();
+                          },
+                        ),
+                    ],
+                  ),
+                  Text(
+                    "${origin['label']} → ${destination['label']}",
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  Text(
+                    arrival is String
+                        ? '預計 ${taipei(arrival)} ${returningHome ? '到家' : '到公司'}'
+                        : '我的通勤接力',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 26,
+                    ),
+                  ),
+                  if (result != null)
+                    Text(
+                      result['source'] == 'Demo'
+                          ? '示範資料 · 僅供功能驗證'
+                          : stale
+                          ? '資料延遲 · 請下拉更新'
+                          : '通勤路線 · 下拉更新',
+                      style: const TextStyle(color: Colors.white),
+                    ),
                 ],
               ),
             ),
-          const SizedBox(height: 10),
-          if (!bus) controls(),
-          if (mode == 0)
-            SegmentedButton<int>(
-              showSelectedIcon: false,
-              segments: bus
-                  ? const [
-                      ButtonSegment(value: 0, label: Text('去程')),
-                      ButtonSegment(value: 1, label: Text('返程')),
-                    ]
-                  : const [
-                      ButtonSegment(value: 0, label: Text('最快抵達')),
-                      ButtonSegment(value: 1, label: Text('少轉乘')),
-                      ButtonSegment(value: 2, label: Text('最省錢')),
-                    ],
-              selected: {bus ? direction : sort},
-              onSelectionChanged: (v) {
-                if (bus) {
-                  setState(() {
-                    clearStop();
-                    direction = v.first;
-                  });
-                } else {
-                  sort = v.first;
-                  load();
-                }
-              },
-            ),
-          const SizedBox(height: 15),
-          if (patterns.length > 1)
-            DropdownButton<String>(
-              value: selected,
-              isExpanded: true,
-              items: patterns
-                  .map((v) => DropdownMenuItem(value: v, child: Text('子路線 $v')))
-                  .toList(),
-              onChanged: (v) => setState(() {
-                clearStop();
-                pattern = v ?? '';
-              }),
-            ),
-          if (bus && mode != 2)
-            FilledButton.tonalIcon(
-              icon: Icon(
-                mode == 0 ? Icons.map_outlined : Icons.groups_outlined,
+            Transform.translate(
+              offset: const Offset(0, -26),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (error != null)
+                      Card(
+                        child: ListTile(
+                          title: Text(error!),
+                          trailing: IconButton(
+                            tooltip: '重新載入',
+                            onPressed: load,
+                            icon: const Icon(Icons.refresh),
+                          ),
+                        ),
+                      )
+                    else if (result == null)
+                      const LinearProgressIndicator()
+                    else if (first == null)
+                      const Card(child: ListTile(title: Text('查無符合條件的路線')))
+                    else if (first['badgeType'] == 'MAAS') ...[
+                      Card(
+                        child: Column(
+                          children: [
+                            ListTile(
+                              leading: const _ModeIcon(Icons.timeline),
+                              title: Text(first['routeTitle']),
+                              subtitle: Text(
+                                "全程 ${first['totalDurationMinutes']} 分 · 步行 ${first['walkMeters']} m",
+                              ),
+                            ),
+                            const Divider(height: 1),
+                            for (final leg
+                                in (first['legs'] as List).cast<Json>().where(
+                                  _rideLeg,
+                                ))
+                              ListTile(
+                                leading: _ModeIcon(
+                                  leg['mode'] == 'BUS'
+                                      ? Icons.directions_bus
+                                      : Icons.train,
+                                  rail: leg['mode'] != 'BUS',
+                                ),
+                                title: Text(leg['name']),
+                                subtitle: Text("${leg['from']} → ${leg['to']}"),
+                                trailing: Text(taipei(leg['depart'])),
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: FilledButton.icon(
+                                icon: const Icon(Icons.navigation_outlined),
+                                label: const Text('開始導引'),
+                                onPressed: () => widget.owner.openRide(
+                                  legs: (first['legs'] as List).cast<Json>(),
+                                  demo: first['demo'] == true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else
+                      option(first),
+                    FilledButton.icon(
+                      icon: const Icon(Icons.swap_vert),
+                      label: const Text('查看其他班次'),
+                      onPressed: () => widget.owner.route(origin, destination),
+                    ),
+                    for (final key in widget.owner.saved)
+                      _savedPair(widget.owner, key),
+                  ],
+                ),
               ),
-              label: Text(mode == 0 ? '公車車輛位置' : '月臺與車廂擁擠度'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => LiveDetailPage(
-                    query: widget.query,
-                    path: boardPath,
-                    direction: direction,
-                    pattern: patterns.length > 1 ? selected : null,
+            ),
+          ],
+        ),
+      );
+    }
+    if (!bus && !showingResults) return plannerForm();
+    return PopScope(
+      canPop: bus || !showingResults,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !bus) setState(() => showingResults = false);
+      },
+      child: RefreshIndicator(
+        onRefresh: load,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            if (bus) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: SegmentedButton<int>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: -1, label: Text('全部')),
+                        ButtonSegment(value: 0, label: Text('公車')),
+                        ButtonSegment(value: 1, label: Text('捷運')),
+                        ButtonSegment(value: 2, label: Text('臺鐵')),
+                      ],
+                      selected: {mode},
+                      onSelectionChanged: (v) => changeBoard(v.first),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '更新',
+                    onPressed: load,
+                    icon: const Icon(Icons.refresh),
+                  ),
+                ],
+              ),
+              DropdownButton<String>(
+                value: station,
+                isExpanded: true,
+                items: stations[mode].entries
+                    .map(
+                      (e) =>
+                          DropdownMenuItem(value: e.key, child: Text(e.value)),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    station = value;
+                    clearStop();
+                    pattern = '';
+                    direction = 0;
+                    load();
+                  }
+                },
+              ),
+            ],
+            if (!bus)
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: '修改搜尋條件',
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () => setState(() => showingResults = false),
+                  ),
+                  Expanded(
+                    child: Text(
+                      "${origin['label']} → ${destination['label']}",
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '收藏起訖點',
+                    icon: Icon(
+                      widget.owner.saved.contains(pairKey(origin, destination))
+                          ? Icons.star
+                          : Icons.star_outline,
+                    ),
+                    onPressed: () =>
+                        widget.owner.togglePair(pairKey(origin, destination)),
+                  ),
+                  IconButton(
+                    tooltip: '更新',
+                    onPressed: load,
+                    icon: const Icon(Icons.refresh),
+                  ),
+                ],
+              ),
+            if (mode == 0)
+              SegmentedButton<int>(
+                showSelectedIcon: false,
+                segments: bus
+                    ? const [
+                        ButtonSegment(value: 0, label: Text('去程')),
+                        ButtonSegment(value: 1, label: Text('返程')),
+                      ]
+                    : const [
+                        ButtonSegment(value: 0, label: Text('最快抵達')),
+                        ButtonSegment(value: 1, label: Text('少轉乘')),
+                        ButtonSegment(value: 2, label: Text('最省錢')),
+                      ],
+                selected: {bus ? direction : sort},
+                onSelectionChanged: (v) {
+                  if (bus) {
+                    setState(() {
+                      clearStop();
+                      direction = v.first;
+                    });
+                  } else {
+                    sort = v.first;
+                    load();
+                  }
+                },
+              ),
+            const SizedBox(height: 15),
+            if (patterns.length > 1)
+              DropdownButton<String>(
+                value: selected,
+                isExpanded: true,
+                items: patterns
+                    .map(
+                      (v) => DropdownMenuItem(value: v, child: Text('子路線 $v')),
+                    )
+                    .toList(),
+                onChanged: (v) => setState(() {
+                  clearStop();
+                  pattern = v ?? '';
+                }),
+              ),
+            if (bus && mode != 2)
+              FilledButton.tonalIcon(
+                icon: Icon(
+                  mode == 0 ? Icons.map_outlined : Icons.groups_outlined,
+                ),
+                label: Text(mode == 0 ? '公車車輛位置' : '月臺與車廂擁擠度'),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => LiveDetailPage(
+                      query: widget.query,
+                      path: boardPath,
+                      direction: direction,
+                      pattern: patterns.length > 1 ? selected : null,
+                    ),
                   ),
                 ),
               ),
-            ),
-          if (bus && mode == 0 && result != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: TextField(
-                controller: stopSearch,
-                onChanged: (_) => setState(() => selectedUid = null),
-                decoration: InputDecoration(
-                  hintText: '搜尋此方向站牌',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: stopSearch.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: '清除搜尋',
-                          onPressed: () => setState(clearStop),
-                          icon: const Icon(Icons.clear),
-                        ),
+            if (bus && mode != 0 && result != null)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.schedule),
+                label: Text(mode == 1 ? '月臺發車時刻表' : '臺鐵班次時刻'),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => _DepartureList(
+                      title: stations[mode][station]!,
+                      rows: rows,
+                      demo: result['source'] == 'Demo',
+                      metro: mode == 1,
+                      receivedAt: receivedAt,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          if (error != null) ...[
-            Text(error!),
-            TextButton(onPressed: load, child: const Text('重新載入')),
-            if (!widget.owner.preview)
-              OutlinedButton(
-                onPressed: () => widget.owner.setPreview(true),
-                child: const Text('離線預覽 · 使用模擬資料'),
+            if (bus && mode == 0 && result != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: TextField(
+                  controller: stopSearch,
+                  onChanged: (_) => setState(() => selectedUid = null),
+                  decoration: InputDecoration(
+                    hintText: '搜尋此方向站牌',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: stopSearch.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: '清除搜尋',
+                            onPressed: () => setState(clearStop),
+                            icon: const Icon(Icons.clear),
+                          ),
+                  ),
+                ),
               ),
-          ] else if (result == null)
-            const LinearProgressIndicator()
-          else ...[
-            Text(
-              result['source'] == 'Demo'
-                  ? '示範資料 · 僅供功能驗證'
-                  : stale
-                  ? '資料延遲 · 請下拉更新'
-                  : result['fallback'] == true
-                  ? '部分資料暫時無法更新，請稍後重試'
-                  : bus
-                  ? 'TDX · 到站快照，請下拉更新'
-                  : 'TDX · MaaS 表定規劃與公車即時直達',
-            ),
-            const SizedBox(height: 10),
-            if (rows.isEmpty)
-              Text(
+            if (error != null) ...[
+              Text(error!),
+              TextButton(onPressed: load, child: const Text('重新載入')),
+              if (!widget.owner.preview)
+                OutlinedButton(
+                  onPressed: () => widget.owner.setPreview(true),
+                  child: const Text('離線預覽 · 使用模擬資料'),
+                ),
+            ] else if (result == null)
+              const LinearProgressIndicator()
+            else ...[
+              _InfoStrip(
+                result['source'] == 'Demo'
+                    ? '示範資料 · 僅供功能驗證'
+                    : stale
+                    ? '資料延遲 · 請下拉更新'
+                    : result['fallback'] == true
+                    ? '部分資料暫時無法更新，請稍後重試'
+                    : bus
+                    ? 'TDX · 到站快照，請下拉更新'
+                    : 'TDX · MaaS 表定規劃與公車即時直達',
+              ),
+              const SizedBox(height: 10),
+              if (rows.isEmpty)
+                Text(
+                  !bus
+                      ? '查無符合條件的路線，請調整地點、運具或時間。'
+                      : mode == 0
+                      ? stopSearch.text.trim().isEmpty
+                            ? '沒有可用班次'
+                            : '查無站點，請清除搜尋或切換方向。'
+                      : '本站暫無即時資料，請稍後更新或切換車站。',
+                ),
+              for (final row in rows)
                 !bus
-                    ? '查無符合條件的路線，請調整地點、運具或時間。'
+                    ? option(row)
                     : mode == 0
-                    ? stopSearch.text.trim().isEmpty
-                          ? '沒有可用班次'
-                          : '查無站點，請清除搜尋或切換方向。'
-                    : '本站暫無即時資料，請稍後更新或切換車站。',
-              ),
-            for (final row in rows)
-              !bus
-                  ? option(row)
-                  : mode == 0
-                  ? busRow(row)
-                  : railRow(row),
+                    ? busRow(row)
+                    : railRow(row),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

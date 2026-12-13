@@ -40,6 +40,8 @@ class MainActivity : FlutterActivity() {
                         }
                     } else result.success(RideReceiver.enabled(this))
                 }
+                "previewNotice" -> result.success(RideReceiver.previewNotice(this,
+                    call.argument<String>("title") ?: "", call.argument<String>("body") ?: ""))
                 "cancel" -> { RideReceiver.cancel(this); result.success(true) }
                 "schedule" -> {
                     val token = call.argument<String>("token")!!
@@ -146,13 +148,27 @@ class RideReceiver : BroadcastReceiver() {
             c.getSystemService(NotificationManager::class.java).cancel(718)
         }
         @Suppress("DEPRECATION")
+        fun previewNotice(c: Context, title: String, body: String): Boolean {
+            if (!enabled(c)) return false
+            val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else Notification.Builder(c)
+            val open = PendingIntent.getActivity(c, 719, Intent(c, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+            val notice = builder.setSmallIcon(R.drawable.ic_relay_notification).setColor(0xff00777f.toInt())
+                .setContentTitle("示範 · $title").setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
+                .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(open).build()
+            return try {
+                c.getSystemService(NotificationManager::class.java).notify(719, notice)
+                true
+            } catch (_: SecurityException) { false }
+        }
+        @Suppress("DEPRECATION")
         fun post(c: Context, token: String?, id: Int, title: String, body: String) {
             val prefs=c.getSharedPreferences("ride", Context.MODE_PRIVATE)
             if (token == null || token != prefs.getString("token",null) || prefs.getBoolean("sent$id",false) || !enabled(c)) return
             prefs.edit().putBoolean("sent$id",true).apply()
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c,CHANNEL) else Notification.Builder(c)
             val open=PendingIntent.getActivity(c,718,Intent(c,MainActivity::class.java).setAction("tw.greenway.RESUME_RIDE").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE)
-            val notification=builder.setSmallIcon(android.R.drawable.ic_dialog_map).setContentTitle(title)
+            val notification=builder.setSmallIcon(R.drawable.ic_relay_notification).setColor(0xff00777f.toInt()).setContentTitle(title)
                 .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body)).setContentIntent(open)
                 .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).setPriority(Notification.PRIORITY_HIGH)
                 .setDefaults(Notification.DEFAULT_ALL).build()

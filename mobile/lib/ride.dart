@@ -136,7 +136,9 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     });
   }
 
+  DateTime? completedAt;
   void finish() {
+    completedAt = DateTime.now().toUtc();
     stopGps();
     timer?.cancel();
     call('cancel');
@@ -297,7 +299,17 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
 
   Future<void> board() async {
     setState(() => starting = true);
-    final enabled = await call('enable');
+    final owner = context.findAncestorStateOfType<_GreenWayState>();
+    var request = true;
+    if (Platform.isAndroid && owner != null && !owner.explainedNotifications) {
+      request = await _permissionGuide(context, location: false);
+      if (!mounted) return;
+      if (request) {
+        owner.explainedNotifications = true;
+        owner.widget.prefs?.setBool('explainedNotifications', true);
+      }
+    }
+    final enabled = request && await call('enable');
     if (!mounted) return;
     final now = DateTime.now();
     token = now.microsecondsSinceEpoch.toString();
@@ -413,6 +425,10 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final expected = DateTime.tryParse(widget.legs.last['arrive'] ?? '');
+    final lateness = expected == null
+        ? null
+        : completedAt?.difference(expected).inMinutes;
     final theme = Theme.of(context);
     final times = offsets;
     final atEnd = index == stops.length - 1;
@@ -431,6 +447,27 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
         .where((l) => l['mode'] == 'WALK' && _points(l).length >= 2)
         .toList()
         .reversed;
+    final connection = part > 0 && !onboard
+        ? leg
+        : transfer && onboard
+        ? rides[part + 1]
+        : null;
+    final departure = DateTime.tryParse(connection?['depart'] ?? '');
+    final remainingWalk = connection == null
+        ? 0
+        : (onboard ? after : before).fold<int>(0, (sum, l) {
+            final start = DateTime.tryParse(l['depart'] ?? ''),
+                end = DateTime.tryParse(l['arrive'] ?? '');
+            return sum +
+                (start != null && end != null
+                    ? end.difference(start).inSeconds
+                    : (l['minutes'] as int? ?? 0) * 60);
+          });
+    final buffer = departure == null || (onboard && remains == null)
+        ? null
+        : departure.difference(DateTime.now()).inSeconds -
+              remainingWalk -
+              (onboard ? (times.last - elapsed).clamp(0, times.last) : 0);
     Widget walkTile(Json l) => ListTile(
       leading: const Icon(Icons.directions_walk),
       title: Text("步行導引 · ${l['meters']} m"),
@@ -465,9 +502,50 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
         child: ListView(
           padding: const EdgeInsets.all(18),
           children: [
+            if (!done)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    for (final (i, _) in rides.indexed) ...[
+                      if (i > 0)
+                        Expanded(
+                          child: Divider(
+                            thickness: 3,
+                            color: i <= part
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.outlineVariant,
+                          ),
+                        ),
+                      CircleAvatar(
+                        radius: 13,
+                        backgroundColor: i <= part
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.surfaceContainerHighest,
+                        child: Text(
+                          '${i + 1}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: i <= part
+                                ? theme.colorScheme.onPrimary
+                                : theme.colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                    ],
+                    Expanded(
+                      child: Divider(
+                        thickness: 3,
+                        color: theme.colorScheme.outlineVariant,
+                      ),
+                    ),
+                    const Icon(Icons.flag_outlined, size: 18),
+                  ],
+                ),
+              ),
             if (widget.restored != null && !done)
-              const Text('已復原上次行程 · 請核對目前站點'),
-            if (widget.demo) const Text('示範行程 · 可按下一站體驗提醒'),
+              const _InfoStrip('已復原上次行程 · 請核對目前站點'),
+            if (widget.demo) const _InfoStrip('示範行程 · 可按下一站體驗提醒'),
             if (done) ...[
               const SizedBox(height: 56),
               const Icon(Icons.check_circle, color: green, size: 78),
@@ -484,9 +562,41 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       : _name(_points(after.last).last, '終點'),
                 ),
               ),
-              const SizedBox(height: 28),
+              if (completedAt != null)
+                _InfoStrip(
+                  "${taipei(completedAt!.toIso8601String())} 抵達${lateness == null
+                      ? ''
+                      : lateness > 0
+                      ? ' · 比原訂晚 $lateness 分鐘'
+                      : ' · 於原訂時間內抵達'}",
+                  icon: Icons.flag,
+                ),
+              const SizedBox(height: 16),
+              _Metrics([
+                ('乘車段數', '${rides.length} 段'),
+                ('轉乘', '${rides.length - 1} 次'),
+              ]),
+              for (final l in rides)
+                Card(
+                  child: ListTile(
+                    leading: _ModeIcon(
+                      l['mode'] == 'BUS' ? Icons.directions_bus : Icons.train,
+                      rail: l['mode'] != 'BUS',
+                    ),
+                    title: Text(l['name']),
+                    subtitle: Text(
+                      "${_name(_points(l).first, '上車站')} → ${_name(_points(l).last, '下車站')}",
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 12),
               FilledButton(
-                onPressed: () => Navigator.popUntil(context, (r) => r.isFirst),
+                onPressed: () {
+                  context.findAncestorStateOfType<_GreenWayState>()!.selectTab(
+                    4,
+                  );
+                  Navigator.popUntil(context, (r) => r.isFirst);
+                },
                 child: const Text('返回首頁'),
               ),
             ] else if (walking) ...[
@@ -499,15 +609,42 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
               ),
             ] else ...[
               const SizedBox(height: 12),
-              Text(
-                "第 ${part + 1} / ${rides.length} 段 · ${leg['name']}",
-                style: theme.textTheme.titleLarge,
+              Card(
+                child: ListTile(
+                  leading: _ModeIcon(
+                    leg['mode'] == 'BUS' ? Icons.directions_bus : Icons.train,
+                    rail: leg['mode'] != 'BUS',
+                  ),
+                  title: Text(
+                    "第 ${part + 1} / ${rides.length} 段 · ${leg['name']}",
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  subtitle: Text(
+                    "${_name(stops.first, '上車站')} → $target",
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
               ),
-              const SizedBox(height: 12),
-              Text(
-                "${_name(stops.first, '上車站')} → $target",
-                style: theme.textTheme.titleMedium,
-              ),
+              if (connection != null && !walking && !done)
+                _InfoStrip(
+                  buffer == null
+                      ? '下一段 ${connection['name']} · 暫無足夠時刻評估轉乘'
+                      : "依表定推估 · ${buffer < 0
+                            ? '可能接不上，請查詢其他班次'
+                            : buffer < 120
+                            ? '需快步'
+                            : '接得上'} · ${buffer < 0 ? '差' : '緩衝'} ${(buffer.abs() / 60).ceil()} 分",
+                  status: buffer == null
+                      ? _TransitStatus.unknown
+                      : buffer < 0
+                      ? _TransitStatus.missed
+                      : buffer < 120
+                      ? _TransitStatus.tight
+                      : _TransitStatus.ready,
+                  icon: buffer != null && buffer < 120
+                      ? Icons.warning_amber
+                      : Icons.schedule,
+                ),
               if (!onboard) ...[
                 for (final l in before) walkTile(l),
                 if (part > 0)

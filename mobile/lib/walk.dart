@@ -151,8 +151,11 @@ class _WalkPathState extends State<_WalkPath> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('步行地圖預設只連接兩端。查詢路徑會將這段座標送至 FOSSGIS，服務會記錄請求。'),
-          if (failed) const Text('目前無法取得鄰近步道，請稍後重試或參考端點示意。'),
+          const _InfoStrip(
+            '步行地圖預設只連接兩端。查詢路徑會將這段座標送至 FOSSGIS，服務會記錄請求。',
+            icon: Icons.directions_walk,
+          ),
+          if (failed) const _InfoStrip('目前無法取得鄰近步道，請稍後重試或參考端點示意。'),
           if (busy)
             const LinearProgressIndicator()
           else
@@ -173,9 +176,9 @@ class _WalkPathState extends State<_WalkPath> {
         ),
         const Text('不含站內與等紅燈時間，請依現場標示通行。'),
         for (final s in path['steps'])
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Text(s),
+          ListTile(
+            leading: const _ModeIcon(Icons.turn_slight_right),
+            title: Text(s),
           ),
         const _Attribution(),
       ],

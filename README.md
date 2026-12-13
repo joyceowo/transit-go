@@ -2,7 +2,7 @@
 
 **[開發待辦與驗收紀錄](TODO.md)** · 每次開發後在這裡更新完成項目、待辦和驗證結果。
 
-[開發規格](docs/開發規格.md) · [68 個手機畫面](mobile-overview.html) · [原始規格](sa.txt) · [HTTP 請求範例](backend/Transport.Api/Transport.Api.http)
+[開發規格](docs/開發規格.md) · [順搭手機畫面總覽](mobile-overview-v2.html) · [Flutter v2 逐頁對照](docs/UI-v2對照.md) · [原始規格](sa.txt) · [HTTP 請求範例](backend/Transport.Api/Transport.Api.http)
 
 第九階段最小可執行版。[68 畫面進度](docs/畫面進度.md) · [轉乘行程](previews/v5-trip.png) · [步行路徑](previews/v5-walk.png) · [選點畫面](previews/point-picker.png)。以下指令在 PowerShell 執行，起始位置為本目錄。
 
@@ -30,7 +30,7 @@
 
 ## Pixel 10 Pro 示範版
 
-1. 首頁選「轉乘示範 · 公車 → 捷運」，點步行段，再按「查詢實際步行路徑」。這會將該段座標交給會記錄請求的 [FOSSGIS](https://routing.openstreetmap.de/about.html)。綠線表示步道路網，虛線僅示意兩端。返回步行頁可看轉向。室內、樓梯、臨時封路及無障礙通行請以現場為準。
+1. 在「規劃」分頁按「搜尋路線」，再選「轉乘示範 · 公車 → 捷運」，點步行段，再按「查詢實際步行路徑」。這會將該段座標交給會記錄請求的 [FOSSGIS](https://routing.openstreetmap.de/about.html)。綠線表示步道路網，虛線僅示意兩端。返回步行頁可看轉向。室內、樓梯、臨時封路及無障礙通行請以現場為準。
 2. 回到行程詳情，按「開始乘車」及「已上車，開始提醒」。允許通知才會有 Android 系統提示。示範時按一次「下一站」即可查看轉乘通知。
 3. 按「已下車，前往轉乘」，再次確認上車。第二段按三次「下一站」查看下車提醒，再按「我已下車」及「確認抵達目的地」。返回鍵可以暫離，已排定的時刻提醒仍保留。按「結束行程」才會清除進度與提醒。
 4. 正式公車可選 GPS。Android 允許通知後，切到其他 APP 時以常駐通知持續比對站點。退出進度頁、到站或結束即停止定位。無時刻的公車沒有備援鬧鐘，請留意車內廣播。
@@ -38,13 +38,13 @@
 6. 暫離後按首頁右上角乘車圖示繼續。六小時內重新開啟會自動復原最後一趟，重新核對站點後再繼續。暫存包含行程、起訖座標、車站及校正時間，未保存 GPS 移動軌跡。確認抵達或結束會刪除，過期紀錄在下次啟動時清除。
 7. 從「捷運示範線」進入「出口與電梯」，點「查詢停機與維修」，或手動排除現場停用的出口。台北車站可切換 M2／M4，台北101／世貿可切換 3／5 號出口。畫面提供候選出口，未驗證全程連通。公告由[臺北市資料大平臺](https://data.taipei/dataset/detail?id=d884a9c6-f86c-4854-8da7-e6516ddbe612)提供，另參照[北捷電梯預排保養](https://data.taipei/dataset/detail?id=4f8b6fcd-5508-48fd-9b2f-98308ad1b0c4)，今日預排採整日保守排除。查詢不傳送使用者座標。
 
-開啟「雙北綠行」，點「捷運示範線」後選「路線總覽」或「出口與電梯」。時間軸上的步行段可看步行地圖，乘車段可展開站序。首頁往下滑到「直達公車 · 站序示範」可查看逐站詳情。示範資料不可用於搭乘，底圖需連網。
+開啟「順搭」，從「規劃」搜尋路線，點「捷運示範線」後選「路線總覽」或「出口與電梯」。時間軸上的步行段可看步行地圖，乘車段可展開站序。搜尋結果往下滑到「直達公車 · 站序示範」可查看逐站詳情。示範資料不可用於搭乘，底圖需連網。
 
 這次安裝 x86_64 AOT release，沿用本機開發簽章，尚不可上架。右上角雲朵可切換到已啟動的 API，預設連線位址為模擬器的 10.0.2.2:5146。正式行程的步行導航按鈕會將該段座標交給 Google 地圖。一般建置仍預設線上模式。重建本次模擬器版本可執行以下指令。
 
 ~~~powershell
 cd mobile
-flutter build apk --release --split-per-abi --target-platform android-x64 --dart-define=PREVIEW_FIRST=true --build-number=5
+flutter build apk --release --split-per-abi --target-platform android-x64 --dart-define=PREVIEW_FIRST=true --build-number=4005
 ~~~
 
 後端在 MaaS 各段及即時直達候選增加 `waypoints`，每個節點含 `name`、`lat`、`lng`、`kind`。舊後端需重新建置。乘車依站序繪製，MaaS 中途站可含 scheduled 時刻。設施資料取自北捷[台北車站](https://web.metro.taipei/pages2026/WebStation/051)及[台北101／世貿](https://web.metro.taipei/pages2026/WebStation/100)，不提供即時停機判定。
@@ -77,7 +77,7 @@ flutter devices
 flutter run
 ~~~
 
-手機提供路線規劃、即時看板、路網圖和我的通勤。正式查詢需啟動 API。未啟動後端時，等畫面出現連線提示後點「離線預覽 · 使用模擬資料」，即可瀏覽四個分頁與行程詳情。點頂部雲朵圖示可回到線上模式。預覽資料不可作搭乘依據。
+手機提供路線規劃、即時看板、路網圖和我的通勤。正式查詢需啟動 API。未啟動後端時，等畫面出現連線提示後點「離線預覽 · 使用模擬資料」，即可瀏覽五個分頁與行程詳情。點頂部雲朵圖示可回到線上模式。預覽資料不可作搭乘依據。
 
 | 試用情境 | 建議操作 |
 |---|---|

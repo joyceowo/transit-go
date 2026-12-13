@@ -17,6 +17,8 @@ void main() {
     addTearDown(t.view.resetDevicePixelRatio);
     await t.pumpWidget(const GreenWay(query: previewQuery));
     await t.pumpAndSettle();
+    await open(t, find.text('規劃'));
+    await open(t, find.text('搜尋路線'));
     await open(t, find.text('捷運示範線'));
   }
 
@@ -45,6 +47,8 @@ void main() {
   testWidgets('直達站序與步行估算', (t) async {
     await t.pumpWidget(const GreenWay(query: previewQuery));
     await t.pumpAndSettle();
+    await open(t, find.text('規劃'));
+    await open(t, find.text('搜尋路線'));
     await t.scrollUntilVisible(
       find.text('逐站詳情與步行導引'),
       250,

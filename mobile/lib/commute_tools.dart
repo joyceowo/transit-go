@@ -23,8 +23,19 @@ String passSummary(int price, int daily, int days, int paid) {
   return '預估單買 ${daily * days} 元 · ${daily * days >= price ? "月票省" : "單買省"} ${(daily * days - price).abs()} 元\n${daily > 0 ? "搭滿 ${(price / daily).ceil()} 天回本" : "請填每日車資"}\n${balance >= 0 ? "已回本 · 已省 $balance 元" : "距回本還差 ${-balance} 元"}';
 }
 
+enum CommuteSection {
+  time('設定上班時間', Icons.schedule),
+  pass('TPASS 月票試算', Icons.confirmation_number_outlined),
+  schedule('離線時刻表與末班車', Icons.nights_stay_outlined);
+
+  const CommuteSection(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
 class CommuteTools extends StatefulWidget {
-  const CommuteTools({super.key, this.prefs});
+  const CommuteTools({super.key, this.prefs, this.section});
+  final CommuteSection? section;
   final SharedPreferences? prefs;
   @override
   State<CommuteTools> createState() => _CommuteToolsState();
@@ -159,103 +170,122 @@ class _CommuteToolsState extends State<CommuteTools> {
     final now = DateTime.now().toUtc().add(const Duration(hours: 8));
     final values = fares.map((c) => int.tryParse(c.text) ?? -1).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('通勤工具')),
+      appBar: AppBar(title: Text(widget.section?.label ?? '通勤工具')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Card(
-              elevation: 0,
-              child: ListTile(
-                leading: const Icon(Icons.alarm, color: teal),
-                title: const Text('上班時間'),
-                trailing: Text(work == null ? '尚未設定' : _clockText(work!)),
-                onTap: () async {
-                  final n = await _chooseTime(context, work ?? 540);
-                  if (n == null || !mounted) return;
-                  setState(() => work = n);
-                  widget.prefs?.setInt('workTime', n);
-                  if (Platform.isAndroid) await widgetAction('workWidget');
-                },
-              ),
-            ),
-            if (Platform.isAndroid)
-              TextButton.icon(
-                onPressed: () => widgetAction('pinWidget'),
-                icon: const Icon(Icons.widgets),
-                label: const Text('加入桌面小工具 · 顯示上班時間'),
-              ),
-            Card(
-              elevation: 0,
-              child: ExpansionTile(
-                initiallyExpanded: true,
-                title: const Text('TPASS 月票試算'),
-                subtitle: const Text('請填入同一票期可抵用的車資'),
-                childrenPadding: const EdgeInsets.all(16),
-                children: [
-                  for (int i = 0; i < 4; i++)
-                    TextField(
-                      controller: fares[i],
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(6),
-                      ],
-                      decoration: InputDecoration(
-                        labelText: ['月票價格', '每日來回車資', '預計通勤天數', '已搭乘等值車資'][i],
-                      ),
-                      onChanged: (v) {
-                        setState(() {});
-                        if (v.isNotEmpty) {
-                          widget.prefs?.setInt('tpass$i', int.parse(v));
-                        }
-                      },
-                    ),
-                  const SizedBox(height: 12),
-                  Text(
-                    values.any((v) => v < 0) || values[0] == 0 || values[2] > 31
-                        ? '請確認價格、車資與天數（0–31）'
-                        : passSummary(
-                            values[0],
-                            values[1],
-                            values[2],
-                            values[3],
-                          ),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ],
-              ),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('離線時刻表'),
-              subtitle: Text('已存 ${entries.length} 筆 · 自行輸入，非即時班次'),
-              trailing: IconButton(
-                tooltip: '新增時刻表',
-                icon: const Icon(Icons.add_circle, color: teal),
-                onPressed: () => edit(),
-              ),
-            ),
-            for (final row in entries) timetable(row, now),
-            const Text('末班倒數以臺灣時間計算，每日 04:00 換日。假日或臨時異動請核對營運公告。'),
-            const Divider(),
-            const Text('夜間公車 · 點選前往大臺北公車確認班次'),
-            for (final bus in [
-              ('212夜', '舊莊 ↔ 青年公園', 'rid=16132'),
-              ('265夜', '土城 ↔ 行政院', 'gb=1&routeid=0100026540'),
-            ])
-              ListTile(
-                leading: const Icon(Icons.nightlight, color: blue),
-                title: Text(bus.$1),
-                subtitle: Text(bus.$2),
-                trailing: const Icon(Icons.open_in_new),
-                onTap: () => _link(
-                  context,
-                  Uri.parse(
-                    'https://ebus.gov.taipei/EBus/VsSimpleMap?${bus.$3}',
-                  ),
+            if (widget.section == null ||
+                widget.section == CommuteSection.time) ...[
+              Card(
+                elevation: 0,
+                child: ListTile(
+                  leading: const Icon(Icons.alarm, color: teal),
+                  title: const Text('上班時間'),
+                  trailing: Text(work == null ? '尚未設定' : _clockText(work!)),
+                  onTap: () async {
+                    final n = await _chooseTime(context, work ?? 540);
+                    if (n == null || !mounted) return;
+                    setState(() => work = n);
+                    widget.prefs?.setInt('workTime', n);
+                    if (Platform.isAndroid) await widgetAction('workWidget');
+                  },
                 ),
               ),
+              if (Platform.isAndroid)
+                TextButton.icon(
+                  onPressed: () => widgetAction('pinWidget'),
+                  icon: const Icon(Icons.widgets),
+                  label: const Text('加入桌面小工具 · 顯示上班時間'),
+                ),
+            ],
+            if (widget.section == CommuteSection.pass &&
+                values.every((v) => v >= 0) &&
+                values[0] > 0 &&
+                values[2] <= 31)
+              _PageHero(
+                'NT\$ ${(values[1] * values[2] - values[0]).abs()}',
+                values[1] * values[2] >= values[0]
+                    ? '照你的通勤，每月使用月票可省'
+                    : '照你的通勤，每月單買車票可省',
+              ),
+            if (widget.section == null || widget.section == CommuteSection.pass)
+              Card(
+                elevation: 0,
+                child: ExpansionTile(
+                  initiallyExpanded: true,
+                  title: const Text('TPASS 月票試算'),
+                  subtitle: const Text('請填入同一票期可抵用的車資'),
+                  childrenPadding: const EdgeInsets.all(16),
+                  children: [
+                    for (int i = 0; i < 4; i++)
+                      TextField(
+                        controller: fares[i],
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(6),
+                        ],
+                        decoration: InputDecoration(
+                          labelText: ['月票價格', '每日來回車資', '預計通勤天數', '已搭乘等值車資'][i],
+                        ),
+                        onChanged: (v) {
+                          setState(() {});
+                          if (v.isNotEmpty) {
+                            widget.prefs?.setInt('tpass$i', int.parse(v));
+                          }
+                        },
+                      ),
+                    const SizedBox(height: 12),
+                    _InfoStrip(
+                      values.any((v) => v < 0) ||
+                              values[0] == 0 ||
+                              values[2] > 31
+                          ? '請確認價格、車資與天數（0–31）'
+                          : passSummary(
+                              values[0],
+                              values[1],
+                              values[2],
+                              values[3],
+                            ),
+                      icon: Icons.confirmation_number_outlined,
+                    ),
+                  ],
+                ),
+              ),
+            if (widget.section == null ||
+                widget.section == CommuteSection.schedule) ...[
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('離線時刻表'),
+                subtitle: Text('已存 ${entries.length} 筆 · 自行輸入，非即時班次'),
+                trailing: IconButton(
+                  tooltip: '新增時刻表',
+                  icon: const Icon(Icons.add_circle, color: teal),
+                  onPressed: () => edit(),
+                ),
+              ),
+              for (final row in entries) timetable(row, now),
+              const Text('末班倒數以臺灣時間計算，每日 04:00 換日。假日或臨時異動請核對營運公告。'),
+              const Divider(),
+              const Text('夜間公車 · 點選前往大臺北公車確認班次'),
+              for (final bus in [
+                ('212夜', '舊莊 ↔ 青年公園', 'rid=16132'),
+                ('265夜', '土城 ↔ 行政院', 'gb=1&routeid=0100026540'),
+              ])
+                ListTile(
+                  leading: const Icon(Icons.nightlight, color: blue),
+                  title: Text(bus.$1),
+                  subtitle: Text(bus.$2),
+                  trailing: const Icon(Icons.open_in_new),
+                  onTap: () => _link(
+                    context,
+                    Uri.parse(
+                      'https://ebus.gov.taipei/EBus/VsSimpleMap?${bus.$3}',
+                    ),
+                  ),
+                ),
+            ],
           ],
         ),
       ),

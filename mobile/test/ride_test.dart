@@ -82,6 +82,8 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    await tap('規劃');
+    await tap('搜尋路線');
     await tap('轉乘示範 · 公車 → 捷運');
     await tap('開始乘車');
     await tap('已上車，開始提醒');
@@ -99,6 +101,6 @@ void main() {
     await tap('確認抵達目的地');
     expect(find.text('已抵達目的地'), findsOneWidget);
     await tap('返回首頁');
-    expect(find.text('路線規劃'), findsWidgets);
+    expect(find.text('你每天怎麼通勤？'), findsOneWidget);
   });
 }

@@ -20,7 +20,7 @@ class WorkWidget : AppWidgetProvider() {
             addCategory(Intent.CATEGORY_LAUNCHER)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        view.setOnClickPendingIntent(R.id.work_time, PendingIntent.getActivity(context, 7, intent,
+        view.setOnClickPendingIntent(R.id.widget_body, PendingIntent.getActivity(context, 7, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         manager.updateAppWidget(ids, view)
     }
