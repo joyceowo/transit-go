@@ -367,8 +367,9 @@ const _busLines = [
 ];
 
 class NetworkPage extends StatefulWidget {
-  const NetworkPage({super.key, required this.plan});
+  const NetworkPage({super.key, required this.plan, this.openOfficial});
   final void Function(int, int) plan;
+  final void Function(BuildContext)? openOfficial;
   @override
   State<NetworkPage> createState() => _NetworkPageState();
 }
@@ -421,6 +422,12 @@ class _NetworkPageState extends State<NetworkPage> {
             context,
             MaterialPageRoute(builder: (_) => const MetroPlanner()),
           ),
+        ),
+      if ((section == 2 || section == 3) && widget.openOfficial != null)
+        OutlinedButton.icon(
+          icon: const Icon(Icons.event_note),
+          label: const Text('官方班表與票價'),
+          onPressed: () => widget.openOfficial!(context),
         ),
       if (section == 1) ...[
         TextField(

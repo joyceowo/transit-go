@@ -4,41 +4,181 @@ class _ServiceNotices extends StatelessWidget {
   const _ServiceNotices({required this.owner});
   final _GreenWayState owner;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('營運快訊')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          if (!owner.preview)
-            const _InfoStrip('目前未接入營運公告。請使用即時看板查詢班次，並依營運單位公告確認。')
-          else ...[
-            const _InfoStrip('以下為設計稿的情境示範，非實際營運公告。'),
-            for (final issue in _Disruption.values)
-              Card(
-                child: ListTile(
-                  leading: _ModeIcon(issue.icon),
-                  title: Text(issue.title),
-                  subtitle: Text(issue.note),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => _DisruptionPage(issue: issue),
+  Widget build(BuildContext context) => !owner.preview
+      ? _OfficialNotices(query: owner.widget.query)
+      : Scaffold(
+          appBar: AppBar(title: const Text('營運快訊')),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(14),
+              children: [
+                ...[
+                  const _InfoStrip('以下為設計稿的情境示範，非實際營運公告。'),
+                  for (final issue in _Disruption.values)
+                    Card(
+                      child: ListTile(
+                        leading: _ModeIcon(issue.icon),
+                        title: Text(issue.title),
+                        subtitle: Text(issue.note),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => _DisruptionPage(issue: issue),
+                          ),
+                        ),
+                      ),
                     ),
+                ],
+                FilledButton.tonalIcon(
+                  icon: const Icon(Icons.radar),
+                  label: const Text('查看即時看板'),
+                  onPressed: () {
+                    Navigator.popUntil(context, (r) => r.isFirst);
+                    owner.selectTab(1);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+}
+
+class _OfficialNotices extends StatefulWidget {
+  const _OfficialNotices({required this.query});
+  final Query query;
+
+  @override
+  State<_OfficialNotices> createState() => _OfficialNoticesState();
+}
+
+class _OfficialNoticesState extends State<_OfficialNotices> {
+  static const sources = {
+    'TRTC': '北捷',
+    'TRA': '臺鐵',
+    'Taipei': '臺北公車',
+    'NewTaipei': '新北公車',
+  };
+  final cache = <String, Future<Json>>{};
+  String system = 'TRTC';
+  Future<Json> get current => cache.putIfAbsent(
+    system,
+    () => widget.query('official/alerts/$system', null),
+  );
+
+  String timestamp(Object? value) {
+    final time = DateTime.tryParse(value?.toString() ?? '');
+    if (time == null) return '';
+    final local = time.toUtc().add(const Duration(hours: 8));
+    return '${local.month}/${local.day} ${taipei(time.toIso8601String())}';
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('營運快訊'),
+      actions: [
+        IconButton(
+          tooltip: '更新公告',
+          icon: const Icon(Icons.refresh),
+          onPressed: () => setState(() => cache.remove(system)),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          children: [
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final source in sources.entries)
+                  ChoiceChip(
+                    label: Text(source.value),
+                    selected: system == source.key,
+                    onSelected: (_) => setState(() {
+                      system = source.key;
+                      cache.remove(system);
+                    }),
                   ),
+              ],
+            ),
+            Expanded(
+              child: _OfficialRows(
+                future: current,
+                retry: () => setState(() => cache.remove(system)),
+                empty: 'TDX 目前沒有發布${sources[system]}的營運異常。',
+                render: (rows) => ListView.builder(
+                  itemCount: rows.length,
+                  itemBuilder: (context, index) {
+                    final row = rows[index];
+                    final starts = DateTime.tryParse(
+                      row['startsAt']?.toString() ?? '',
+                    );
+                    final pending = starts?.isAfter(DateTime.now()) == true;
+                    final times = [
+                      if (starts != null) '起 ${timestamp(row['startsAt'])}',
+                      if (row['endsAt'] != null)
+                        '迄 ${timestamp(row['endsAt'])}',
+                      if (row['updatedAt'] != null)
+                        '更新 ${timestamp(row['updatedAt'])}',
+                    ].join(' · ');
+                    final url = Uri.tryParse(row['url']?.toString() ?? '');
+                    final affected =
+                        (row['affected'] as List?)?.whereType<String>().join(
+                          '、',
+                        ) ??
+                        '';
+                    return Card(
+                      child: ExpansionTile(
+                        leading: _ModeIcon(
+                          pending ? Icons.event : Icons.warning_amber,
+                        ),
+                        title: Text(row['title']),
+                        subtitle: Text(
+                          '${sources[system]} · ${pending ? '即將生效' : '已發布'}',
+                        ),
+                        childrenPadding: const EdgeInsets.fromLTRB(
+                          16,
+                          0,
+                          16,
+                          12,
+                        ),
+                        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: double.infinity,
+                            ),
+                            child: Text(row['description']),
+                          ),
+                          if (times.isNotEmpty) Text(times),
+                          if (affected.isNotEmpty) Text('影響範圍 · $affected'),
+                          if (url?.scheme == 'https')
+                            TextButton(
+                              onPressed: () async {
+                                final opened = await launchUrl(
+                                  url!,
+                                  mode: LaunchMode.externalApplication,
+                                );
+                                if (!opened && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('無法開啟公告連結')),
+                                  );
+                                }
+                              },
+                              child: const Text('查看營運單位公告'),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
+            ),
           ],
-          FilledButton.tonalIcon(
-            icon: const Icon(Icons.radar),
-            label: const Text('查看即時看板'),
-            onPressed: () {
-              Navigator.popUntil(context, (r) => r.isFirst);
-              owner.selectTab(1);
-            },
-          ),
-        ],
+        ),
       ),
     ),
   );

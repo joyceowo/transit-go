@@ -3,6 +3,30 @@
 GET {{base}}/health
 
 ###
+GET {{base}}/api/v1/official/rail/TRTC/stations
+
+###
+GET {{base}}/api/v1/official/rail/TRTC/BL12/schedule
+
+###
+GET {{base}}/api/v1/official/rail/TRA/1000/schedule
+
+###
+GET {{base}}/api/v1/official/bus/Taipei/307/schedule
+
+###
+GET {{base}}/api/v1/official/rail/TRTC/fares?from=BL12&to=R03
+
+###
+GET {{base}}/api/v1/official/rail/TRA/fares?from=1000&to=1020
+
+###
+GET {{base}}/api/v1/official/bus/Taipei/307/fares
+
+###
+GET {{base}}/api/v1/official/alerts/TRA
+
+###
 GET {{base}}/api/v1/bus/Taipei/307/vehicles
 
 ###

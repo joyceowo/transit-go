@@ -41,6 +41,7 @@ services.AddSingleton<Boards>();
 services.AddSingleton<Maas>();
 services.AddSingleton<RailBoards>();
 services.AddSingleton<LiveDetails>();
+services.AddSingleton<OfficialTransit>();
 if (config.GetValue<bool>("RefreshEnabled")) services.AddHostedService<RefreshWorker>();
 
 var app = builder.Build();
@@ -97,6 +98,41 @@ app.MapGet("/api/v1/rail/{system}/{station}", async (string system, string stati
     return Results.Ok(await boards.Get(system, station, ct));
 });
 app.MapPost("/api/v1/journey/realtime-board", Planner.Compare);
+app.MapGet("/api/v1/official/rail/{system}/stations", async (string system, OfficialTransit data, CancellationToken ct) =>
+    !OfficialTransit.IsRail(system) ? Results.BadRequest() :
+    Results.Ok(new { source = "Tdx", rows = await data.Stations(system, ct) }));
+app.MapGet("/api/v1/official/rail/{system}/{station}/schedule",
+    async (string system, string station, DateOnly? date, bool? holiday, OfficialTransit data, CancellationToken ct) =>
+{
+    var day = date ?? data.Today;
+    if (!OfficialTransit.IsStation(system, station) || day < data.Today || day > data.Today.AddDays(59))
+        return Results.BadRequest();
+    return Results.Ok(new { source = "Tdx", date = day, rows = await data.RailSchedule(system, station, day, holiday == true, ct) });
+});
+app.MapGet("/api/v1/official/rail/{system}/fares",
+    async (string system, string from, string to, OfficialTransit data, CancellationToken ct) =>
+    from == to || !OfficialTransit.IsStation(system, from) || !OfficialTransit.IsStation(system, to)
+        ? Results.BadRequest()
+        : Results.Ok(new { source = "Tdx", rows = await data.RailFares(system, from, to, ct) }));
+app.MapGet("/api/v1/official/bus/{city}/{number}/schedule",
+    async (string city, string number, DateOnly? date, OfficialTransit data, CancellationToken ct) =>
+{
+    var day = date ?? data.Today;
+    if (day < data.Today || day > data.Today.AddDays(59)) return Results.BadRequest();
+    var route = GreenWay.Route.Supported.FirstOrDefault(r => r.City == city && r.Number == number);
+    return route == null ? Results.NotFound() :
+        Results.Ok(new { source = "Tdx", date = day, rows = await data.BusSchedule(route, day, ct) });
+});
+app.MapGet("/api/v1/official/bus/{city}/{number}/fares",
+    async (string city, string number, OfficialTransit data, CancellationToken ct) =>
+{
+    var route = GreenWay.Route.Supported.FirstOrDefault(r => r.City == city && r.Number == number);
+    return route == null ? Results.NotFound() :
+        Results.Ok(new { source = "Tdx", rows = await data.BusFares(route, ct) });
+});
+app.MapGet("/api/v1/official/alerts/{system}", async (string system, OfficialTransit data, CancellationToken ct) =>
+    system is not ("TRTC" or "TRA" or "Taipei" or "NewTaipei") ? Results.NotFound() :
+    Results.Ok(new { source = "Tdx", rows = await data.Alerts(system, ct) }));
 app.Run();
 
 

@@ -23,6 +23,7 @@ part 'screens.dart';
 part 'transit_ui.dart';
 part 'network_diagram.dart';
 part 'service_notices.dart';
+part 'official_transit.dart';
 part 'preview.dart';
 
 const teal = Color(0xff00777f);
@@ -376,7 +377,10 @@ class _GreenWayState extends State<GreenWay> {
         body: SafeArea(
           child: switch (tab) {
             4 => _RelayHome(owner: this),
-            2 => NetworkPage(plan: plan),
+            2 => NetworkPage(
+              plan: plan,
+              openOfficial: (context) => _openOfficialTransit(context, this),
+            ),
             3 => _CommutePage(owner: this),
             _ => _Board(
               key: ValueKey((tab, preview)),
@@ -1023,13 +1027,10 @@ class _BoardState extends State<_Board> {
               const Divider(height: 1),
               ListTile(
                 leading: const _ModeIcon(Icons.confirmation_number_outlined),
-                title: const Text('站間票價'),
-                subtitle: const Text('查詢捷運站間全票'),
+                title: const Text('官方班表與票價'),
+                subtitle: const Text('查詢公車、北捷與臺鐵'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const MetroPlanner()),
-                ),
+                onTap: () => _openOfficialTransit(context, owner),
               ),
             ],
           ),
@@ -1585,6 +1586,17 @@ class _BoardState extends State<_Board> {
                       receivedAt: receivedAt,
                     ),
                   ),
+                ),
+              ),
+            if (bus && !widget.owner.preview && (mode != 1 || station != 'ALL'))
+              OutlinedButton.icon(
+                icon: const Icon(Icons.event_note),
+                label: const Text('官方全日班表與票價'),
+                onPressed: () => _openOfficialTransit(
+                  context,
+                  widget.owner,
+                  mode: mode,
+                  selection: station,
                 ),
               ),
             if (bus && mode == 0 && result != null)

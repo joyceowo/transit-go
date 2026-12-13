@@ -156,6 +156,27 @@ var recovered = (await maas.Get(request, 75, default)).Single();
 Check(recovered.Departure == request.Depart!.Value.AddMinutes(5) && handler.MaasReplies.Count == 0,
     "retry early MaaS results and enforce the original departure");
 
+using var timetable = JsonDocument.Parse("""
+    [{"RouteID":"BL-1","DestinationStationName":{"Zh_tw":"頂埔"},
+      "ServiceDay":{"ServiceTag":"平日","Monday":true,"NationalHolidays":false},
+      "Timetables":[{"DepartureTime":"06:00"}]},
+     {"RouteID":"BL-1","DestinationStationName":{"Zh_tw":"頂埔"},
+      "ServiceDay":{"ServiceTag":"假日","Monday":false,"NationalHolidays":true},
+      "Timetables":[{"DepartureTime":"06:08"},{"DepartureTime":"24:20"}]}]
+    """);
+var monday = new DateOnly(2026, 12, 14);
+Check(OfficialTransit.ParseMetroSchedule(timetable.RootElement, monday).Single().Time == "06:00" &&
+    OfficialTransit.ParseMetroSchedule(timetable.RootElement, monday, holiday: true).Select(r => r.Time)
+        .SequenceEqual(new[] { "06:08", "24:20" }), "official metro weekday, holiday and after-midnight times");
+using var notices = JsonDocument.Parse("""
+    {"Alerts":[{"AlertID":"0","Title":"正常營運"},
+     {"AlertID":"1","Title":"已結束","EndTime":"2026-12-13T08:00:00+08:00"},
+     {"AlertID":"2","Title":"預定通阻","StartTime":"2026-12-15T08:00:00+08:00",
+      "Scope":{"Stations":[{"StationName":"大武"},{"StationName":{"Zh_tw":"瀧溪"}}]}}]}
+    """);
+Check(OfficialTransit.ParseAlerts(notices.RootElement, true, new DateTimeOffset(2026, 12, 14, 0, 0, 0, TimeSpan.Zero))
+    .Single().Affected.SequenceEqual(new[] { "大武", "瀧溪" }), "official alerts omit expired and normal placeholders and retain affected stations");
+
 var metro = RailBoards.Parse(JsonDocument.Parse("""
     [{"StationID":"BL12","LineName":{"Zh_tw":"板南線"},"DestinationStationName":{"Zh_tw":"頂埔"},
     "ServiceStatus":0,"EstimateTime":123,"UpdateTime":"2026-12-10T08:00:00+08:00"}]
