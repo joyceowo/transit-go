@@ -43,6 +43,9 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
   Json? data;
   bool loading = false, failed = false;
   String? plate;
+  late String station = widget.path.split('/').last;
+  String? stationName;
+  int request = 0;
   Timer? poll, expiry;
   @override
   void initState() {
@@ -65,23 +68,45 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
 
   Future<void> refresh() async {
     if (loading) return;
+    final current = ++request;
     setState(() => loading = true);
     try {
       final result = await widget.query(
-        '${widget.path}/${bus ? "vehicles" : "crowding"}',
+        bus ? '${widget.path}/vehicles' : 'rail/TRTC/$station/crowding',
         null,
       );
-      if (!mounted) return;
+      if (!mounted || current != request) return;
       data = result;
       failed = false;
       expire();
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || current != request) return;
       failed = true;
       data = null;
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted && current == request) setState(() => loading = false);
     }
+  }
+
+  Future<void> pickCrowdStation() async {
+    final selected = await showModalBottomSheet<Json>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => FractionallySizedBox(
+        heightFactor: .72,
+        child: _CrowdStations(query: widget.query),
+      ),
+    );
+    if (!mounted || selected == null || selected['id'] == station) return;
+    setState(() {
+      station = selected['id'] as String;
+      stationName = selected['name'] as String;
+      data = null;
+      failed = false;
+      loading = false;
+    });
+    await refresh();
   }
 
   List<Json> get rows => freshDetails(
@@ -90,9 +115,25 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
     direction: bus ? widget.direction : null,
     pattern: widget.pattern,
   );
+
+  Json crowdSource(String key) =>
+      data?[key] is Json ? data![key] as Json : data ?? {};
+
+  List<Json> crowdRows(String key) =>
+      freshDetails(crowdSource(key), DateTime.now())
+          .where(
+            (row) => key == 'carriage'
+                ? (row['cars'] as List).any((level) => level != null)
+                : row['platformLevel'] != null,
+          )
+          .toList();
+
   void expire() {
     expiry?.cancel();
-    final times = rows.map((r) => DateTime.parse(r['updatedAt'])).toList()
+    final visible = bus
+        ? rows
+        : [...crowdRows('carriage'), ...crowdRows('platform')];
+    final times = visible.map((r) => DateTime.parse(r['updatedAt'])).toList()
       ..sort();
     if (times.isEmpty) return;
     expiry = Timer(
@@ -107,7 +148,7 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
   Widget build(BuildContext context) {
     final items = rows;
     final demo = data?['source'] == 'Demo';
-    final id = widget.path.split('/').last;
+    final id = station;
     final active = items.where((v) => v['plate'] == plate).firstOrNull;
     final title = bus
         ? '$id · ${widget.direction == 0 ? "去程" : "返程"}'
@@ -128,16 +169,23 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
           padding: const EdgeInsets.all(16),
           children: [
             if (loading) const LinearProgressIndicator(),
+            if (!bus && !demo)
+              OutlinedButton.icon(
+                onPressed: loading ? null : pickCrowdStation,
+                icon: const Icon(Icons.place_outlined),
+                label: Text(stationName ?? _BoardState.stations[1][id] ?? id),
+              ),
             if (demo)
               const _InfoStrip('示範資料 · 非即時資訊')
-            else if (data != null && data!['source'] != 'Unavailable')
-              _InfoStrip(bus ? 'TDX 車輛定位 · 每 30 秒更新' : '擁擠度快照 · 每 30 秒更新'),
+            else if (bus && data != null)
+              const _InfoStrip('TDX 車輛定位 · 每 30 秒更新'),
             if (failed)
               const Text('查詢失敗，請重新整理')
-            else if (data?['source'] == 'Unavailable')
-              const Text('尚未接入授權人潮資料，無法顯示月臺或車廂擁擠度。')
-            else if (items.isEmpty && data != null)
-              Text(bus ? '此方向暫無有效車輛定位' : '本站暫無有效人潮資料')
+            else if (!bus && data != null) ...[
+              ...crowdSection('carriage', '車廂擁擠度'),
+              ...crowdSection('platform', '月臺擁擠度'),
+            ] else if (bus && items.isEmpty && data != null)
+              const Text('此方向暫無有效車輛定位')
             else if (bus && items.isNotEmpty) ...[
               Text(
                 '${items.length} 輛 · ${active?["plate"] ?? "全部車輛"}',
@@ -158,44 +206,53 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
                   onTap: () =>
                       setState(() => plate = v == active ? null : v['plate']),
                 ),
-            ] else if (!bus && items.isNotEmpty) ...[
-              const _SectionBand('月臺與車廂'),
-              const Text('依資料順序顯示各車廂。月臺與車廂分別標示，缺值顯示無資料。'),
-              for (final r in items)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${r["stationId"]} ${_BoardState.stations[1][r["stationId"]] ?? ""}',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        Text(
-                          '往${r["destination"]} · ${taipei(r["updatedAt"])}',
-                        ),
-                        const SizedBox(height: 8),
-                        _level('${r["platform"] ?? ""}月臺', r["platformLevel"]),
-                        const Divider(),
-                        if ((r['cars'] as List).isEmpty) const Text('車廂無資料'),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final (i, n) in (r['cars'] as List).indexed)
-                              _level('${i + 1} 車', n),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
             ],
           ],
         ),
       ),
     );
+  }
+
+  List<Widget> crowdSection(String key, String title) {
+    final carriage = key == 'carriage';
+    final items = crowdRows(key);
+    return [
+      _SectionBand(title),
+      if (items.isEmpty)
+        _InfoStrip(switch (crowdSource(key)['source']) {
+          'Unavailable' => carriage ? '車廂資料待北捷授權' : '月臺資料待北捷確認可否提供',
+          'Error' => '資料讀取失敗，請重新查詢',
+          _ => '暫無有效資料',
+        }),
+      for (final row in items)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${row["stationId"]} ${_BoardState.stations[1][row["stationId"]] ?? ""}',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text('往 ${row["destination"]} · ${taipei(row["updatedAt"])}'),
+                const SizedBox(height: 8),
+                if (carriage)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final (i, n) in (row['cars'] as List).indexed)
+                        _level('${i + 1} 車', n),
+                    ],
+                  )
+                else
+                  _level('${row["platform"] ?? ""}月臺', row['platformLevel']),
+              ],
+            ),
+          ),
+        ),
+    ];
   }
 
   Widget _level(String label, Object? n) {
@@ -217,6 +274,72 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
         '$label · $name',
         style: const TextStyle(color: Colors.black87),
       ),
+    );
+  }
+}
+
+class _CrowdStations extends StatefulWidget {
+  const _CrowdStations({required this.query});
+  final Query query;
+
+  @override
+  State<_CrowdStations> createState() => _CrowdStationsState();
+}
+
+class _CrowdStationsState extends State<_CrowdStations> {
+  late final directory = widget.query('official/rail/TRTC/stations', null);
+  String filter = '';
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Json>(
+      future: directory,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Center(child: Text('無法取得 TDX 車站清單'));
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final stations = (snapshot.data?['rows'] as List? ?? [])
+            .whereType<Json>();
+        final visible = stations.where(
+          (row) => '${row['id']} ${row['name']}'.toLowerCase().contains(filter),
+        );
+        return Column(
+          children: [
+            const _SectionBand('TDX 北捷車站'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                onChanged: (value) =>
+                    setState(() => filter = value.trim().toLowerCase()),
+                decoration: const InputDecoration(labelText: '搜尋站名或站碼'),
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                children: [
+                  if (filter.isEmpty)
+                    ListTile(
+                      title: const Text('目前有資料的車站'),
+                      onTap: () => Navigator.pop(context, {
+                        'id': 'ALL',
+                        'name': '目前有資料的車站',
+                      }),
+                    ),
+                  if (visible.isEmpty) const ListTile(title: Text('查無車站')),
+                  for (final row in visible)
+                    ListTile(
+                      title: Text('${row['id']} · ${row['name']}'),
+                      onTap: () => Navigator.pop(context, row),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

@@ -83,9 +83,12 @@ app.MapGet("/api/v1/bus/{city}/{number}/vehicles", async (string city, string nu
     if (route == null) return Results.NotFound();
     return Results.Ok(await details.Vehicles(route, ct));
 });
-app.MapGet("/api/v1/rail/TRTC/{station}/crowding", async (string station, LiveDetails details, CancellationToken ct) =>
+app.MapGet("/api/v1/rail/TRTC/{station}/crowding", async (string station, LiveDetails details, OfficialTransit official, CancellationToken ct) =>
 {
-    if (!RailBoards.Valid("TRTC", station)) return Results.NotFound();
+    if (!RailBoards.Valid("TRTC", station) &&
+        (!live || !OfficialTransit.IsStation("TRTC", station) ||
+         !(await official.Stations("TRTC", ct)).Any(s => s.Id == station)))
+        return Results.NotFound();
     return Results.Ok(await details.Crowding(station, ct));
 });
 app.MapGet("/api/v1/stops/nearby", async (double lat, double lng, int? radius, IStops stops, CancellationToken ct) =>

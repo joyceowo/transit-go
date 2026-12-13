@@ -6,6 +6,7 @@ namespace GreenWay;
 public record Vehicle(string Plate, int Direction, double Lat, double Lng, DateTimeOffset UpdatedAt, string? Pattern);
 public record Crowd(string StationId, string Destination, string? Platform, int? PlatformLevel, int?[] Cars, DateTimeOffset UpdatedAt);
 public record DetailResult<T>(string Source, T[] Rows);
+public record CrowdingResult(string Source, Crowd[] Rows, DetailResult<Crowd> Carriage, DetailResult<Crowd> Platform);
 
 public sealed class LiveDetails(IFeed feed, TimeProvider clock, IConfiguration config)
 {
@@ -71,30 +72,56 @@ public sealed class LiveDetails(IFeed feed, TimeProvider clock, IConfiguration c
         return rows.OrderByDescending(v => v.UpdatedAt).DistinctBy(v => v.Plate).ToArray();
     }
 
-    // The operator's membership feed requires a licensed adapter. Never infer platform load from cars.
-    public async Task<DetailResult<Crowd>> Crowding(string station, CancellationToken ct)
+    public async Task<CrowdingResult> Crowding(string station, CancellationToken ct)
     {
-        var path = config["Crowding:SnapshotPath"];
-        if (string.IsNullOrWhiteSpace(path))
+        var legacyPath = config["Crowding:SnapshotPath"];
+        var carriagePath = config["Crowding:CarriageSnapshotPath"];
+        var platformPath = config["Crowding:PlatformSnapshotPath"];
+        if (new[] { legacyPath, carriagePath, platformPath }.All(string.IsNullOrWhiteSpace) && feed is DemoFeed)
         {
-            if (feed is not DemoFeed) return new("Unavailable", []);
-            return new("Demo", [new(station == "ALL" ? "BL12" : station, "示範方向", "1", 2, [1, 2, 3, 4, null, 2], clock.GetUtcNow())]);
+            Crowd[] demo = [new(station == "ALL" ? "BL12" : station, "示範方向", "1", 2, [1, 2, 3, 4, null, 2], clock.GetUtcNow())];
+            return new("Demo", demo, new("Demo", CarriageRows(demo)), new("Demo", PlatformRows(demo)));
         }
+
+        var legacy = await ReadCrowding(legacyPath, station, ct);
+        var carriages = string.IsNullOrWhiteSpace(carriagePath) ? legacy : await ReadCrowding(carriagePath, station, ct);
+        var platforms = string.IsNullOrWhiteSpace(platformPath) ? legacy : await ReadCrowding(platformPath, station, ct);
+        var carriage = carriages with { Rows = CarriageRows(carriages.Rows) };
+        var platform = platforms with { Rows = PlatformRows(platforms.Rows) };
+        var source = carriage.Source == "Snapshot" || platform.Source == "Snapshot" ? "Snapshot" :
+            carriage.Source == "Error" || platform.Source == "Error" ? "Error" : "Unavailable";
+        var rows = string.IsNullOrWhiteSpace(carriagePath) && string.IsNullOrWhiteSpace(platformPath)
+            ? legacy.Rows : [.. carriage.Rows, .. platform.Rows];
+        return new(source, rows, carriage, platform);
+    }
+
+    static Crowd[] CarriageRows(Crowd[] rows) =>
+        rows.Where(row => row.Cars.Any(level => level.HasValue))
+            .Select(row => row with { PlatformLevel = null }).ToArray();
+
+    static Crowd[] PlatformRows(Crowd[] rows) =>
+        rows.Where(row => row.PlatformLevel.HasValue)
+            .Select(row => row with { Cars = [] }).ToArray();
+
+    async Task<DetailResult<Crowd>> ReadCrowding(string? path, string station, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return new("Unavailable", []);
         try
         {
-            await using var stream = File.OpenRead(path);
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             var rows = await JsonSerializer.DeserializeAsync<Crowd?[]>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web), ct);
             return new("Snapshot", FilterCrowds(rows ?? [], station, clock.GetUtcNow()));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
-            throw new InvalidDataException("Crowding snapshot unavailable", e);
+            return new("Error", []);
         }
     }
 
     public static Crowd[] FilterCrowds(Crowd?[] rows, string station, DateTimeOffset now) =>
         rows.OfType<Crowd>().Where(r => Fresh(r.UpdatedAt, now) && r.StationId != "ALL" &&
-            RailBoards.Valid("TRTC", r.StationId) && (station == "ALL" || station == r.StationId) &&
+            r.StationId is not null && OfficialTransit.IsStation("TRTC", r.StationId) &&
+            (station == "ALL" || station == r.StationId) &&
             !string.IsNullOrWhiteSpace(r.Destination) && r.Cars is { Length: <= 6 })
         .Select(r => r with {
             PlatformLevel = Level(r.PlatformLevel),

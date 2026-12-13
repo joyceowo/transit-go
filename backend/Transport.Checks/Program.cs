@@ -234,6 +234,36 @@ Check(filtered.Cars.SequenceEqual(new int?[] {1,2,3,4,null,null}) && filtered.Pl
     "crowding isolates station, expires and preserves unknown levels");
 var details = new LiveDetails(tdx, clock, config);
 Check((await details.Crowding("ALL", default)).Source == "Unavailable", "live mode never invents crowds");
+var carriagePath = Path.GetTempFileName();
+var platformPath = Path.GetTempFileName();
+try
+{
+    var crowdConfig = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["Crowding:CarriageSnapshotPath"] = carriagePath,
+        ["Crowding:PlatformSnapshotPath"] = platformPath
+    }).Build();
+    var separate = new LiveDetails(tdx, new ClockAt(instant), crowdConfig);
+    var brownLine = crowd with { StationId = "BR10", Cars = [1, null, 3, 4], PlatformLevel = 4 };
+    await File.WriteAllTextAsync(carriagePath, JsonSerializer.Serialize(new[] { brownLine }));
+    await File.WriteAllTextAsync(platformPath, JsonSerializer.Serialize(new[]
+    {
+        brownLine with { UpdatedAt = instant.AddSeconds(-91) }
+    }));
+    var result = await separate.Crowding("BR10", default);
+    Check(result.Carriage.Rows.Single() is { PlatformLevel: null, Cars.Length: 4 } &&
+        result.Platform.Rows.Length == 0, "fresh carriage cannot revive stale or supply missing platform");
+    await File.WriteAllTextAsync(carriagePath, "{");
+    await File.WriteAllTextAsync(platformPath, JsonSerializer.Serialize(new[] { brownLine }));
+    result = await separate.Crowding("BR10", default);
+    Check(result.Carriage.Source == "Error" && result.Platform.Rows.Single() is { PlatformLevel: 4, Cars.Length: 0 },
+        "a failed carriage file does not suppress fresh platforms");
+}
+finally
+{
+    File.Delete(carriagePath);
+    File.Delete(platformPath);
+}
 
 sealed class Clock : TimeProvider
 {
