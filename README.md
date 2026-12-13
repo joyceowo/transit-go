@@ -144,6 +144,12 @@ dotnet run --project backend/Transport.Checks -- --tdx-live http://localhost:514
 
 API 請求範例見 [Transport.Api.http](backend/Transport.Api/Transport.Api.http)。資料來源為 [TDX 線上 API 說明](https://tdx.transportdata.tw/api-service/swagger/) 與 [臺鐵每日班表](https://data.gov.tw/en/datasets/161162)。
 
+### 即時轉乘與改接
+
+- 開啟線上行程的「開始乘車」。上一段距下車約 10 分鐘內，或進入轉乘頁後，App 前景會更新判斷。以行程進度估算下車時間，加上轉乘步行與至少 1 分鐘上車緩衝。走到上車處可按「已到上車處」更新估算。
+- 臺鐵在車次、車站和表定時刻一致時可套用即時誤點。北捷與目前看板支援的 307、235、939 公車可用同方向近期 ETA，畫面會標明資料來源。缺少可靠即時資料時使用表定時刻。
+- 趕不上時自動從轉乘點向 TDX MaaS 查詢表定替代路線。也可在下車後按「已錯過這班」。候選會排除原班次並檢查步行與上車緩衝，使用者按「採用」後更新後續路段並保存進度。改接的即時停靠及可搭乘狀況請依現場確認。
+
 ## PostgreSQL、PostGIS 與 Redis
 
 ### Windows 快速啟動

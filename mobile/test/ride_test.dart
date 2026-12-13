@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:greenway/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test('步道保留中間轉折、道路名稱，拒絕偏離端點', () {
@@ -66,6 +68,84 @@ void main() {
     expect(nearestRideStop(stops, 0, 25.05, 121.51, 10), 1);
     expect(nearestRideStop(stops, 0, 25.05, 121.51, 180), 0);
     expect(nearestRideStop(stops, 1, 25.04, 121.51, 10), 1);
+  });
+  testWidgets('錯過轉乘自動查詢，採用後保留已乘車段與原目的地', (t) async {
+    t.view.physicalSize = const Size(390, 860);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final now = DateTime.now().toUtc();
+    final start = place('起站', 25.013, 121.461);
+    final next = place('轉乘站', 25.014, 121.465);
+    final goal = place('終點', 25.025, 121.50);
+    Json leg(String name, Json a, Json b, int minutes) => {
+      'mode': 'BUS',
+      'name': name,
+      'depart': now.add(Duration(minutes: minutes)).toIso8601String(),
+      'arrive': now.add(Duration(minutes: minutes + 20)).toIso8601String(),
+      'waypoints': [a, b],
+    };
+    final first = leg('前段', start, next, -25);
+    final missed = leg('307', next, goal, -1);
+    final replacement = leg('235', next, goal, 8);
+    final cases = <Json>[];
+    SharedPreferences.setMockInitialValues({
+      'activeRide': jsonEncode({
+        'version': 1,
+        'savedAt': now.toIso8601String(),
+        'legs': [first, missed],
+        'demo': false,
+        'part': 1,
+        'index': 0,
+        'token': 'transfer-test',
+        'source': '手動',
+        'onboard': false,
+        'walking': false,
+        'notifications': false,
+        'warned': false,
+        'gps': false,
+        'modes': ['BUS'],
+      }),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await t.pumpWidget(
+      GreenWay(
+        prefs: prefs,
+        query: (path, body) async {
+          if (path != 'journey/transfer') return previewQuery(path, body);
+          cases.add(body!);
+          final old = body['connection']['name'] == '307';
+          return {
+            'source': 'Tdx',
+            'assessment': {
+              'basis': 'SCHEDULE',
+              'status': old ? 'MISSED' : 'CATCHABLE',
+            },
+            'alternativesStatus': old ? 'OK' : 'NOT_NEEDED',
+            'candidates': [
+              if (old)
+                {
+                  'routeTitle': '235',
+                  'departure': replacement['depart'],
+                  'arrival': replacement['arrive'],
+                  'legs': [replacement],
+                },
+            ],
+          };
+        },
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.textContaining('趕不上原班次'), findsOneWidget);
+    expect(find.text('235'), findsOneWidget);
+    expect(cases.first['origin']['label'], '轉乘站');
+    expect(cases.first['destination']['label'], '終點');
+    expect(cases.first['modes'], ['BUS']);
+    await t.tap(find.text('採用'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('第 2 / 2 段 · 235'), findsOneWidget);
+    final saved = decodeRide(prefs.getString('activeRide')!, DateTime.now())!;
+    expect(saved['legs'].map((l) => l['name']).toList(), ['前段', '235']);
   });
   testWidgets('無通知權限仍可前一站提醒、轉乘、下車及確認抵達', (t) async {
     t.view.physicalSize = const Size(360, 800);

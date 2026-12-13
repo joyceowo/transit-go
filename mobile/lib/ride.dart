@@ -89,19 +89,29 @@ class _Ride extends StatefulWidget {
     required this.legs,
     required this.demo,
     required this.save,
+    required this.query,
+    required this.speed,
+    this.modes,
     this.restored,
   });
   final Json? restored;
   final ValueChanged<Json?> save;
   final List<Json> legs;
   final bool demo;
+  final Query query;
+  final List<String>? modes;
+  final String speed;
   @override
   State<_Ride> createState() => _RideState();
 }
 
 class _RideState extends State<_Ride> with WidgetsBindingObserver {
   static const channel = MethodChannel('greenway/ride');
-  late final rides = widget.legs.where(_rideLeg).toList();
+  late List<Json> legs = List.of(widget.legs);
+  List<Json> get rides => legs.where(_rideLeg).toList();
+  late String? originalArrival =
+      widget.restored?['originalArrival'] as String? ??
+      widget.legs.last['arrive'] as String?;
   int part = 0, index = 0;
   bool onboard = false,
       warned = false,
@@ -119,8 +129,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       'version': 1,
       'savedAt': DateTime.now().toUtc().toIso8601String(),
       'legs': [
-        for (final l in widget.legs)
-          Map<String, dynamic>.of(l)..remove('footPath'),
+        for (final l in legs) Map<String, dynamic>.of(l)..remove('footPath'),
       ],
       'demo': widget.demo,
       'part': part,
@@ -133,6 +142,12 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       'token': token,
       'boarded': boarded?.toUtc().toIso8601String(),
       'gps': gps,
+      'modes': widget.modes,
+      'speed': widget.speed,
+      'originalArrival': originalArrival,
+      'confirmedMiss': confirmedMiss,
+      'transferWalkConfirmed': transferWalkConfirmed,
+      'transferStartPoint': transferStartPoint,
     });
   }
 
@@ -181,6 +196,9 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       notifications = saved['notifications'];
       gps = saved['gps'];
       boarded = DateTime.tryParse(saved['boarded'] ?? '');
+      confirmedMiss = saved['confirmedMiss'] == true;
+      transferWalkConfirmed = saved['transferWalkConfirmed'] == true;
+      transferStartPoint = saved['transferStartPoint'] as Json?;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !onboard) return;
         tick();
@@ -193,6 +211,9 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     checkExact();
     WidgetsBinding.instance.addObserver(this);
     timer = Timer.periodic(const Duration(seconds: 1), (_) => tick());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(checkTransfer());
+    });
   }
 
   @override
@@ -318,6 +339,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       starting = false;
+      resetTransfer();
       notifications = scheduled;
       onboard = true;
       boarded = now;
@@ -386,8 +408,345 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     persist();
   }
 
+  Json? get connection => walking || done
+      ? null
+      : onboard
+      ? (transfer ? rides[part + 1] : null)
+      : (part > 0 ? leg : null);
+  int? get secondsToAlight {
+    if (!onboard || index == stops.length - 1) return 0;
+    final times = offsets;
+    return times.isEmpty ? null : (times.last - elapsed).clamp(0, times.last);
+  }
+
+  int transferWalk(Json next) {
+    if (transferWalkConfirmed) return 0;
+    final previous = onboard ? leg : rides[part - 1];
+    return legs
+        .skip(legs.indexOf(previous) + 1)
+        .takeWhile((segment) => !identical(segment, next))
+        .where((segment) => segment['mode'] == 'WALK')
+        .fold(0, (sum, segment) {
+          final start = DateTime.tryParse(segment['depart'] ?? '');
+          final end = DateTime.tryParse(segment['arrive'] ?? '');
+          final time = start == null ? null : end?.difference(start).inSeconds;
+          final estimate = (segment['minutes'] as num? ?? 0) * 60;
+          return sum +
+              (time != null && time >= 0 && time <= 3600
+                  ? time
+                  : estimate.round());
+        });
+  }
+
+  int transferVersion = 0;
+  bool checkingTransfer = false,
+      confirmedMiss = false,
+      transferWalkConfirmed = false;
+  DateTime? lastTransferCheck;
+  Json? transferResponse, transferStartPoint;
+  String? transferError;
+
+  void resetTransfer() {
+    transferVersion++;
+    checkingTransfer = confirmedMiss = transferWalkConfirmed = false;
+    lastTransferCheck = null;
+    transferStartPoint = null;
+    transferResponse = null;
+    transferError = null;
+  }
+
+  Json? transferPoint(Json segment, {required bool first}) {
+    final points = _points(segment);
+    if (points.isEmpty) return null;
+    final point = first ? points.first : points.last;
+    return _located(point)
+        ? {
+            'lat': point['lat'],
+            'lng': point['lng'],
+            'label': point['name'] ?? point['label'],
+          }
+        : null;
+  }
+
+  Json? transferOrigin() {
+    final previous = onboard ? leg : rides[part - 1];
+    return transferWalkConfirmed
+        ? transferPoint(leg, first: true)
+        : transferStartPoint ?? transferPoint(previous, first: false);
+  }
+
+  int? timeBuffer(Json next, DateTime now) {
+    if (secondsToAlight == null) return null;
+    final assessment = transferResponse?['assessment'] as Json?;
+    final live = assessment?['live'] as Json?;
+    final observed = DateTime.tryParse(live?['observedAt'] ?? '');
+    final mayUseLive =
+        assessment?['basis'] != 'SCHEDULE' &&
+        observed != null &&
+        now.difference(observed).inSeconds <= 90;
+    final depart = DateTime.tryParse(
+      (mayUseLive ? (assessment?['effectiveDeparture']) : next['depart'])
+              as String? ??
+          '',
+    );
+    return depart == null
+        ? null
+        : depart.difference(now).inSeconds -
+              secondsToAlight! -
+              transferWalk(next);
+  }
+
+  List<Json> get alternatives =>
+      (transferResponse?['candidates'] as List? ?? [])
+          .whereType<Json>()
+          .toList();
+
+  bool canUse(Json plan, DateTime now) {
+    final route = (plan['legs'] as List? ?? []).whereType<Json>().toList();
+    final first = route.indexWhere(_rideLeg);
+    if (first < 0 || secondsToAlight == null) return false;
+    final departure = DateTime.tryParse(route[first]['depart'] ?? '');
+    if (departure == null) return false;
+    final ready = now.add(Duration(seconds: secondsToAlight!));
+    final walk = route
+        .take(first)
+        .where((row) => row['mode'] == 'WALK')
+        .fold<num>(0, (meters, row) => meters + (row['meters'] as num? ?? 0));
+    final speed = switch (widget.speed) {
+      'SLOW' => 60,
+      'FAST' => 90,
+      _ => 75,
+    };
+    return departure.difference(ready).inSeconds >=
+        (walk * 60 / speed).ceil() + 60;
+  }
+
+  Future<void> checkTransfer({bool force = false}) async {
+    final next = connection;
+    if (next == null || widget.demo || !foreground || checkingTransfer) return;
+    final ready = secondsToAlight;
+    final now = DateTime.now();
+    if (ready == null || (!force && ready > 600)) return;
+    final departure = DateTime.tryParse(next['depart'] ?? '');
+    final origin = transferOrigin();
+    final destination = transferPoint(legs.last, first: false);
+    final nextBoard = transferPoint(next, first: true);
+    final nextAlight = transferPoint(next, first: false);
+    if (departure == null ||
+        origin == null ||
+        destination == null ||
+        nextBoard == null ||
+        nextAlight == null) {
+      if (force && mounted) {
+        setState(() => transferError = '行程缺少轉乘點或目的地座標，無法重新查詢。');
+      }
+      return;
+    }
+    final last = lastTransferCheck;
+    final missed = confirmedMiss || (timeBuffer(next, now) ?? 120) < 60;
+    final firstMiss =
+        missed &&
+        transferResponse?['assessment']?['status'] != 'MISSED' &&
+        (last == null || now.difference(last).inSeconds >= 8);
+    if (!force &&
+        !firstMiss &&
+        last != null &&
+        now.difference(last).inSeconds < 45) {
+      return;
+    }
+    final generation = transferVersion;
+    final keepOptions = !force && alternatives.any((plan) => canUse(plan, now));
+    setState(() {
+      checkingTransfer = true;
+      lastTransferCheck = now;
+      transferError = null;
+    });
+    try {
+      final response = await widget.query('journey/transfer', {
+        'origin': origin,
+        'destination': destination,
+        'secondsToAlight': ready,
+        'walkSeconds': transferWalk(next),
+        'missed': confirmedMiss,
+        'walkSpeedMode': widget.speed,
+        'modes': widget.modes,
+        'findAlternatives': !keepOptions,
+        'connection': {
+          'mode': next['mode'],
+          'name': next['name'],
+          'headsign': next['headsign'],
+          'serviceNumber': next['serviceNumber'],
+          'departure': departure.toUtc().toIso8601String(),
+          'board': nextBoard,
+          'alight': nextAlight,
+        },
+      });
+      if (!mounted || generation != transferVersion) return;
+      if (response['source'] != 'Tdx' || response['assessment'] is! Json) {
+        throw const FormatException();
+      }
+      setState(() {
+        if (response['alternativesStatus'] == 'NOT_REQUESTED' && keepOptions) {
+          response['candidates'] = alternatives;
+          response['alternativesStatus'] = 'OK';
+        }
+        transferResponse = response;
+      });
+    } catch (_) {
+      if (mounted && generation == transferVersion) {
+        setState(() => transferError = '暫時無法更新轉乘資料。');
+      }
+    } finally {
+      if (mounted && generation == transferVersion) {
+        setState(() => checkingTransfer = false);
+      }
+    }
+  }
+
+  void chooseAlternative(Json plan) {
+    if (onboard || !canUse(plan, DateTime.now())) return;
+    final next = (plan['legs'] as List).cast<Json>();
+    final completed = legs.indexOf(rides[part - 1]);
+    final origin = transferOrigin();
+    setState(() {
+      legs = [...legs.take(completed + 1), ...next];
+      resetTransfer();
+      transferStartPoint = origin;
+      index = 0;
+    });
+    persist();
+    unawaited(checkTransfer());
+  }
+
+  List<Widget> transferWidgets(Json next) {
+    final now = DateTime.now();
+    final buffer = timeBuffer(next, now);
+    final missed = confirmedMiss || (buffer != null && buffer < 60);
+    final status = missed
+        ? _TransitStatus.missed
+        : buffer == null
+        ? _TransitStatus.unknown
+        : buffer < 120
+        ? _TransitStatus.tight
+        : _TransitStatus.ready;
+    final live = transferResponse?['assessment']?['live'] as Json?;
+    final observed = DateTime.tryParse(live?['observedAt'] ?? '');
+    final liveDeparture = DateTime.tryParse(live?['departure'] ?? '');
+    final source = switch (live?['source']) {
+      'TDX_TRA' => 'TDX 臺鐵同車次',
+      'TDX_METRO' => 'TDX 北捷同方向',
+      'TDX_BUS' => 'TDX 公車同方向',
+      _ => 'TDX',
+    };
+    final visible = missed
+        ? alternatives.where((plan) => canUse(plan, now)).toList()
+        : <Json>[];
+    final message = switch (transferResponse?['alternativesStatus']) {
+      'RATE_LIMITED' => 'TDX 查詢暫時受限，稍後會重試。',
+      'UNAVAILABLE' => 'TDX 路線規劃暫時無法使用。',
+      'NO_OPTIONS' => '目前沒有符合轉乘時間的替代方案。',
+      _ => '會以轉乘點查詢可接續的班次。',
+    };
+    return [
+      _InfoStrip(
+        missed
+            ? '趕不上原班次 · ${next['name']}'
+            : '下一段 ${next['name']} · ${buffer == null
+                  ? '暫無足夠時刻'
+                  : buffer < 120
+                  ? '時間緊迫'
+                  : '依目前估計可接上'}',
+        status: status,
+        icon: missed ? Icons.warning_amber : Icons.schedule,
+      ),
+      if (buffer != null)
+        Text(
+          '扣除剩餘車程與步行後，${buffer < 0 ? '差' : '剩'} ${(buffer.abs() / 60).ceil()} 分 · 預留 1 分鐘上車',
+        ),
+      if (observed != null &&
+          liveDeparture != null &&
+          now.difference(observed).inSeconds <= 90)
+        Text(
+          '$source · ${taipei(liveDeparture.toIso8601String())} · 更新 ${taipei(observed.toIso8601String())}',
+        )
+      else if (!widget.demo)
+        const Text('依表定班次及目前行程進度估算'),
+      if (widget.demo && missed) const _InfoStrip('示範模式 · 切換至線上模式可查正式改接方案。'),
+      if (!widget.demo) ...[
+        if (checkingTransfer) const LinearProgressIndicator(),
+        if (transferError != null) Text(transferError!),
+        if (missed) ...[
+          const _SectionBand('替代方案'),
+          if (visible.isEmpty)
+            Text(checkingTransfer ? '查詢 TDX 接續路線中…' : message)
+          else
+            const _InfoStrip('TDX MaaS 表定方案 · 請確認實際進站與停靠。'),
+          for (final plan in visible)
+            Card(
+              child: ListTile(
+                leading: const _ModeIcon(Icons.alt_route),
+                title: Text(plan['routeTitle']),
+                subtitle: Text(
+                  "${taipei(plan['departure'])} 出發 → ${taipei(plan['arrival'])} 抵達",
+                ),
+                trailing: FilledButton.tonal(
+                  onPressed: onboard ? null : () => chooseAlternative(plan),
+                  child: Text(onboard ? '下車後採用' : '採用'),
+                ),
+              ),
+            ),
+        ],
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton.icon(
+              onPressed: checkingTransfer
+                  ? null
+                  : () => checkTransfer(force: true),
+              icon: const Icon(Icons.refresh),
+              label: const Text('更新轉乘'),
+            ),
+            if (!onboard && !confirmedMiss)
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    resetTransfer();
+                    confirmedMiss = true;
+                  });
+                  persist();
+                  unawaited(checkTransfer(force: true));
+                },
+                child: const Text('已錯過這班'),
+              ),
+            if (!onboard && transferWalk(next) > 0)
+              TextButton(
+                onPressed: () {
+                  final missedByUser = confirmedMiss;
+                  setState(() {
+                    resetTransfer();
+                    confirmedMiss = missedByUser;
+                    transferWalkConfirmed = true;
+                  });
+                  persist();
+                  unawaited(checkTransfer(force: true));
+                },
+                child: const Text('已到上車處'),
+              ),
+          ],
+        ),
+      ],
+    ];
+  }
+
   void tick() {
-    if (!mounted || !onboard || index == stops.length - 1) return;
+    if (!mounted) return;
+    if (foreground) unawaited(checkTransfer());
+    if (!onboard || index == stops.length - 1) {
+      if (foreground && connection != null && !walking && !done) {
+        setState(() {});
+      }
+      return;
+    }
     final times = offsets;
     if (times.isEmpty) return;
     final i = times.lastIndexWhere((s) => s <= elapsed);
@@ -406,6 +765,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       index = 0;
       boarded = null;
       gpsNote = '';
+      resetTransfer();
       if (transfer) {
         part++;
       } else {
@@ -413,6 +773,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       }
     });
     persist();
+    unawaited(checkTransfer());
   }
 
   @override
@@ -425,7 +786,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final expected = DateTime.tryParse(widget.legs.last['arrive'] ?? '');
+    final expected = DateTime.tryParse(originalArrival ?? '');
     final lateness = expected == null
         ? null
         : completedAt?.difference(expected).inMinutes;
@@ -435,39 +796,18 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     final remains = times.isEmpty
         ? null
         : ((times.last - elapsed) / 60).ceil().clamp(0, 1440);
-    final after = widget.legs
-        .skip(widget.legs.indexOf(leg) + 1)
+    final after = legs
+        .skip(legs.indexOf(leg) + 1)
         .takeWhile((l) => !_rideLeg(l))
         .where((l) => l['mode'] == 'WALK' && _points(l).length >= 2);
-    final before = widget.legs
-        .take(widget.legs.indexOf(leg))
+    final before = legs
+        .take(legs.indexOf(leg))
         .toList()
         .reversed
         .takeWhile((l) => !_rideLeg(l))
         .where((l) => l['mode'] == 'WALK' && _points(l).length >= 2)
         .toList()
         .reversed;
-    final connection = part > 0 && !onboard
-        ? leg
-        : transfer && onboard
-        ? rides[part + 1]
-        : null;
-    final departure = DateTime.tryParse(connection?['depart'] ?? '');
-    final remainingWalk = connection == null
-        ? 0
-        : (onboard ? after : before).fold<int>(0, (sum, l) {
-            final start = DateTime.tryParse(l['depart'] ?? ''),
-                end = DateTime.tryParse(l['arrive'] ?? '');
-            return sum +
-                (start != null && end != null
-                    ? end.difference(start).inSeconds
-                    : (l['minutes'] as int? ?? 0) * 60);
-          });
-    final buffer = departure == null || (onboard && remains == null)
-        ? null
-        : departure.difference(DateTime.now()).inSeconds -
-              remainingWalk -
-              (onboard ? (times.last - elapsed).clamp(0, times.last) : 0);
     Widget walkTile(Json l) => ListTile(
       leading: const Icon(Icons.directions_walk),
       title: Text("步行導引 · ${l['meters']} m"),
@@ -625,26 +965,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              if (connection != null && !walking && !done)
-                _InfoStrip(
-                  buffer == null
-                      ? '下一段 ${connection['name']} · 暫無足夠時刻評估轉乘'
-                      : "依表定推估 · ${buffer < 0
-                            ? '可能接不上，請查詢其他班次'
-                            : buffer < 120
-                            ? '需快步'
-                            : '接得上'} · ${buffer < 0 ? '差' : '緩衝'} ${(buffer.abs() / 60).ceil()} 分",
-                  status: buffer == null
-                      ? _TransitStatus.unknown
-                      : buffer < 0
-                      ? _TransitStatus.missed
-                      : buffer < 120
-                      ? _TransitStatus.tight
-                      : _TransitStatus.ready,
-                  icon: buffer != null && buffer < 120
-                      ? Icons.warning_amber
-                      : Icons.schedule,
-                ),
+              if (connection case final next?) ...transferWidgets(next),
               if (!onboard) ...[
                 for (final l in before) walkTile(l),
                 if (part > 0)

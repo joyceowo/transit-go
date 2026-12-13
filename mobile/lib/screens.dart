@@ -43,11 +43,13 @@ class JourneyCard extends StatelessWidget {
     required this.stale,
     this.pin,
     this.changeService,
+    this.modes,
   });
   final Json row;
   final bool stale;
   final VoidCallback? pin;
   final ValueChanged<bool>? changeService;
+  final List<String>? modes;
   @override
   Widget build(BuildContext context) {
     final legs = (row['legs'] as List).cast<Json>();
@@ -127,7 +129,11 @@ class JourneyCard extends StatelessWidget {
                         child: FilledButton.icon(
                           onPressed: () => context
                               .findAncestorStateOfType<_GreenWayState>()!
-                              .openRide(legs: legs, demo: row['demo'] == true),
+                              .openRide(
+                                legs: legs,
+                                demo: row['demo'] == true,
+                                modes: modes,
+                              ),
                           icon: const Icon(Icons.navigation_outlined),
                           label: const Text('開始乘車'),
                         ),

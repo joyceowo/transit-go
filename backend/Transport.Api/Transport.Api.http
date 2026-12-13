@@ -27,6 +27,27 @@ GET {{base}}/api/v1/official/bus/Taipei/307/fares
 GET {{base}}/api/v1/official/alerts/TRA
 
 ###
+# 驗證來不及搭乘表定班次，並從轉乘站重新查詢。
+POST {{base}}/api/v1/journey/transfer
+Content-Type: application/json
+
+{
+  "origin": {"lat":25.0477,"lng":121.517,"label":"台北車站"},
+  "destination": {"lat":25.0133,"lng":121.4621,"label":"板橋"},
+  "connection": {
+    "mode":"METRO",
+    "name":"板南線",
+    "headsign":"頂埔",
+    "board":{"lat":25.0477,"lng":121.517,"label":"台北車站"},
+    "alight":{"lat":25.0133,"lng":121.4621,"label":"板橋"},
+    "departure":"{{$datetime iso8601}}"
+  },
+  "secondsToAlight":90,
+  "walkSeconds":120,
+  "modes":["BUS","METRO","TRA"]
+}
+
+###
 GET {{base}}/api/v1/bus/Taipei/307/vehicles
 
 ###

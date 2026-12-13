@@ -4,7 +4,7 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace GreenWay;
 
-public sealed record OfficialStation(string Id, string Name);
+public sealed record OfficialStation(string Id, string Name, double? Lat, double? Lng);
 public sealed record OfficialDeparture(string Service, string Destination, string Time, string? End = null,
     int? MinMinutes = null, int? MaxMinutes = null, string? Note = null, bool Suspended = false);
 public sealed record OfficialFare(string Service, decimal Price, string? Note = null);
@@ -56,6 +56,8 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
         field.ValueKind == JsonValueKind.Object ? Text(Field(field, "Zh_tw")) : field.ToString().Trim();
     static string Text(JsonElement row, string key) => Text(Field(row, key));
     static int? Int(JsonElement row, string key) => int.TryParse(Text(row, key), out var n) ? n : null;
+    static double? Coordinate(JsonElement row, string key) =>
+        Field(row, key).ValueKind == JsonValueKind.Number && Field(row, key).TryGetDouble(out var value) ? value : null;
     static DateTimeOffset? Instant(JsonElement row, string key) =>
         DateTimeOffset.TryParse(Text(row, key), out var value) ? value : null;
     static bool HasDay(JsonElement day, string name)
@@ -76,7 +78,8 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
         var json = await Read(metro ? "v2/Rail/Metro/Station/TRTC" : "v3/Rail/TRA/Station",
             TimeSpan.FromHours(24), ct);
         return Items(metro ? json : Field(json, "Stations"))
-            .Select(r => new OfficialStation(Text(r, "StationID"), Text(r, "StationName")))
+            .Select(r => new OfficialStation(Text(r, "StationID"), Text(r, "StationName"),
+                Coordinate(Field(r, "StationPosition"), "PositionLat"), Coordinate(Field(r, "StationPosition"), "PositionLon")))
             .Where(s => IsStation(system, s.Id) && s.Name.Length > 0).DistinctBy(s => s.Id)
             .OrderBy(s => s.Id, StringComparer.Ordinal).ToArray();
     }

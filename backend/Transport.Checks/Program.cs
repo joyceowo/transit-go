@@ -177,6 +177,30 @@ using var notices = JsonDocument.Parse("""
 Check(OfficialTransit.ParseAlerts(notices.RootElement, true, new DateTimeOffset(2026, 12, 14, 0, 0, 0, TimeSpan.Zero))
     .Single().Affected.SequenceEqual(new[] { "大武", "瀧溪" }), "official alerts omit expired and normal placeholders and retain affected stations");
 
+var transferTime = new DateTimeOffset(2026, 12, 13, 18, 0, 0, TimeSpan.FromHours(8));
+var scheduled = transferTime.AddMinutes(2);
+var liveTrain = new TransferObservation(scheduled.AddMinutes(4), transferTime, "TDX_TRA", true);
+Check(TransferPlanner.Assess(scheduled, transferTime, 150, false, liveTrain).Status == "CATCHABLE" &&
+    TransferPlanner.Assess(scheduled, transferTime, 150, false,
+        liveTrain with { ObservedAt = transferTime.AddSeconds(-91) }).Status == "MISSED",
+    "transfer includes matching train delay only while fresh");
+Check(TransferPlanner.Assess(scheduled, transferTime, 150, false,
+    liveTrain with { Exact = false, Source = "TDX_BUS" }).Status == "MISSED",
+    "a later bus ETA cannot be treated as a delay to the booked bus");
+var missedBoard = new Point(25.04, 121.51, "A");
+var missedTrip = new TransferService("BUS", "307", "", "", missedBoard, new(25.05, 121.52), scheduled);
+Plan Alternative(string service, int minutes)
+{
+    var depart = transferTime.AddMinutes(minutes);
+    return new("next", service, depart, depart.AddMinutes(10), 10, 0, 0, null,
+        [new("BUS", service, "A", "B", "", depart, depart.AddMinutes(10), 0, 1,
+            [new("A", 25.04, 121.51, "station"), new("B", 25.05, 121.52, "station")])]);
+}
+Check(!TransferPlanner.CanOffer(Alternative("307", 2), missedTrip, transferTime, transferTime, 75) &&
+    !TransferPlanner.CanOffer(Alternative("235", 2), missedTrip, transferTime.AddSeconds(100), transferTime, 75) &&
+    TransferPlanner.CanOffer(Alternative("307", 6), missedTrip, transferTime.AddSeconds(100), transferTime, 75),
+    "transfer alternatives exclude the missed service and honor boarding readiness");
+
 var metro = RailBoards.Parse(JsonDocument.Parse("""
     [{"StationID":"BL12","LineName":{"Zh_tw":"板南線"},"DestinationStationName":{"Zh_tw":"頂埔"},
     "ServiceStatus":0,"EstimateTime":123,"UpdateTime":"2026-12-10T08:00:00+08:00"}]

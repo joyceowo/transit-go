@@ -6,7 +6,8 @@ namespace GreenWay;
 
 public record TripStop(string Name, double? Lat, double? Lng, string Kind, DateTimeOffset? Scheduled = null);
 public record Leg(string Mode, string Name, string From, string To, string Headsign,
-    DateTimeOffset Depart, DateTimeOffset Arrive, int Meters, int Stops, TripStop[] Waypoints);
+    DateTimeOffset Depart, DateTimeOffset Arrive, int Meters, int Stops, TripStop[] Waypoints,
+    string? ServiceNumber = null);
 public record Plan(string CandidateId, string RouteTitle, DateTimeOffset Departure, DateTimeOffset Arrival,
     int TotalDurationMinutes, int TransferCount, int WalkMeters, decimal? Price, Leg[] Legs)
 {
@@ -120,7 +121,7 @@ public sealed class Maas(IFeed feed, TimeProvider clock)
         points.Add(ReadStop(a.GetProperty("place")));
         return new(mode, mode == "WALK" ? "步行" : mode == "WAIT" ? "候車" : Text(t, "name"), Text(d.GetProperty("place"), "name"),
             Text(a.GetProperty("place"), "name"), Text(t, "headsign"), Time(Text(d, "time")), Time(Text(a, "time")),
-            (int)Math.Ceiling(meters), stops, points.ToArray());
+            (int)Math.Ceiling(meters), stops, points.ToArray(), Text(t, "number"));
     }
 
     public static Plan[] Parse(JsonElement json, JourneyRequest req, int speed, DateTimeOffset now)

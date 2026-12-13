@@ -132,7 +132,11 @@ class _GreenWayState extends State<GreenWay> {
     if (changed && mounted) setState(() {});
   }
 
-  Future<void> openRide({List<Json>? legs, bool demo = false}) async {
+  Future<void> openRide({
+    List<Json>? legs,
+    bool demo = false,
+    List<String>? modes,
+  }) async {
     if (rideVisible) return;
     final saved = activeRide;
     if (saved == null && legs == null) return;
@@ -145,6 +149,13 @@ class _GreenWayState extends State<GreenWay> {
             demo: saved?['demo'] ?? demo,
             restored: saved,
             save: saveRide,
+            query: widget.query,
+            modes:
+                (saved?['modes'] as List?)?.whereType<String>().toList() ??
+                modes,
+            speed:
+                (saved?['speed'] as String?) ??
+                ['SLOW', 'STANDARD', 'FAST'][speed],
           ),
         ),
       );
@@ -1143,6 +1154,11 @@ class _BoardState extends State<_Board> {
       return JourneyCard(
         row: row,
         stale: stale,
+        modes: const [
+          ['BUS', 'METRO', 'TRA', 'LIGHT_RAIL'],
+          ['BUS'],
+          ['METRO', 'TRA', 'LIGHT_RAIL'],
+        ][filter],
         pin: () {
           final key = pairKey(origin, destination);
           if (!widget.owner.saved.contains(key)) widget.owner.togglePair(key);

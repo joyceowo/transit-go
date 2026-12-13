@@ -42,6 +42,7 @@ services.AddSingleton<Maas>();
 services.AddSingleton<RailBoards>();
 services.AddSingleton<LiveDetails>();
 services.AddSingleton<OfficialTransit>();
+services.AddSingleton<TransferPlanner>();
 if (config.GetValue<bool>("RefreshEnabled")) services.AddHostedService<RefreshWorker>();
 
 var app = builder.Build();
@@ -98,6 +99,8 @@ app.MapGet("/api/v1/rail/{system}/{station}", async (string system, string stati
     return Results.Ok(await boards.Get(system, station, ct));
 });
 app.MapPost("/api/v1/journey/realtime-board", Planner.Compare);
+app.MapPost("/api/v1/journey/transfer",
+    (TransferRequest request, TransferPlanner planner, CancellationToken ct) => planner.Check(request, ct));
 app.MapGet("/api/v1/official/rail/{system}/stations", async (string system, OfficialTransit data, CancellationToken ct) =>
     !OfficialTransit.IsRail(system) ? Results.BadRequest() :
     Results.Ok(new { source = "Tdx", rows = await data.Stations(system, ct) }));

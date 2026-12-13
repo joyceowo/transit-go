@@ -4,7 +4,8 @@ using System.Text.Json;
 namespace GreenWay;
 
 public record RailRow(string StationId, string Name, string Service, string Destination,
-    DateTimeOffset UpdatedAt, DateTimeOffset? Due, string? Scheduled, int? DelayMinutes, string? Platform);
+    DateTimeOffset UpdatedAt, DateTimeOffset? Due, string? Scheduled, int? DelayMinutes, string? Platform,
+    string? TrainNo = null);
 
 public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoards> logger)
 {
@@ -27,6 +28,21 @@ public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoard
     public async Task<object> Get(string system, string id, CancellationToken ct)
     {
         if (!Valid(system, id)) throw new ArgumentException("Unsupported station");
+        var snapshot = await Snapshot(system, id, ct);
+        return new
+        {
+            source = feed is TdxFeed ? "Tdx" : "Demo",
+            system,
+            station = id,
+            fetched = snapshot.Fetched,
+            fallback = snapshot.Failed,
+            stops = snapshot.Rows.Select(r => Project(r, clock.GetUtcNow())).ToArray()
+        };
+    }
+
+    internal async Task<(RailRow[] Rows, DateTimeOffset Fetched, bool Failed)> Snapshot(
+        string system, string id, CancellationToken ct)
+    {
         var metro = system == "TRTC";
         var live = feed as TdxFeed;
         // One system-wide request serves all TRTC station selectors.
@@ -55,16 +71,7 @@ public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoard
                 }
             }
             if (e.Rows == null) throw new InvalidDataException();
-            now = clock.GetUtcNow();
-            return new
-            {
-                source = live == null ? "Demo" : "Tdx",
-                system,
-                station = id,
-                fetched = e.Fetched,
-                fallback = e.Failed,
-                stops = e.Rows.Where(r => id == "ALL" || r.StationId == id).Select(r => Project(r, now)).ToArray()
-            };
+            return (e.Rows.Where(r => id == "ALL" || r.StationId == id).ToArray(), e.Fetched, e.Failed);
         }
         finally { e.Gate.Release(); }
     }
@@ -114,7 +121,7 @@ public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoard
             {
                 rows.Add(new(id, Zh(r, "StationName"), Zh(r, "TrainTypeName") + " " + Text(r, "TrainNo"),
                     Zh(r, "EndingStationName"), updated, null, Text(r, "ScheduleDepartureTime"),
-                    Number(r, "DelayTime"), Text(r, "Platform")));
+                    Number(r, "DelayTime"), Text(r, "Platform"), Text(r, "TrainNo")));
             }
         }
         return rows.ToArray();
