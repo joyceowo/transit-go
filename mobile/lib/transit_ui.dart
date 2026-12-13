@@ -151,6 +151,160 @@ class _Metrics extends StatelessWidget {
   );
 }
 
+class _StatePanel extends StatelessWidget {
+  const _StatePanel({
+    required this.icon,
+    required this.title,
+    required this.detail,
+    this.status,
+    this.action,
+  });
+
+  final IconData icon;
+  final String title, detail;
+  final _TransitStatus? status;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ink = status?.foreground(colors.brightness) ?? colors.primary;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 30),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          CircleAvatar(
+            radius: 32,
+            backgroundColor:
+                status?.background(colors.brightness) ??
+                Color.alphaBlend(colors.primary.withAlpha(24), colors.surface),
+            child: Icon(icon, size: 30, color: ink),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            detail,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: colors.onSurfaceVariant),
+          ),
+          if (action != null) ...[const SizedBox(height: 16), action!],
+        ],
+      ),
+    );
+  }
+}
+
+class _RideClockCard extends StatelessWidget {
+  const _RideClockCard(this.label, this.minutes, this.detail);
+  final String label, detail;
+  final int? minutes;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: colors.onSurfaceVariant),
+            ),
+            Text(
+              minutes == null ? '—' : '$minutes 分',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: colors.primary,
+                fontWeight: FontWeight.w800,
+                fontSize: 40,
+                height: 1.18,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            Text(detail, textAlign: TextAlign.center),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HourGrid extends StatelessWidget {
+  const _HourGrid(this.departures, {this.destination = false});
+  final List<(String, String)> departures;
+  final bool destination;
+
+  @override
+  Widget build(BuildContext context) {
+    final hours = <String, List<(String, String)>>{};
+    for (final (time, label) in departures) {
+      if (!RegExp(r'^\d\d:\d\d').hasMatch(time)) continue;
+      hours.putIfAbsent(time.substring(0, 2), () => []).add((time, label));
+    }
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      child: Column(
+        children: [
+          for (final entry in hours.entries) ...[
+            if (entry.key != hours.keys.first) const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 42,
+                    child: Text(
+                      entry.key,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: colors.primary,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 7,
+                      children: [
+                        for (final (time, label) in entry.value)
+                          Tooltip(
+                            message: '$time $label',
+                            child: Text(
+                              destination
+                                  ? '$time $label'
+                                  : time.substring(3, 5),
+                              style: const TextStyle(
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _PageHero extends StatelessWidget {
   const _PageHero(this.title, this.subtitle, {this.status});
   final _TransitStatus? status;

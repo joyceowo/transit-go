@@ -440,7 +440,7 @@ class _NetworkPageState extends State<NetworkPage> {
           onChanged: (v) => setState(() => busQuery = v.trim()),
           decoration: const InputDecoration(
             prefixIcon: Icon(Icons.search),
-            hintText: '搜尋公車路線或主要站點',
+            labelText: '搜尋公車路線或主要站點',
           ),
         ),
         if (!_busLines.any(matchesBus)) const _InfoStrip('查無符合的公車路線。'),

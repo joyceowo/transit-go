@@ -221,9 +221,12 @@ class _PlacePickerState extends State<_PlacePicker> {
             const SizedBox(height: 10),
             if (busy) const LinearProgressIndicator(),
             if (message != null)
-              Text(
+              _InfoStrip(
                 message!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                status: _TransitStatus.tight,
+                icon: issue == null
+                    ? Icons.info_outline
+                    : Icons.location_off_outlined,
               ),
             if (issue == LocationIssue.blocked ||
                 issue == LocationIssue.disabled)

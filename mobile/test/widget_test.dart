@@ -148,4 +148,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('沒有可用班次'), findsOneWidget);
   });
+
+  testWidgets('結果保留運具條件，空結果能返回規劃', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    List<dynamic>? modes;
+    await tester.pumpWidget(
+      GreenWay(
+        query: (path, body) async {
+          modes = body?['modes'] as List?;
+          return {'source': 'Tdx', 'candidates': []};
+        },
+      ),
+    );
+    Future<void> tap(String text) async {
+      final target = find.text(text);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpAndSettle();
+    await tap('規劃');
+    await tap('全部運具');
+    await tap('僅公車');
+    await tap('搜尋路線');
+    expect(modes, ['BUS']);
+    expect(find.text('僅公車'), findsOneWidget);
+    expect(find.text('查無符合條件的路線'), findsOneWidget);
+    await tap('調整搜尋條件');
+    expect(find.text('搜尋路線'), findsOneWidget);
+  });
 }

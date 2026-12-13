@@ -829,6 +829,10 @@ class _BoardState extends State<_Board> {
     final picked = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
     );
     if (!mounted || picked == null) return;
     var at = DateTime.utc(
@@ -876,11 +880,7 @@ class _BoardState extends State<_Board> {
             child: TextButton.icon(
               onPressed: chooseTime,
               icon: const Icon(Icons.schedule, size: 16),
-              label: Text(
-                planned == null
-                    ? '現在出發'
-                    : '${taipei(planned!.toIso8601String())} ${timeMode == 'depart' ? '出發' : '前抵達'}',
-              ),
+              label: Text(planningTimeLabel),
             ),
           ),
         Expanded(
@@ -909,6 +909,12 @@ class _BoardState extends State<_Board> {
         ),
       ],
     );
+  }
+
+  String get planningTimeLabel {
+    final time = planned;
+    if (time == null) return '現在出發';
+    return "${taipei(time.toIso8601String())} ${timeMode == 'depart' ? '出發' : '前抵達'}";
   }
 
   void searchRoutes() {
@@ -1383,7 +1389,16 @@ class _BoardState extends State<_Board> {
                     else if (result == null)
                       const LinearProgressIndicator()
                     else if (first == null)
-                      const Card(child: ListTile(title: Text('查無符合條件的路線')))
+                      _StatePanel(
+                        icon: Icons.alt_route,
+                        title: '查無符合條件的路線',
+                        detail: '可以調整起訖點、時間或運具再搜尋。',
+                        action: FilledButton.tonal(
+                          onPressed: () =>
+                              widget.owner.route(origin, destination),
+                          child: const Text('調整搜尋條件'),
+                        ),
+                      )
                     else if (first['badgeType'] == 'MAAS') ...[
                       Card(
                         child: Column(
@@ -1497,7 +1512,7 @@ class _BoardState extends State<_Board> {
                 },
               ),
             ],
-            if (!bus)
+            if (!bus) ...[
               Row(
                 children: [
                   IconButton(
@@ -1528,6 +1543,25 @@ class _BoardState extends State<_Board> {
                   ),
                 ],
               ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  if (result?['source'] != 'Demo' ||
+                      widget.owner.preview ||
+                      planned != null)
+                    ActionChip(
+                      avatar: const Icon(Icons.schedule, size: 16),
+                      label: Text(planningTimeLabel),
+                      onPressed: chooseTime,
+                    ),
+                  ActionChip(
+                    avatar: const Icon(Icons.tune, size: 16),
+                    label: Text(['全部運具', '僅公車', '僅軌道'][filter]),
+                    onPressed: chooseMode,
+                  ),
+                ],
+              ),
+            ],
             if (mode == 0)
               SegmentedButton<int>(
                 showSelectedIcon: false,
@@ -1622,7 +1656,7 @@ class _BoardState extends State<_Board> {
                   controller: stopSearch,
                   onChanged: (_) => setState(() => selectedUid = null),
                   decoration: InputDecoration(
-                    hintText: '搜尋此方向站牌',
+                    labelText: '搜尋此方向站牌',
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: stopSearch.text.isEmpty
                         ? null
@@ -1657,16 +1691,30 @@ class _BoardState extends State<_Board> {
                     : 'TDX · MaaS 表定規劃與公車即時直達',
               ),
               const SizedBox(height: 10),
-              if (rows.isEmpty)
-                Text(
-                  !bus
-                      ? '查無符合條件的路線，請調整地點、運具或時間。'
-                      : mode == 0
-                      ? stopSearch.text.trim().isEmpty
-                            ? '沒有可用班次'
-                            : '查無站點，請清除搜尋或切換方向。'
-                      : '本站暫無即時資料，請稍後更新或切換車站。',
-                ),
+              if (rows.isEmpty && !bus)
+                _StatePanel(
+                  icon: Icons.alt_route,
+                  title: '查無符合條件的路線',
+                  detail: '可以調整起訖點、時間或運具再搜尋。',
+                  action: FilledButton.tonal(
+                    onPressed: () => setState(() => showingResults = false),
+                    child: const Text('調整搜尋條件'),
+                  ),
+                )
+              else if (rows.isEmpty &&
+                  mode == 0 &&
+                  stopSearch.text.trim().isNotEmpty)
+                _StatePanel(
+                  icon: Icons.search_off,
+                  title: '查無站點',
+                  detail: '請清除搜尋或切換方向。',
+                  action: FilledButton.tonal(
+                    onPressed: () => setState(clearStop),
+                    child: const Text('清除搜尋'),
+                  ),
+                )
+              else if (rows.isEmpty)
+                _InfoStrip(mode == 0 ? '沒有可用班次' : '本站暫無即時資料，請稍後更新或切換車站。'),
               for (final row in rows)
                 !bus
                     ? option(row)

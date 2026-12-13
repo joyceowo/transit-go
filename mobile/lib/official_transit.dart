@@ -246,37 +246,50 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
             onChanged: (value) =>
                 setState(() => direction = value == '' ? null : value),
           ),
-        Expanded(
-          child: ListView.builder(
-            itemCount: displayed.length,
-            itemBuilder: (context, index) {
-              final row = displayed[index];
-              final end = row['end'],
-                  min = row['minMinutes'],
-                  max = row['maxMinutes'];
-              final service = row['service'], time = row['time'];
-              final notes = [
-                if (!fares && row['destination'] != '') row['destination'],
-                if (min != null && max != null)
-                  min == max ? '每 $min 分' : '每 $min–$max 分',
-                if (row['suspended'] == true) '停駛',
-                if ((row['note'] as String?)?.isNotEmpty == true) row['note'],
-              ].join(' · ');
-              return Card(
-                child: ListTile(
-                  title: Text(
-                    fares
-                        ? '$service · NT\$ ${row['price']}'
-                        : (end == null
-                              ? '$time  $service'
-                              : '$time–$end  $service'),
+        if (!fares && mode == 1)
+          Expanded(
+            child: ListView(
+              children: [
+                _SectionBand(direction == null ? '時 · 分 · 目的站' : '時 · 分'),
+                _HourGrid([
+                  for (final row in displayed)
+                    (row['time'] as String, row['destination'] as String),
+                ], destination: direction == null),
+              ],
+            ),
+          )
+        else
+          Expanded(
+            child: ListView.builder(
+              itemCount: displayed.length,
+              itemBuilder: (context, index) {
+                final row = displayed[index];
+                final end = row['end'],
+                    min = row['minMinutes'],
+                    max = row['maxMinutes'];
+                final service = row['service'], time = row['time'];
+                final notes = [
+                  if (!fares && row['destination'] != '') row['destination'],
+                  if (min != null && max != null)
+                    min == max ? '每 $min 分' : '每 $min–$max 分',
+                  if (row['suspended'] == true) '停駛',
+                  if ((row['note'] as String?)?.isNotEmpty == true) row['note'],
+                ].join(' · ');
+                return Card(
+                  child: ListTile(
+                    title: Text(
+                      fares
+                          ? '$service · NT\$ ${row['price']}'
+                          : (end == null
+                                ? '$time  $service'
+                                : '$time–$end  $service'),
+                    ),
+                    subtitle: notes.isEmpty ? null : Text(notes),
                   ),
-                  subtitle: notes.isEmpty ? null : Text(notes),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
       ],
     );
   }

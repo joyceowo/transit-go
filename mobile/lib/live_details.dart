@@ -352,28 +352,34 @@ class _DepartureListState extends State<_DepartureList> {
             ),
             _SectionBand(widget.title),
             if (visible.isEmpty) const _InfoStrip('本站暫無班次時刻，請返回看板更新。'),
-            Card(
-              child: Column(
-                children: [
-                  for (final row in visible)
-                    ListTile(
-                      leading: Text(
-                        time(row),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.primary,
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
+            if (widget.metro && visible.any((row) => time(row) != '—'))
+              _HourGrid([
+                for (final row in visible)
+                  (time(row), row['destination']?.toString() ?? ''),
+              ], destination: destination == null)
+            else if (visible.isNotEmpty)
+              Card(
+                child: Column(
+                  children: [
+                    for (final row in visible)
+                      ListTile(
+                        leading: Text(
+                          time(row),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
+                        title: Text(row['service'] ?? '班次'),
+                        subtitle: Text(
+                          "往 ${row['destination'] ?? '未提供'} · ${row['platform'] ?? '—'} 月臺",
+                        ),
+                        trailing: Text(row['scheduled'] == null ? '推估' : '表定'),
                       ),
-                      title: Text(row['service'] ?? '班次'),
-                      subtitle: Text(
-                        "往 ${row['destination'] ?? '未提供'} · ${row['platform'] ?? '—'} 月臺",
-                      ),
-                      trailing: Text(row['scheduled'] == null ? '推估' : '表定'),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),

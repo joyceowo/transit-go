@@ -421,7 +421,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
 
   int transferWalk(Json next) {
     if (transferWalkConfirmed) return 0;
-    final previous = onboard ? leg : rides[part - 1];
+    final previous = onboard || part == 0 ? leg : rides[part - 1];
     return legs
         .skip(legs.indexOf(previous) + 1)
         .takeWhile((segment) => !identical(segment, next))
@@ -796,6 +796,29 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     final remains = times.isEmpty
         ? null
         : ((times.last - elapsed) / 60).ceil().clamp(0, 1440);
+    final departure = DateTime.tryParse(leg['depart'] ?? '');
+    final boardingMinutes = departure == null
+        ? null
+        : (departure.difference(DateTime.now()).inSeconds / 60).ceil().clamp(
+            0,
+            1440,
+          );
+    final beforeFirstRide = !onboard && part == 0 && transfer;
+    final firstArrival = beforeFirstRide
+        ? DateTime.tryParse(leg['arrive'] ?? '')
+        : null;
+    final followingDeparture = beforeFirstRide
+        ? DateTime.tryParse(rides[1]['depart'] ?? '')
+        : null;
+    final firstBuffer = firstArrival == null || followingDeparture == null
+        ? null
+        : followingDeparture.difference(firstArrival).inSeconds -
+              transferWalk(rides[1]);
+    final next = connection;
+    final missedWhileWaiting =
+        next != null &&
+        !onboard &&
+        (confirmedMiss || (timeBuffer(next, DateTime.now()) ?? 120) < 60);
     final after = legs
         .skip(legs.indexOf(leg) + 1)
         .takeWhile((l) => !_rideLeg(l))
@@ -887,20 +910,15 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
               const _InfoStrip('已復原上次行程 · 請核對目前站點'),
             if (widget.demo) const _InfoStrip('示範行程 · 可按下一站體驗提醒'),
             if (done) ...[
-              const SizedBox(height: 56),
-              const Icon(Icons.check_circle, color: green, size: 78),
-              const Center(
-                child: Text(
-                  '已抵達目的地',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                ),
-              ),
-              Center(
-                child: Text(
-                  after.isEmpty
-                      ? target
-                      : _name(_points(after.last).last, '終點'),
-                ),
+              _StatePanel(
+                icon: (lateness ?? 0) > 0 ? Icons.schedule : Icons.check,
+                title: '已抵達目的地',
+                detail: after.isEmpty
+                    ? target
+                    : _name(_points(after.last).last, '終點'),
+                status: (lateness ?? 0) > 0
+                    ? _TransitStatus.tight
+                    : _TransitStatus.ready,
               ),
               if (completedAt != null)
                 _InfoStrip(
@@ -966,7 +984,31 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                 ),
               ),
               if (connection case final next?) ...transferWidgets(next),
+              if (firstBuffer != null)
+                _InfoStrip(
+                  firstBuffer < 60
+                      ? '表定轉乘緩衝不足'
+                      : firstBuffer < 120
+                      ? '下一段需快步 · 表定緩衝 ${firstBuffer ~/ 60} 分'
+                      : '下一段接得上 · 表定緩衝 ${firstBuffer ~/ 60} 分',
+                  icon: firstBuffer < 120
+                      ? Icons.warning_amber
+                      : Icons.check_circle_outline,
+                  status: firstBuffer < 60
+                      ? _TransitStatus.missed
+                      : firstBuffer < 120
+                      ? _TransitStatus.tight
+                      : _TransitStatus.ready,
+                ),
               if (!onboard) ...[
+                if (!missedWhileWaiting)
+                  _RideClockCard(
+                    part == 0 ? '表定發車倒數' : '下一段表定發車倒數',
+                    boardingMinutes,
+                    departure == null
+                        ? '請以站牌或月臺資訊為準'
+                        : "${taipei(departure.toIso8601String())} · ${_name(stops.first, '上車站')}",
+                  ),
                 for (final l in before) walkTile(l),
                 if (part > 0)
                   Text("請前往 ${_name(stops.first, '轉乘站')}，確認上車後開始下一段。"),
@@ -1001,11 +1043,12 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 const SizedBox(height: 12),
-                Text(
+                _RideClockCard(
                   atEnd
                       ? '預估到站，請確認現場站名'
                       : "下一站 · ${_name(stops[index + 1], '未提供站名')}",
-                  style: theme.textTheme.headlineSmall,
+                  remains,
+                  '預估至 $target · $source',
                 ),
                 Text(
                   "$source · ${stops.length > 2 ? '剩 ${stops.length - index - 1} 站' : '僅有起訖'}${remains == null ? '' : ' · 預估剩 $remains 分'}",
@@ -1051,20 +1094,30 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       : '依上車時間和站間時刻推算，缺少時刻時平均分配。',
                 ),
                 const Divider(),
-                for (final (i, p) in stops.indexed)
-                  ListTile(
-                    dense: true,
-                    leading: Icon(
-                      i < index
-                          ? Icons.check_circle
-                          : i == index
-                          ? Icons.radio_button_checked
-                          : Icons.circle_outlined,
-                      color: i == index ? teal : null,
-                    ),
-                    title: Text(_name(p, '第 ${i + 1} 站')),
-                    trailing: i == index ? const Text('目前') : null,
+                _SectionBand('本段站序'),
+                Card(
+                  child: Column(
+                    children: [
+                      for (final (i, p) in stops.indexed)
+                        ListTile(
+                          dense: true,
+                          leading: Icon(
+                            i < index
+                                ? Icons.check_circle
+                                : i == index
+                                ? Icons.radio_button_checked
+                                : Icons.circle_outlined,
+                            color: i <= index
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.onSurfaceVariant,
+                            size: 19,
+                          ),
+                          title: Text(_name(p, '第 ${i + 1} 站')),
+                          trailing: i == index ? const Text('目前') : null,
+                        ),
+                    ],
                   ),
+                ),
               ],
             ],
           ],
