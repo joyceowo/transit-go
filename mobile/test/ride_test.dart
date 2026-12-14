@@ -181,6 +181,6 @@ void main() {
     await tap('確認抵達目的地');
     expect(find.text('已抵達目的地'), findsOneWidget);
     await tap('返回首頁');
-    expect(find.text('你每天怎麼通勤？'), findsOneWidget);
+    expect(find.text('找出我的接力'), findsOneWidget);
   });
 }

@@ -833,173 +833,100 @@ Widget _savedPair(
   );
 }
 
-class _RelayMark extends StatelessWidget {
-  const _RelayMark();
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 34,
-    height: 34,
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(9),
-    ),
-    child: CustomPaint(painter: _MarkPainter()),
-  );
-}
-
-class _MarkPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final points = [
-      const Offset(9, 24),
-      const Offset(17, 10),
-      const Offset(25, 21),
-    ];
-    final paint = Paint()
-      ..color = teal
-      ..strokeWidth = 3;
-    canvas.drawLine(points[0], points[1], paint);
-    canvas.drawLine(points[1], points[2], paint);
-    for (var i = 0; i < points.length; i++) {
-      canvas.drawCircle(points[i], 4, paint..color = [green, teal, blue][i]);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_MarkPainter oldDelegate) => false;
+bool _hasRelayRoute(Map<String, Json> shortcuts) {
+  final home = shortcuts['住家'], work = shortcuts['公司'];
+  return home != null && work != null && !samePoint(home, work);
 }
 
 class _RelayHome extends StatelessWidget {
   const _RelayHome({required this.owner});
   final _GreenWayState owner;
 
+  Future<void> _setUpCommute(BuildContext context) async {
+    for (final name in ['住家', '公司']) {
+      final point = owner.shortcuts[name];
+      final home = owner.shortcuts['住家'];
+      if (point != null &&
+          !(name == '公司' && home != null && samePoint(home, point))) {
+        continue;
+      }
+      final selected = await _pickPlace(
+        context,
+        owner,
+        '設定$name',
+        point ?? owner.origin,
+      );
+      if (!context.mounted || selected == null) return;
+      owner.shortcut(name, selected);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final home = owner.shortcuts['住家'], work = owner.shortcuts['公司'];
-    final ready = home != null && work != null && !samePoint(home, work);
-    if (ready) {
+    final shortcuts = owner.shortcuts;
+    if (_hasRelayRoute(shortcuts)) {
       return _Board(
-        key: ValueKey((home, work, owner.preview)),
+        key: ValueKey((shortcuts['住家'], shortcuts['公司'], owner.preview)),
         owner: owner,
         query: owner.preview ? previewQuery : owner.widget.query,
         bus: false,
         relay: true,
       );
     }
+    final theme = Theme.of(context);
     return ListView(
+      padding: const EdgeInsets.only(bottom: 16),
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(18, 10, 18, 48),
-          color: Theme.of(context).appBarTheme.backgroundColor,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '你每天怎麼通勤？',
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '設定住家與公司，查詢每天的通勤路線。',
-                style: const TextStyle(color: Colors.white),
-              ),
-            ],
-          ),
+        const _StationHeader(
+          title: '你每天怎麼通勤？',
+          detail: '填入住家和公司，順搭會找出每一段都接得上的搭法。',
         ),
-        Transform.translate(
-          offset: const Offset(0, -30),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _ShortcutSettings(owner: owner),
-                        FilledButton.icon(
-                          icon: const Icon(Icons.timeline),
-                          label: const Text('找出我的接力'),
-                          onPressed: () async {
-                            for (final name in ['住家', '公司']) {
-                              if (!context.mounted) return;
-                              if (owner.shortcuts[name] != null &&
-                                  !(name == '公司' &&
-                                      home != null &&
-                                      work != null &&
-                                      samePoint(home, work))) {
-                                continue;
-                              }
-                              final point = await _pickPlace(
-                                context,
-                                owner,
-                                '設定$name',
-                                owner.shortcuts[name] ?? owner.origin,
-                              );
-                              if (!context.mounted || point == null) return;
-                              owner.shortcut(name, point);
-                            }
-                          },
-                        ),
-
-                        if (home != null && work != null)
-                          const Text('住家與公司相同，請選擇不同地點。'),
-                      ],
-                    ),
-                  ),
-                ),
-                if (owner.activeRide != null)
-                  ListTile(
-                    leading: const Icon(Icons.navigation),
-                    title: const Text('繼續行程'),
-                    onTap: () => owner.openRide(),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 18, 0, 6),
-                  child: Text(
-                    owner.saved.isEmpty ? '還不想設定？' : '我的收藏',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                for (final key in owner.saved) _savedPair(owner, key),
-                Card(
-                  child: Column(
-                    children: [
-                      ListTile(
-                        leading: const Icon(Icons.swap_vert),
-                        title: const Text('先規劃一條路線'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () =>
-                            owner.route(owner.origin, owner.destination),
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.radar),
-                        title: const Text('查看即時到站'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => owner.selectTab(1),
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.info_outline),
-                        title: const Text('什麼是接力？'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _relayHelp(context),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+        Stack(
+          children: [
+            ColoredBox(
+              color: owner.dark ? _relayDarkBar : teal,
+              child: const SizedBox(height: 44, width: double.infinity),
             ),
-          ),
+            Card(
+              margin: const EdgeInsets.symmetric(horizontal: 12),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _ShortcutSettings(owner: owner, compact: true),
+                    if (shortcuts['住家'] != null && shortcuts['公司'] != null)
+                      const Text('住家與公司相同，請選擇不同地點。'),
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      icon: const Icon(Icons.alt_route),
+                      label: const Text('找出我的接力'),
+                      onPressed: () => _setUpCommute(context),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
+        const _SectionBand('還不想設定？'),
+        ListTile(
+          leading: const Icon(Icons.swap_vert),
+          title: const Text('先規劃一條路線'),
+          onTap: () => owner.selectTab(0),
+        ),
+        ListTile(
+          leading: const Icon(Icons.info_outline),
+          title: const Text('什麼是接力？'),
+          onTap: () => _relayHelp(context),
+        ),
+        if (owner.saved.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 18, 0, 6),
+            child: Text('我的收藏', style: theme.textTheme.titleMedium),
+          ),
+          for (final key in owner.saved) _savedPair(owner, key),
+        ],
       ],
     );
   }
@@ -1007,7 +934,10 @@ class _RelayHome extends StatelessWidget {
 
 void _relayHelp(BuildContext context) {
   _open(context, '什麼是接力？', [
-    const _PageHero('把公車、臺鐵、捷運接成一條路', '依搭乘順序查看每一段，確認何時下車、在哪裡轉乘。'),
+    const _StationHeader(
+      title: '公車、臺鐵、捷運\n接成一條路',
+      detail: '看每一段的即時到站時間，就知道下一班接不接得上。',
+    ),
     const _SectionBand('轉乘之間會看到三種結論'),
     for (final entry in [
       (Icons.check_circle_outline, '接得上', '步行至上車點後，發車前仍有緩衝時間。'),

@@ -1,0 +1,1143 @@
+part of 'main.dart';
+
+const _relayDarkBar = Color(0xff0b2428);
+
+class _RelayBrand extends StatelessWidget {
+  const _RelayBrand({required this.configured, this.location});
+
+  final bool configured;
+  final String? location;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Container(
+        width: 28,
+        height: 28,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(7),
+        ),
+        child: const CustomPaint(painter: _RelayMark()),
+      ),
+      const SizedBox(width: 8),
+      const Text('順搭', style: TextStyle(fontWeight: FontWeight.w900)),
+      if (configured && location != null) ...[
+        const SizedBox(width: 12),
+        const Icon(Icons.location_on_outlined, size: 18),
+        const SizedBox(width: 3),
+        Flexible(
+          child: Text(
+            location!,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Color(0xffddf3f3), fontSize: 12),
+          ),
+        ),
+      ],
+    ],
+  );
+}
+
+class _StationHeader extends StatelessWidget {
+  const _StationHeader({
+    required this.title,
+    required this.detail,
+    this.time,
+    this.arrived = false,
+    this.showMaster = true,
+  });
+
+  final String title;
+  final String detail;
+  final String? time;
+  final bool arrived;
+  final bool showMaster;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final background = arrived
+        ? (dark ? const Color(0xff11341f) : const Color(0xffdff2e5))
+        : (dark ? _relayDarkBar : teal);
+    return ColoredBox(
+      color: background,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 8, 14, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (arrived)
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.check,
+                            size: 18,
+                            color: dark ? const Color(0xff66d08e) : green,
+                          ),
+                          const SizedBox(width: 4),
+                          const Flexible(
+                            child: Text(
+                              '已抵達目的地',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          if (time != null)
+                            TextSpan(
+                              text: time,
+                              style: const TextStyle(fontSize: 39),
+                            ),
+                          TextSpan(text: time == null ? title : ' $title'),
+                        ],
+                      ),
+                      style: TextStyle(
+                        fontSize: time == null ? 22 : 19,
+                        height: 1.2,
+                        fontWeight: FontWeight.w900,
+                        color: arrived
+                            ? Theme.of(context).colorScheme.onSurface
+                            : Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      detail,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: arrived
+                            ? Theme.of(context).colorScheme.onSurfaceVariant
+                            : const Color(0xffddf3f3),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (showMaster)
+              Image.asset(
+                'assets/mascot/station_master.png',
+                width: MediaQuery.sizeOf(context).width < 360 ? 76 : 98,
+                fit: BoxFit.contain,
+                excludeFromSemantics: true,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RelayMark extends CustomPainter {
+  const _RelayMark();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 46, size.height / 46);
+    final path = Path()
+      ..moveTo(12, 33)
+      ..lineTo(23, 13)
+      ..lineTo(34, 28);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = teal
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..strokeJoin = StrokeJoin.round,
+    );
+    for (final (x, y, color) in const [
+      (12.0, 33.0, green),
+      (23.0, 13.0, teal),
+      (34.0, 28.0, blue),
+    ]) {
+      canvas.drawCircle(Offset(x, y), 5.2, Paint()..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RelayMark oldDelegate) => false;
+}
+
+class _RelayNavigation extends StatelessWidget {
+  const _RelayNavigation({required this.relay, required this.child});
+
+  final bool relay;
+  final NavigationBar child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!relay) return child;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.outlineVariant)),
+      ),
+      child: Stack(
+        children: [
+          NavigationBarTheme(
+            data: theme.navigationBarTheme.copyWith(
+              height: 58,
+              indicatorColor: Colors.transparent,
+              iconTheme: WidgetStateProperty.resolveWith(
+                (states) => IconThemeData(
+                  size: 21,
+                  color: states.contains(WidgetState.selected)
+                      ? colors.primary
+                      : colors.onSurfaceVariant,
+                ),
+              ),
+              labelTextStyle: WidgetStateProperty.resolveWith(
+                (states) => TextStyle(
+                  fontSize: 12,
+                  color: states.contains(WidgetState.selected)
+                      ? colors.primary
+                      : colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            child: child,
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Center(
+                      heightFactor: 1,
+                      child: Container(
+                        height: 3,
+                        width: 32,
+                        decoration: BoxDecoration(
+                          color: colors.primary,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Spacer(flex: 4),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+extension on _BoardState {
+  Widget relayDashboard(List<Json> rows) {
+    final row = rows.elementAtOrNull(relayCandidate);
+    final updated = row?['catchability']?['updatedAt'];
+    final updatedAt = updated is String ? DateTime.tryParse(updated) : null;
+    final expired =
+        stale ||
+        (updatedAt != null &&
+            DateTime.now().difference(updatedAt).inSeconds > 90);
+    final arrival = switch (row?['arrival']) {
+      final String value => taipei(value),
+      _ => row?['estimatedArrivalTime'] as String?,
+    };
+    final minutes = row?['totalDurationMinutes'];
+    final owner = widget.owner;
+    final colors = Theme.of(context).colorScheme;
+    final bar = owner.dark ? _relayDarkBar : teal;
+    final demo = data?['source'] == 'Demo' || row?['demo'] == true;
+    final destinationName = returningHome ? '住家' : '公司';
+
+    return RefreshIndicator(
+      onRefresh: load,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 16),
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          ColoredBox(
+            color: bar,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 5,
+                    children: [
+                      for (final (home, name, icon) in const [
+                        (false, '上班', Icons.work_outline),
+                        (true, '回家', Icons.home_outlined),
+                      ])
+                        _RelayDirection(
+                          icon: icon,
+                          label: name,
+                          selected: returningHome == home,
+                          onPressed: () {
+                            if (returningHome == home) return;
+                            owner.selectRelayDirection(home);
+                            final previous = origin;
+                            origin = destination;
+                            destination = previous;
+                            load();
+                          },
+                        ),
+                      _RelayDirection(
+                        icon: Icons.add,
+                        label: '新增',
+                        onPressed: () => owner.selectTab(0),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          _StationHeader(
+            time: arrival,
+            title: arrival == null
+                ? '我的接力'
+                : returningHome
+                ? '抵達住家'
+                : '抵達公司',
+            detail: [
+              if (expired) '資料延遲 · 請下拉更新',
+              if (demo) '示範資料',
+              if (minutes != null) '全程 $minutes 分',
+              "${origin['label']} → ${destination['label']}",
+            ].join(' · '),
+            showMaster:
+                row != null &&
+                !expired &&
+                error == null &&
+                !const {
+                  'TIGHT',
+                  'MISSED',
+                }.contains(row['catchability']?['status']),
+          ),
+          Stack(
+            children: [
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 50,
+                child: ColoredBox(color: bar),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Material(
+                  elevation: 1,
+                  shadowColor: colors.outlineVariant,
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  clipBehavior: Clip.antiAlias,
+                  child: switch (row) {
+                    final Json candidate => _RelayJourney(
+                      row: candidate,
+                      destinationName: destinationName,
+                      destinationLabel: destination['label'] as String,
+                      stale: expired,
+                      demo: demo,
+                      onDetails: () => _showDirect(
+                        context,
+                        candidate,
+                        origin,
+                        destination,
+                        owner.speed,
+                        demo,
+                      ),
+                      onStart: (legs) => owner.openRide(legs: legs, demo: demo),
+                      onChange: () => chooseRelay(rows),
+                      onRefresh: load,
+                    ),
+                    _ when error != null => ListTile(
+                      title: Text(error!),
+                      trailing: IconButton(
+                        tooltip: '重新載入',
+                        onPressed: load,
+                        icon: const Icon(Icons.refresh),
+                      ),
+                    ),
+                    _ when data == null => const Padding(
+                      padding: EdgeInsets.all(18),
+                      child: LinearProgressIndicator(),
+                    ),
+                    _ => _StatePanel(
+                      icon: Icons.alt_route,
+                      title: '查無符合條件的路線',
+                      detail: '可以調整起訖點、時間或運具再搜尋。',
+                      action: FilledButton.tonal(
+                        onPressed: () => owner.route(origin, destination),
+                        child: const Text('調整搜尋條件'),
+                      ),
+                    ),
+                  },
+                ),
+              ),
+            ],
+          ),
+          if (owner.saved.isNotEmpty) ...[
+            const _SectionBand('其他接力'),
+            for (final key in owner.saved)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: _savedPair(owner, key),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> chooseRelay(List<Json> rows) async {
+    final owner = widget.owner;
+    if (rows.length < 2) {
+      owner.route(origin, destination);
+      return;
+    }
+    final requestVersion = version;
+    final options = rows.map((row) {
+      final time = row['arrival'];
+      final name = row['routeTitle'] ?? '接力方案';
+      return time is String ? '${taipei(time)} 抵達 · $name' : '$name';
+    }).toList();
+    final selected = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (sheetContext) => ListView(
+        shrinkWrap: true,
+        children: [
+          const ListTile(title: Text('換一班')),
+          for (final (index, label) in [...options, '查看其他班次'].indexed)
+            ListTile(
+              title: Text(label),
+              selected: index == relayCandidate,
+              onTap: () => Navigator.pop(sheetContext, index),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || version != requestVersion || selected == null) return;
+    if (selected == rows.length) {
+      owner.route(origin, destination);
+    } else {
+      selectRelayCandidate(selected);
+    }
+  }
+}
+
+class _RelayDirection extends StatelessWidget {
+  const _RelayDirection({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.selected = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: selected,
+    child: TextButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 15),
+      label: Text(label),
+      style: TextButton.styleFrom(
+        foregroundColor: selected
+            ? const Color(0xff00585f)
+            : const Color(0xffddf3f3),
+        backgroundColor: selected ? Colors.white : Colors.transparent,
+        side: selected
+            ? BorderSide.none
+            : const BorderSide(color: Colors.white38),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        minimumSize: const Size(0, 35),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      ),
+    ),
+  );
+}
+
+enum _RelayStatus {
+  ready('接得上', Icons.check),
+  tight('需快步', Icons.schedule),
+  missed('接不上', Icons.close),
+  unknown('待確認', Icons.info_outline);
+
+  const _RelayStatus(this.label, this.icon);
+  final String label;
+  final IconData icon;
+
+  (Color, Color) palette(ColorScheme colors) {
+    final dark = colors.brightness == Brightness.dark;
+    return switch (this) {
+      ready =>
+        dark
+            ? (const Color(0xff66d08e), const Color(0xff11341f))
+            : (const Color(0xff177a42), const Color(0xffdff2e5)),
+      tight =>
+        dark
+            ? (const Color(0xfff4b95e), const Color(0xff39290b))
+            : (const Color(0xff935000), const Color(0xffffefd3)),
+      missed => (colors.error, colors.errorContainer),
+      unknown => (colors.onSurfaceVariant, colors.surfaceContainerLow),
+    };
+  }
+}
+
+_RelayStatus _relayMargin(int? buffer) => switch (buffer) {
+  null => _RelayStatus.unknown,
+  < 0 => _RelayStatus.missed,
+  < 3 => _RelayStatus.tight,
+  _ => _RelayStatus.ready,
+};
+
+class _RelayJourney extends StatelessWidget {
+  const _RelayJourney({
+    required this.row,
+    required this.destinationName,
+    required this.destinationLabel,
+    required this.stale,
+    required this.demo,
+    required this.onDetails,
+    required this.onStart,
+    required this.onChange,
+    required this.onRefresh,
+  });
+
+  final Json row;
+  final String destinationName, destinationLabel;
+  final bool stale, demo;
+  final VoidCallback onDetails, onChange, onRefresh;
+  final ValueChanged<List<Json>> onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final legs = (row['legs'] as List? ?? const []).whereType<Json>().toList();
+    final rides = [
+      for (final (i, leg) in legs.indexed)
+        if (_rideLeg(leg)) i,
+    ];
+    final minutes = row['totalDurationMinutes'];
+    if (rides.isEmpty) return directJourney();
+
+    final checks = {
+      for (final check
+          in (row['legChecks'] as List? ?? const []).whereType<Json>())
+        check['legIndex']: check,
+    };
+    final now = DateTime.now();
+    final margins = <int>[];
+    final walkTimes = <int>[];
+    final statuses = <_RelayStatus>[];
+    for (final (i, index) in rides.indexed) {
+      final previous = i == 0 ? null : rides[i - 1];
+      final walk = _walkBetween(legs, (previous ?? -1) + 1, index);
+      final scheduledStart = DateTime.parse(row['departure']);
+      final start = previous == null
+          ? (now.isAfter(scheduledStart) ? now : scheduledStart)
+          : DateTime.parse(legs[previous]['arrive']);
+      final buffer = DateTime.parse(
+        legs[index]['depart'],
+      ).difference(start.add(walk));
+      final margin = buffer.isNegative ? -1 : buffer.inMinutes;
+      margins.add(margin);
+      walkTimes.add(walk.inMinutes);
+      statuses.add(
+        checks[index]?['status'] == 'SUSPENDED'
+            ? _RelayStatus.missed
+            : stale
+            ? _RelayStatus.unknown
+            : _relayMargin(margin),
+      );
+    }
+    final blocked = checks.values.any(
+      (check) => check['status'] == 'SUSPENDED',
+    );
+    final status = blocked
+        ? _RelayStatus.missed
+        : statuses.reduce((a, b) => a.index > b.index ? a : b);
+    final needsRefresh = stale || status == _RelayStatus.missed;
+    final smallest = margins.reduce((a, b) => a < b ? a : b);
+    final title = switch (status) {
+      _RelayStatus.ready => '${rides.length} 段都接得上',
+      _RelayStatus.tight => '部分班次時間緊迫',
+      _RelayStatus.missed => blocked ? '行程包含停駛班次' : '有班次可能接不上',
+      _RelayStatus.unknown => '班次狀態待更新',
+    };
+    final detail = switch (status) {
+      _RelayStatus.ready || _RelayStatus.tight => '依表定時間估算 · 最少緩衝 $smallest 分',
+      _RelayStatus.missed => '請換一班或重新查詢',
+      _RelayStatus.unknown => '資料延遲 · 請下拉更新',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _RelayVerdict(status: status, title: title, detail: detail),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          child: Column(
+            children: [
+              for (final (i, index) in rides.indexed) ...[
+                if (i > 0)
+                  _RelayLink(
+                    walk: walkTimes[i],
+                    margin: stale || checks[index]?['status'] == 'SUSPENDED'
+                        ? null
+                        : margins[i],
+                    status: statuses[i],
+                  ),
+                _RelayStop(
+                  number: i + 1,
+                  leg: legs[index],
+                  walk: i == 0 ? walkTimes[i] : 0,
+                  trainNo: checks[index]?['trainNo'] as String?,
+                  note: switch (checks[index]?['status']) {
+                    'SUSPENDED' => '停駛',
+                    'UNVERIFIED' => '營運待確認',
+                    _ when i == 0 && !stale && margins[i] < 0 => '可能趕不上',
+                    _ => '表定發車',
+                  },
+                ),
+              ],
+              _RelayLink(
+                walk: _walkBetween(legs, rides.last + 1, legs.length).inMinutes,
+              ),
+              _RelayArrival(
+                name: destinationName,
+                label: destinationLabel,
+                time: taipei(row['arrival']),
+                minutes: minutes as int?,
+              ),
+            ],
+          ),
+        ),
+        _RelayActions(
+          onPrimary: blocked
+              ? null
+              : needsRefresh
+              ? onRefresh
+              : () => onStart(legs),
+          icon: needsRefresh ? Icons.refresh : Icons.navigation_outlined,
+          label: blocked
+              ? '班次停駛'
+              : needsRefresh
+              ? '更新資料'
+              : '開始導引',
+          onChange: onChange,
+        ),
+      ],
+    );
+  }
+
+  Duration _walkBetween(List<Json> legs, int start, int end) {
+    var total = Duration.zero;
+    for (var i = start; i < end; i++) {
+      final leg = legs[i];
+      if (leg['mode'] == 'WALK') {
+        total += DateTime.parse(
+          leg['arrive'],
+        ).difference(DateTime.parse(leg['depart']));
+      }
+    }
+    return total;
+  }
+
+  Widget directJourney() {
+    final info = row['catchability'] as Json? ?? const {};
+    final stop = row['boardingStop'] as Json? ?? const {};
+    final bus = row['badgeType'] == 'BUS_DIRECT';
+    final status = switch (stale ? 'STALE' : info['status']) {
+      'CATCHABLE' => _RelayStatus.ready,
+      'TIGHT' => _RelayStatus.tight,
+      'MISSED' => _RelayStatus.missed,
+      _ => _RelayStatus.unknown,
+    };
+    final etaSeconds = info['etaSeconds'] as int?;
+    final eta =
+        info['recommendedEtaMinutes'] as int? ??
+        (etaSeconds == null ? null : (etaSeconds / 60).ceil());
+    final arrival = row['estimatedArrivalTime'] as String?;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _RelayVerdict(
+          status: status,
+          title: status.label,
+          detail: stale
+              ? '資料延遲 · 請下拉更新'
+              : info['note'] as String? ?? '請以現場資訊為準',
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          child: Column(
+            children: [
+              _RelayStop(
+                number: 1,
+                leg: {
+                  'mode': bus ? 'BUS' : 'METRO',
+                  'name': row['routeTitle'],
+                  'from': stop['name'],
+                },
+                walk: stop['walkMinutes'] as int? ?? 0,
+                time: stale || eta == null ? '—' : '$eta 分',
+                note: stale
+                    ? '資料延遲'
+                    : eta == null
+                    ? '候車時間未提供'
+                    : '預估到站',
+              ),
+              _RelayLink(
+                walk:
+                    (row['alightingStop'] as Json?)?['walkMinutes'] as int? ??
+                    0,
+              ),
+              _RelayArrival(
+                name: destinationName,
+                label: destinationLabel,
+                time: arrival,
+                minutes: row['totalDurationMinutes'] as int?,
+              ),
+            ],
+          ),
+        ),
+        _RelayActions(
+          onPrimary: stale
+              ? onRefresh
+              : row['waypoints'] is List
+              ? onDetails
+              : null,
+          icon: stale ? Icons.refresh : Icons.route_outlined,
+          label: stale ? '更新資料' : '逐站詳情',
+          onChange: onChange,
+        ),
+      ],
+    );
+  }
+}
+
+class _RelayVerdict extends StatelessWidget {
+  const _RelayVerdict({
+    required this.status,
+    required this.title,
+    required this.detail,
+  });
+
+  final _RelayStatus status;
+  final String title, detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final (foreground, background) = status.palette(colors);
+    return ColoredBox(
+      color: background,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 17,
+              backgroundColor: foreground,
+              foregroundColor: colors.surface,
+              child: Icon(status.icon, size: 18),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: foreground,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 17,
+                    ),
+                  ),
+                  Text(
+                    detail,
+                    style: TextStyle(color: colors.onSurface, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RelayStop extends StatelessWidget {
+  const _RelayStop({
+    required this.number,
+    required this.leg,
+    required this.walk,
+    required this.note,
+    this.time,
+    this.trainNo,
+  });
+
+  final int number, walk;
+  final Json leg;
+  final String note;
+  final String? time, trainNo;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final (tone, icon) = switch (leg['mode']) {
+      'BUS' => (const Color(0xff3f565c), Icons.directions_bus_filled_outlined),
+      'TRA' => (const Color(0xff1f3b63), Icons.train_outlined),
+      _ => (const Color(0xff0075bd), Icons.subway_outlined),
+    };
+    final line = leg['name'] as String? ?? '';
+    final numberLabel = trainNo ?? leg['serviceNumber'] as String? ?? '';
+    final service =
+        leg['mode'] == 'TRA' &&
+            numberLabel.isNotEmpty &&
+            !line.contains(numberLabel)
+        ? '$line $numberLabel'.trim()
+        : line;
+    final headsign = leg['headsign'] as String? ?? '';
+    final station = leg['from'] as String?;
+    return _RelayTimelineRow(
+      tone: tone,
+      marker: Text(
+        '$number',
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      time: time ?? taipei(leg['depart']),
+      note: note,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 3,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                decoration: BoxDecoration(
+                  color: tone,
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 13, color: Colors.white),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        service.isEmpty ? '搭乘' : service,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (headsign.isNotEmpty)
+                Text(
+                  '往 $headsign',
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text.rich(
+            TextSpan(
+              text: station == null || station.isEmpty ? '上車站' : station,
+              children: [
+                if (walk > 0)
+                  TextSpan(
+                    text: '  步行 $walk 分',
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+              ],
+            ),
+            style: TextStyle(
+              color: colors.onSurface,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RelayTimelineRow extends StatelessWidget {
+  const _RelayTimelineRow({
+    required this.tone,
+    required this.marker,
+    required this.child,
+    this.time,
+    this.note,
+    this.end = false,
+  });
+
+  final Color tone;
+  final Widget marker, child;
+  final String? time, note;
+  final bool end;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Stack(
+      children: [
+        if (!end)
+          Positioned(
+            top: 29,
+            bottom: 0,
+            left: 12,
+            width: 3,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: tone,
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 27,
+                height: 27,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
+                child: marker,
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: child),
+              if (time != null || note != null) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  flex: 0,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 91),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (time != null)
+                          Text(
+                            time!,
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              color: colors.onSurface,
+                              fontSize: 23,
+                              fontWeight: FontWeight.w900,
+                              height: 1.1,
+                            ),
+                          ),
+                        if (note != null)
+                          Text(
+                            note!,
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              color: colors.onSurfaceVariant,
+                              fontSize: 12,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RelayLink extends StatelessWidget {
+  const _RelayLink({required this.walk, this.margin, this.status});
+
+  final int walk;
+  final int? margin;
+  final _RelayStatus? status;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final verdict = status;
+    final (foreground, background) =
+        verdict?.palette(colors) ?? (colors.onSurfaceVariant, colors.surface);
+    return Stack(
+      children: [
+        Positioned(
+          left: 12,
+          top: 0,
+          bottom: 0,
+          width: 3,
+          child: CustomPaint(painter: _RelayDots(colors.onSurfaceVariant)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(39, 7, 0, 9),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (verdict != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: background,
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Text(
+                    '${verdict.label}${margin != null && margin! >= 0 ? ' · 緩衝 $margin 分' : ''}',
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              if (walk > 0)
+                Text(
+                  '步行 $walk 分',
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RelayDots extends CustomPainter {
+  const _RelayDots(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    for (var y = 3.0; y < size.height; y += 6) {
+      canvas.drawCircle(Offset(size.width / 2, y), 1.35, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RelayDots oldDelegate) => oldDelegate.color != color;
+}
+
+class _RelayArrival extends StatelessWidget {
+  const _RelayArrival({
+    required this.name,
+    required this.label,
+    required this.time,
+    required this.minutes,
+  });
+
+  final String name, label;
+  final String? time;
+  final int? minutes;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return _RelayTimelineRow(
+      tone: colors.onSurface,
+      marker: Icon(Icons.flag_outlined, size: 15, color: colors.surface),
+      time: time,
+      note: minutes == null
+          ? (time == null ? '抵達時間未提供' : null)
+          : '共 $minutes 分',
+      end: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            name,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          if (name != label)
+            Text(
+              label,
+              style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RelayActions extends StatelessWidget {
+  const _RelayActions({
+    required this.onPrimary,
+    required this.icon,
+    required this.label,
+    required this.onChange,
+  });
+
+  final VoidCallback? onPrimary;
+  final IconData icon;
+  final String label;
+  final VoidCallback onChange;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+    child: Row(
+      children: [
+        Expanded(
+          child: FilledButton.icon(
+            onPressed: onPrimary,
+            icon: Icon(icon, size: 18),
+            label: Text(label),
+          ),
+        ),
+        const SizedBox(width: 10),
+        FilledButton.tonal(onPressed: onChange, child: const Text('換一班')),
+      ],
+    ),
+  );
+}

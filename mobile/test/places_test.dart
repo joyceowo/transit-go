@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:greenway/main.dart';
@@ -70,15 +71,43 @@ void main() {
     expect(last!['origin']['lat'], 25.05);
   });
   testWidgets('住家、公司設定與回家捷徑', (t) async {
-    await t.pumpWidget(const GreenWay(query: previewQuery));
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    Json? requested;
+    await t.pumpWidget(
+      GreenWay(
+        query: (path, body) {
+          requested = body;
+          return previewQuery(path, body);
+        },
+      ),
+    );
     await t.pumpAndSettle();
-    await tap(t, find.text('我的'));
+    const mark = AssetImage('assets/mascot/station_master.png');
+    expect(find.image(mark), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    await tap(t, find.byTooltip('什麼是接力？'));
+    expect(find.text('接得上'), findsOneWidget);
+    expect(find.image(mark), findsOneWidget);
+    await tap(t, find.byType(BackButton));
+    await tap(t, find.text('找出我的接力'));
     for (final name in ['住家', '公司']) {
-      await tap(t, find.text(name));
+      expect(find.text('設定$name'), findsOneWidget);
       await tap(t, find.text(name == '住家' ? '西門' : '南京復興'));
     }
-    await tap(t, find.text('接力'));
-    expect(find.text('西門 → 南京復興'), findsOneWidget);
+    expect(find.textContaining('西門 → 南京復興'), findsOneWidget);
+    expect(find.text('開始導引'), findsOneWidget);
+    await tap(t, find.text('回家'));
+    expect(requested!['origin']['label'], '南京復興');
+    expect(requested!['destination']['label'], '西門');
+    expect(find.textContaining('南京復興 → 西門'), findsOneWidget);
+    await tap(t, find.text('上班'));
+    await tap(t, find.text('換一班'));
+    await tap(t, find.textContaining('抵達 · 公車'));
+    expect(find.textContaining('全程 31 分'), findsOneWidget);
+    await tap(t, find.text('換一班'));
     await tap(t, find.text('查看其他班次'));
     expect(find.text('南京復興'), findsWidgets);
     await tap(t, find.text('我的'));
@@ -88,11 +117,90 @@ void main() {
     await tap(t, find.byTooltip('回家'));
     expect(find.text('西門'), findsWidgets);
   });
+  testWidgets('接力首頁依查詢結果排列三段交通、步行及抵達時間', (t) async {
+    t.view.physicalSize = const Size(360, 800);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    SharedPreferences.setMockInitialValues({
+      '住家': jsonEncode(place('測試住家', 25.04, 121.50)),
+      '公司': jsonEncode(place('測試公司', 25.03, 121.56)),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final start = DateTime.now().toUtc().add(const Duration(minutes: 1));
+    String at(int minutes) =>
+        start.add(Duration(minutes: minutes)).toIso8601String();
+    Json leg(
+      String mode,
+      String name,
+      String from,
+      String to,
+      int depart,
+      int arrive,
+    ) => {
+      'mode': mode,
+      'name': name,
+      'from': from,
+      'to': to,
+      'depart': at(depart),
+      'arrive': at(arrive),
+      'waypoints': [
+        {'name': from},
+        {'name': to},
+      ],
+    };
+
+    await t.pumpWidget(
+      GreenWay(
+        prefs: prefs,
+        query: (path, body) async {
+          expect(path, 'journey/realtime-board');
+          return {
+            'source': 'Tdx',
+            'candidates': [
+              {
+                'badgeType': 'MAAS',
+                'routeTitle': '三段接力',
+                'departure': at(0),
+                'arrival': at(37),
+                'totalDurationMinutes': 37,
+                'legs': [
+                  leg('WALK', '步行', '住家', '候車站', 0, 2),
+                  leg('BUS', '測試公車', '候車站', '下車站', 6, 12),
+                  leg('WALK', '步行', '下車站', '上車月臺', 12, 14),
+                  leg('TRA', '測試臺鐵', '上車月臺', '轉乘站', 18, 24),
+                  leg('METRO', '測試捷運', '轉乘站', '捷運出口', 28, 34),
+                  leg('WALK', '步行', '捷運出口', '公司', 34, 37),
+                ],
+                'legChecks': [
+                  {'legIndex': 3, 'status': 'CHECKED', 'trainNo': '4201'},
+                ],
+              },
+            ],
+          };
+        },
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(
+      find.textContaining('${taipei(at(37))} 抵達公司', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('3 段都接得上'), findsOneWidget);
+    expect(find.text('接得上 · 緩衝 4 分'), findsNWidgets(2));
+    expect(find.text('測試臺鐵 4201'), findsOneWidget);
+    await t.ensureVisible(find.text('開始導引'));
+    expect(find.text('共 37 分'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('站牌搜尋、無結果及收藏回看', (t) async {
     await t.pumpWidget(const GreenWay(query: previewQuery));
     await t.pumpAndSettle();
     await tap(t, find.text('即時'));
-    await tap(t, find.text('公車'));
+    await tap(t, find.widgetWithText(ActionChip, '公車'));
     await t.enterText(find.byType(TextField), '找不到');
     await t.pumpAndSettle();
     expect(find.textContaining('查無站點'), findsOneWidget);

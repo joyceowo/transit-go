@@ -910,26 +910,35 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
               const _InfoStrip('已復原上次行程 · 請核對目前站點'),
             if (widget.demo) const _InfoStrip('示範行程 · 可按下一站體驗提醒'),
             if (done) ...[
-              _StatePanel(
-                icon: (lateness ?? 0) > 0 ? Icons.schedule : Icons.check,
-                title: '已抵達目的地',
-                detail: after.isEmpty
-                    ? target
-                    : _name(_points(after.last).last, '終點'),
-                status: (lateness ?? 0) > 0
-                    ? _TransitStatus.tight
-                    : _TransitStatus.ready,
-              ),
-              if (completedAt != null)
+              if ((lateness ?? 0) > 0) ...[
+                _StatePanel(
+                  icon: Icons.schedule,
+                  title: '已抵達目的地',
+                  detail: after.isEmpty
+                      ? target
+                      : _name(_points(after.last).last, '終點'),
+                  status: _TransitStatus.tight,
+                ),
                 _InfoStrip(
-                  "${taipei(completedAt!.toIso8601String())} 抵達${lateness == null
-                      ? ''
-                      : lateness > 0
-                      ? ' · 比原訂晚 $lateness 分鐘'
-                      : ' · 於原訂時間內抵達'}",
+                  "${taipei(completedAt!.toIso8601String())} 抵達 · 比原訂晚 $lateness 分鐘",
                   icon: Icons.flag,
                 ),
-              const SizedBox(height: 16),
+                const SizedBox(height: 16),
+              ] else
+                _StationHeader(
+                  arrived: true,
+                  time: completedAt == null
+                      ? null
+                      : taipei(completedAt!.toIso8601String()),
+                  title: after.isEmpty
+                      ? target
+                      : _name(_points(after.last).last, '終點'),
+                  detail: lateness == null
+                      ? '行程完成'
+                      : lateness == 0
+                      ? '於原訂時間內抵達'
+                      : '比原訂早 ${-lateness} 分鐘',
+                ),
               _Metrics([
                 ('乘車段數', '${rides.length} 段'),
                 ('轉乘', '${rides.length - 1} 次'),

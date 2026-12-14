@@ -372,8 +372,9 @@ class _PickMapState extends State<_PickMap> {
 }
 
 class _ShortcutSettings extends StatelessWidget {
-  const _ShortcutSettings({required this.owner});
+  const _ShortcutSettings({required this.owner, this.compact = false});
   final _GreenWayState owner;
+  final bool compact;
   @override
   Widget build(BuildContext context) => Column(
     children: [
@@ -385,11 +386,13 @@ class _ShortcutSettings extends StatelessWidget {
             color: teal,
           ),
           title: Text(name),
-          subtitle: Text(
-            owner.shortcuts[name]?['label'] ?? '點選設定 · 儲存在此裝置',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          subtitle: compact && owner.shortcuts[name] == null
+              ? null
+              : Text(
+                  owner.shortcuts[name]?['label'] ?? '點選設定 · 儲存在此裝置',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
           onTap: () async {
             final p = await _pickPlace(
               context,
@@ -400,7 +403,7 @@ class _ShortcutSettings extends StatelessWidget {
             if (context.mounted && p != null) owner.shortcut(name, p);
           },
           trailing: owner.shortcuts[name] == null
-              ? const Icon(Icons.chevron_right)
+              ? Icon(compact ? Icons.add : Icons.chevron_right)
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

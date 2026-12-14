@@ -54,7 +54,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('即時'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('公車'));
+    await tester.tap(find.widgetWithText(ActionChip, '公車'));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('307 · 板橋').first);
     await tester.pumpAndSettle();
@@ -93,7 +93,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('即時'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('捷運'));
+    await tester.tap(find.widgetWithText(ActionChip, '捷運'));
     await tester.pumpAndSettle();
     expect(last, 'rail/TRTC/ALL');
     expect(find.text('2 分'), findsOneWidget);
@@ -139,7 +139,7 @@ void main() {
     expect(sort, 'CHEAPEST');
     await tester.tap(find.text('即時'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('公車'));
+    await tester.tap(find.widgetWithText(ActionChip, '公車'));
     await tester.pumpAndSettle();
     expect(find.text('2 分'), findsOneWidget);
     await tester.pump(const Duration(seconds: 91));
@@ -172,7 +172,8 @@ void main() {
 
     await tester.pumpAndSettle();
     await tap('規劃');
-    await tap('全部運具');
+    await tester.tap(find.byTooltip('運具篩選：全部運具'));
+    await tester.pumpAndSettle();
     await tap('僅公車');
     await tap('搜尋路線');
     expect(modes, ['BUS']);

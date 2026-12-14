@@ -25,6 +25,7 @@ part 'network_diagram.dart';
 part 'service_notices.dart';
 part 'official_transit.dart';
 part 'preview.dart';
+part 'relay_home.dart';
 
 const teal = Color(0xff00777f);
 const blue = Color(0xff1763cf);
@@ -235,9 +236,12 @@ class _GreenWayState extends State<GreenWay> {
   void refreshCommute() => setState(() {});
 
   void selectTab(int index) => setState(() => tab = index);
+  void selectRelayDirection(bool home) =>
+      setState(() => relayReturningHome = home);
 
   final recentPlaces = <(Json, Json)>[];
   int tab = const bool.fromEnvironment('BUS_FIRST') ? 1 : 4;
+  bool relayReturningHome = false;
   @override
   Widget build(BuildContext context) {
     final scheme =
@@ -332,27 +336,32 @@ class _GreenWayState extends State<GreenWay> {
       ),
       home: Scaffold(
         appBar: AppBar(
+          shape: tab == 4
+              ? const Border(bottom: BorderSide(color: Colors.white24))
+              : null,
+          scrolledUnderElevation: tab == 4 ? 0 : null,
+          titleSpacing: tab == 4 ? 16 : null,
           title: tab != 4
               ? Text(['路線規劃', '即時看板', '整合路網', '我的通勤'][tab])
-              : const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    children: [
-                      _RelayMark(),
-                      SizedBox(width: 8),
-                      Text(
-                        '順搭 ',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      Text(
-                        'SHUNDA',
-                        style: TextStyle(fontSize: 12, letterSpacing: 2),
-                      ),
-                    ],
-                  ),
+              : _RelayBrand(
+                  configured: _hasRelayRoute(shortcuts),
+                  location:
+                      shortcuts[relayReturningHome ? '公司' : '住家']?['label']
+                          as String?,
                 ),
           actions: [
+            if (tab == 4 && !_hasRelayRoute(shortcuts))
+              IconButton(
+                tooltip: '什麼是接力？',
+                icon: const Icon(Icons.info_outline),
+                onPressed: () => _relayHelp(navigator.currentContext!),
+              ),
+            if (tab == 4)
+              IconButton(
+                tooltip: '搜尋路線',
+                icon: const Icon(Icons.search),
+                onPressed: () => selectTab(0),
+              ),
             if (tab == 4)
               IconButton(
                 tooltip: '營運快訊',
@@ -375,14 +384,15 @@ class _GreenWayState extends State<GreenWay> {
                 onPressed: () => setPreview(false),
                 icon: const Icon(Icons.cloud_sync_outlined),
               ),
-            IconButton(
-              tooltip: '切換深淺色',
-              onPressed: () {
-                setState(() => dark = !dark);
-                widget.prefs?.setBool('dark', dark);
-              },
-              icon: Icon(dark ? Icons.light_mode : Icons.dark_mode_outlined),
-            ),
+            if (tab != 4 || !_hasRelayRoute(shortcuts))
+              IconButton(
+                tooltip: '切換深淺色',
+                onPressed: () {
+                  setState(() => dark = !dark);
+                  widget.prefs?.setBool('dark', dark);
+                },
+                icon: Icon(dark ? Icons.light_mode : Icons.dark_mode_outlined),
+              ),
           ],
         ),
         body: SafeArea(
@@ -410,22 +420,31 @@ class _GreenWayState extends State<GreenWay> {
             ),
           },
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: (tab + 1) % 5,
-          onDestinationSelected: (i) => setState(() => tab = (i + 4) % 5),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.timeline), label: '接力'),
-            NavigationDestination(
-              icon: Icon(Icons.route_outlined),
-              label: '規劃',
-            ),
-            NavigationDestination(icon: Icon(Icons.radar), label: '即時'),
-            NavigationDestination(icon: Icon(Icons.map_outlined), label: '路線'),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              label: '我的',
-            ),
-          ],
+        bottomNavigationBar: _RelayNavigation(
+          relay: tab == 4,
+          child: NavigationBar(
+            selectedIndex: (tab + 1) % 5,
+            onDestinationSelected: (i) => setState(() => tab = (i + 4) % 5),
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.hub_outlined),
+                label: '接力',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.route_outlined),
+                label: '規劃',
+              ),
+              NavigationDestination(icon: Icon(Icons.radar), label: '即時'),
+              NavigationDestination(
+                icon: Icon(Icons.map_outlined),
+                label: '路線',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.person_outline),
+                label: '我的',
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -462,13 +481,16 @@ class _BoardState extends State<_Board> {
     {'label': '南港車站', 'lat': 25.052, 'lng': 121.607},
   ];
   late Json origin = widget.relay
-          ? widget.owner.shortcuts['住家']!
+          ? widget.owner.shortcuts[returningHome ? '公司' : '住家']!
           : widget.owner.origin,
       destination = widget.relay
-          ? widget.owner.shortcuts['公司']!
+          ? widget.owner.shortcuts[returningHome ? '住家' : '公司']!
           : widget.owner.destination;
   bool showingResults = false;
-  bool returningHome = false;
+  bool get returningHome => widget.owner.relayReturningHome;
+  int relayCandidate = 0;
+  void selectRelayCandidate(int index) =>
+      setState(() => relayCandidate = index);
   int filter = 0;
   String timeMode = 'now', pattern = '';
   DateTime? planned;
@@ -582,6 +604,7 @@ class _BoardState extends State<_Board> {
       data = null;
       error = null;
       stale = false;
+      relayCandidate = 0;
     });
     try {
       final result = allBoards
@@ -700,8 +723,16 @@ class _BoardState extends State<_Board> {
                 selected: !favoritesOnly,
                 onSelected: (_) => setState(() => favoritesOnly = false),
               ),
-              for (final (i, label) in ['公車', '捷運', '臺鐵'].indexed)
-                ActionChip(label: Text(label), onPressed: () => changeBoard(i)),
+              for (final (i, (label, icon)) in const [
+                ('公車', Icons.directions_bus_outlined),
+                ('捷運', Icons.subway_outlined),
+                ('臺鐵', Icons.train_outlined),
+              ].indexed)
+                ActionChip(
+                  avatar: Icon(icon),
+                  label: Text(label),
+                  onPressed: () => changeBoard(i),
+                ),
               ChoiceChip(
                 label: const Text('收藏'),
                 selected: favoritesOnly,
@@ -880,6 +911,7 @@ class _BoardState extends State<_Board> {
 
   Widget controls() {
     final key = pairKey(origin, destination);
+    final modes = ['全部運具', '僅公車', '僅軌道'];
     return Row(
       children: [
         if (data?['source'] != 'Demo' ||
@@ -891,13 +923,19 @@ class _BoardState extends State<_Board> {
               icon: const Icon(Icons.schedule, size: 16),
               label: Text(planningTimeLabel),
             ),
+          )
+        else
+          const Spacer(),
+        IconButton(
+          tooltip: '運具篩選：${modes[filter]}',
+          icon: Icon(
+            [
+              Icons.tune,
+              Icons.directions_bus_outlined,
+              Icons.train_outlined,
+            ][filter],
           ),
-        Expanded(
-          child: TextButton.icon(
-            onPressed: chooseMode,
-            icon: const Icon(Icons.tune, size: 16),
-            label: Text(['全部運具', '僅公車', '僅軌道'][filter]),
-          ),
+          onPressed: chooseMode,
         ),
         IconButton(
           tooltip: '交換起訖點',
@@ -1319,153 +1357,7 @@ class _BoardState extends State<_Board> {
           )
           .toList();
     }
-    if (widget.relay) {
-      final first = rows.firstOrNull;
-      final arrival = first?['arrival'];
-      return RefreshIndicator(
-        onRefresh: load,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            Container(
-              color: Theme.of(context).appBarTheme.backgroundColor,
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 44),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final (value, name) in [(false, '上班'), (true, '回家')])
-                        ChoiceChip(
-                          label: Text(name),
-                          selected: value == returningHome,
-                          onSelected: (_) {
-                            if (value == returningHome) return;
-                            returningHome = value;
-                            final previous = origin;
-                            origin = destination;
-                            destination = previous;
-                            load();
-                          },
-                        ),
-                    ],
-                  ),
-                  Text(
-                    "${origin['label']} → ${destination['label']}",
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                  Text(
-                    arrival is String
-                        ? '預計 ${taipei(arrival)} ${returningHome ? '到家' : '到公司'}'
-                        : '我的通勤接力',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 26,
-                    ),
-                  ),
-                  if (result != null)
-                    Text(
-                      result['source'] == 'Demo'
-                          ? '示範資料 · 僅供功能驗證'
-                          : stale
-                          ? '資料延遲 · 請下拉更新'
-                          : '通勤路線 · 下拉更新',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                ],
-              ),
-            ),
-            Transform.translate(
-              offset: const Offset(0, -26),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (error != null)
-                      Card(
-                        child: ListTile(
-                          title: Text(error!),
-                          trailing: IconButton(
-                            tooltip: '重新載入',
-                            onPressed: load,
-                            icon: const Icon(Icons.refresh),
-                          ),
-                        ),
-                      )
-                    else if (result == null)
-                      const LinearProgressIndicator()
-                    else if (first == null)
-                      _StatePanel(
-                        icon: Icons.alt_route,
-                        title: '查無符合條件的路線',
-                        detail: '可以調整起訖點、時間或運具再搜尋。',
-                        action: FilledButton.tonal(
-                          onPressed: () =>
-                              widget.owner.route(origin, destination),
-                          child: const Text('調整搜尋條件'),
-                        ),
-                      )
-                    else if (first['badgeType'] == 'MAAS') ...[
-                      Card(
-                        child: Column(
-                          children: [
-                            ListTile(
-                              leading: const _ModeIcon(Icons.timeline),
-                              title: Text(first['routeTitle']),
-                              subtitle: Text(
-                                "全程 ${first['totalDurationMinutes']} 分 · 步行 ${first['walkMeters']} m",
-                              ),
-                            ),
-                            const Divider(height: 1),
-                            for (final leg
-                                in (first['legs'] as List).cast<Json>().where(
-                                  _rideLeg,
-                                ))
-                              ListTile(
-                                leading: _ModeIcon(
-                                  leg['mode'] == 'BUS'
-                                      ? Icons.directions_bus
-                                      : Icons.train,
-                                  rail: leg['mode'] != 'BUS',
-                                ),
-                                title: Text(leg['name']),
-                                subtitle: Text("${leg['from']} → ${leg['to']}"),
-                                trailing: Text(taipei(leg['depart'])),
-                              ),
-                            Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: FilledButton.icon(
-                                icon: const Icon(Icons.navigation_outlined),
-                                label: const Text('開始導引'),
-                                onPressed: () => widget.owner.openRide(
-                                  legs: (first['legs'] as List).cast<Json>(),
-                                  demo: first['demo'] == true,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ] else
-                      option(first),
-                    FilledButton.icon(
-                      icon: const Icon(Icons.swap_vert),
-                      label: const Text('查看其他班次'),
-                      onPressed: () => widget.owner.route(origin, destination),
-                    ),
-                    for (final key in widget.owner.saved)
-                      _savedPair(widget.owner, key),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+    if (widget.relay) return relayDashboard(rows);
     if (!bus && !showingResults) return plannerForm();
     return PopScope(
       canPop: bus || !showingResults,
