@@ -27,7 +27,8 @@ public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoard
 
     public async Task<object> Get(string system, string id, CancellationToken ct)
     {
-        if (!Valid(system, id)) throw new ArgumentException("Unsupported station");
+        if (!Valid(system, id) && (feed is not TdxFeed || system is not ("TRTC" or "TRA") ||
+            !OfficialTransit.IsStation(system, id))) throw new ArgumentException("Unsupported station");
         var snapshot = await Snapshot(system, id, ct);
         return new
         {

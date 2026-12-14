@@ -32,7 +32,7 @@ public sealed class LiveDetails(IFeed feed, TimeProvider clock, IConfiguration c
         {
             if (clock.GetUtcNow() - entry.Fetched >= TimeSpan.FromSeconds(15))
             {
-                var path = $"api/basic/v2/Bus/RealTimeByFrequency/City/{route.City}/{route.Number}?$format=JSON";
+                var path = $"api/basic/v2/Bus/RealTimeByFrequency/City/{route.City}/{Uri.EscapeDataString(route.Number)}?$format=JSON";
                 var json = await ((TdxFeed)feed).Read(path, ct);
                 entry.Rows = ParseVehicles(json, route.Number, clock.GetUtcNow());
                 entry.Fetched = clock.GetUtcNow();

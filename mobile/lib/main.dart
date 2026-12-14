@@ -24,6 +24,7 @@ part 'transit_ui.dart';
 part 'network_diagram.dart';
 part 'service_notices.dart';
 part 'official_transit.dart';
+part 'transit_directory.dart';
 part 'preview.dart';
 part 'relay_home.dart';
 part 'relay_departures.dart';
@@ -167,6 +168,10 @@ class _GreenWayState extends State<GreenWay> {
   }
 
   bool preview = const bool.fromEnvironment('PREVIEW_FIRST');
+  late final _TransitDirectories directories = _TransitDirectories(
+    widget.query,
+    widget.prefs,
+  );
   Json? pendingStop;
   late final savedStops = (widget.prefs?.getStringList('stops') ?? <String>[])
       .toSet();
@@ -179,6 +184,11 @@ class _GreenWayState extends State<GreenWay> {
 
   void openStop(String key) {
     pendingStop = jsonDecode(key) as Json;
+    setState(() => tab = 1);
+  }
+
+  void openBusRoute(Json route) {
+    pendingStop = {'route': route['id'], 'label': _directoryLabel(route)};
     setState(() => tab = 1);
   }
 
@@ -401,6 +411,8 @@ class _GreenWayState extends State<GreenWay> {
             4 => _RelayHome(owner: this),
             2 => NetworkPage(
               plan: plan,
+              directories: preview ? null : directories,
+              openBusRoute: openBusRoute,
               openOfficial: (context) => _openOfficialTransit(context, this),
               openRegionalOfficial: (context, mode, from, to) =>
                   _openOfficialTransit(
@@ -559,6 +571,11 @@ class _BoardState extends State<_Board> {
   int mode = 0;
   bool allBoards = false, favoritesOnly = false;
   String station = 'Taipei/307';
+  final boardNames = <(int, String), String>{};
+  String get boardName =>
+      boardNames[(mode, station)] ??
+      stations[mode][station] ??
+      (mode == 0 ? station.substring(station.indexOf('/') + 1) : station);
   final stopSearch = TextEditingController();
   String? selectedUid;
   void clearStop() {
@@ -567,8 +584,30 @@ class _BoardState extends State<_Board> {
   }
 
   String get boardPath => mode == 0
-      ? 'bus/$station'
+      ? 'bus/${_busPath(station)}'
       : 'rail/${mode == 1 ? 'TRTC' : 'TRA'}/$station';
+
+  void selectBoard(String id) {
+    station = id;
+    clearStop();
+    pattern = '';
+    direction = 0;
+    load();
+  }
+
+  Future<void> pickBoard() async {
+    final choice = await _pickTransit(
+      context,
+      widget.owner.directories,
+      _officialSystems[mode],
+      includeAll: mode == 1,
+    );
+    if (!mounted || choice == null) return;
+    final id = choice['id'] as String;
+    boardNames[(mode, id)] = _directoryLabel(choice);
+    selectBoard(id);
+  }
+
   int sort = 0, direction = 0, version = 0;
   Json? data;
   late DateTime receivedAt;
@@ -585,10 +624,12 @@ class _BoardState extends State<_Board> {
         !const bool.fromEnvironment('BUS_FIRST');
     if (widget.bus && target != null) {
       station = target['route'];
-      direction = target['direction'];
-      pattern = target['pattern'];
-      stopSearch.text = target['name'];
-      selectedUid = target['uid'];
+      direction = target['direction'] as int? ?? 0;
+      pattern = target['pattern'] as String? ?? '';
+      stopSearch.text = target['name'] as String? ?? '';
+      selectedUid = target['uid'] as String?;
+      if (target['label'] case final String label)
+        boardNames[(0, station)] = label;
       widget.owner.pendingStop = null;
     }
     load();
@@ -848,8 +889,12 @@ class _BoardState extends State<_Board> {
                         if (mode == 0) {
                           stopSearch.text = r['name'];
                           selectedUid = r['stopUid'];
-                        } else if (stations[mode].containsKey(r['stationId'])) {
-                          station = r['stationId'];
+                        } else if (r['stationId'] case final String id
+                            when !widget.owner.preview ||
+                                stations[mode].containsKey(id)) {
+                          station = id;
+                          if (r['name'] case final String name)
+                            boardNames[(mode, id)] = name;
                         }
                         load();
                       },
@@ -1424,25 +1469,24 @@ class _BoardState extends State<_Board> {
                   ),
                 ],
               ),
-              DropdownButton<String>(
-                value: station,
-                isExpanded: true,
-                items: stations[mode].entries
-                    .map(
-                      (e) =>
-                          DropdownMenuItem(value: e.key, child: Text(e.value)),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  if (value != null) {
-                    station = value;
-                    clearStop();
-                    pattern = '';
-                    direction = 0;
-                    load();
-                  }
-                },
-              ),
+              if (widget.owner.preview)
+                DropdownButton<String>(
+                  value: stations[mode].containsKey(station) ? station : null,
+                  isExpanded: true,
+                  items: [
+                    for (final e in stations[mode].entries)
+                      DropdownMenuItem(value: e.key, child: Text(e.value)),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) selectBoard(value);
+                  },
+                )
+              else
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.search),
+                  label: Text(boardName),
+                  onPressed: pickBoard,
+                ),
             ],
             if (!bus) ...[
               Row(
@@ -1561,7 +1605,7 @@ class _BoardState extends State<_Board> {
                   context,
                   MaterialPageRoute(
                     builder: (_) => _DepartureList(
-                      title: stations[mode][station]!,
+                      title: boardName,
                       rows: rows,
                       demo: result['source'] == 'Demo',
                       metro: mode == 1,

@@ -74,7 +74,7 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
 
     async Task<JsonElement[]> Fetch(Route route, string dataset, CancellationToken ct)
     {
-        var json = await Read($"api/basic/v2/Bus/{dataset}/City/{route.City}/{route.Number}?$format=JSON", ct);
+        var json = await Read($"api/basic/v2/Bus/{dataset}/City/{route.City}/{Uri.EscapeDataString(route.Number)}?$format=JSON", ct);
         return json.EnumerateArray().Where(r => r.GetProperty("RouteName").GetProperty("Zh_tw").GetString() == route.Number).ToArray();
     }
 

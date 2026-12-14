@@ -47,6 +47,14 @@ void main() {
       GreenWay(
         query: (path, body) async {
           last = path;
+          if (path == 'official/directory/BUS') {
+            return {
+              'updatedAt': DateTime.now().toUtc().toIso8601String(),
+              'rows': [
+                {'id': 'NewTaipei/939', 'name': '939', 'detail': '新北市 · 三峽－臺北'},
+              ],
+            };
+          }
           return previewQuery(path, body);
         },
       ),
@@ -58,7 +66,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('307 · 板橋').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('939 · 三峽').last);
+    await tester.tap(find.widgetWithText(ListTile, '939'));
     await tester.pumpAndSettle();
     expect(last, 'bus/NewTaipei/939');
     await tester.scrollUntilVisible(

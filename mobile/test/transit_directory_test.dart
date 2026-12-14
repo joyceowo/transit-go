@@ -1,0 +1,80 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:greenway/main.dart';
+
+void main() {
+  testWidgets('路線清單打開 647，手動更新失敗時保留清單', (tester) async {
+    final paths = <String>[];
+    await tester.pumpWidget(
+      GreenWay(
+        query: (path, body) async {
+          paths.add(path);
+          if (path == 'official/directory/BUS?refresh=true') {
+            throw StateError('directory offline');
+          }
+          if (path == 'official/directory/BUS') {
+            return {
+              'updatedAt': DateTime.now().toUtc().toIso8601String(),
+              'rows': [
+                {
+                  'id': 'Taipei/647',
+                  'name': '647',
+                  'detail': '臺北市 · 大崎腳 ↔ 捷運市政府站',
+                },
+              ],
+            };
+          }
+          return {'source': 'Tdx', 'stops': [], 'candidates': []};
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, '路線'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('公車'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '647');
+    await tester.pumpAndSettle();
+    expect(find.text('647'), findsWidgets);
+
+    await tester.tap(find.text('更新清單'));
+    await tester.pumpAndSettle();
+    expect(paths.last, 'official/directory/BUS?refresh=true');
+    expect(find.textContaining('更新失敗，沿用上次清單'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, '647'));
+    await tester.pumpAndSettle();
+    expect(paths.last, 'bus/Taipei/647');
+  });
+
+  testWidgets('即時看板能選擇清單內的臺鐵車站', (tester) async {
+    final paths = <String>[];
+    await tester.pumpWidget(
+      GreenWay(
+        query: (path, body) async {
+          paths.add(path);
+          if (path == 'official/directory/TRA') {
+            return {
+              'updatedAt': DateTime.now().toUtc().toIso8601String(),
+              'rows': [
+                {'id': '0900', 'name': '基隆'},
+              ],
+            };
+          }
+          return {'source': 'Tdx', 'stops': [], 'candidates': []};
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, '即時'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ActionChip, '臺鐵'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, '臺北'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '0900');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, '基隆'));
+    await tester.pumpAndSettle();
+    expect(paths.last, 'rail/TRA/0900');
+  });
+}

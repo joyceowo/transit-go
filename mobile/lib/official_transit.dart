@@ -65,7 +65,7 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
   };
   bool holiday = false;
   late DateTime date = today;
-  Future<Json>? result, directory;
+  Future<Json>? result;
   String? direction;
   final names = <String, String>{};
   Timer? livePoll;
@@ -97,7 +97,9 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
 
   void load() {
     final path = mode == 0
-        ? (fares ? 'bus/$from/fares' : 'bus/$from/schedule?date=$dateText')
+        ? (fares
+              ? 'bus/${_busPath(from)}/fares'
+              : 'bus/${_busPath(from)}/schedule?date=$dateText')
         : switch (view) {
             _OfficialView.fares => 'rail/$system/fares?from=$from&to=$to',
             _OfficialView.live => 'rail/$system/$from/live',
@@ -142,21 +144,16 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
   }
 
   Future<void> chooseStation(bool destination) async {
-    final choice = await showModalBottomSheet<Json>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (_) => _OfficialStationPicker(
-        fetch: () =>
-            directory ??= query('official/rail/$system/stations', null),
-        reset: () => directory = null,
-        excluded: fares ? (destination ? from : to) : null,
-      ),
+    final choice = await _pickTransit(
+      context,
+      widget.owner.directories,
+      system,
+      excluded: fares && mode != 0 ? (destination ? from : to) : null,
     );
     if (!mounted || choice == null) return;
     setState(() {
       final id = choice['id'] as String;
-      names[id] = choice['name'] as String;
+      names[id] = _directoryLabel(choice);
       if (destination) {
         to = id;
       } else {
@@ -193,7 +190,7 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
                         if (!regional && (live || firstLast)) {
                           view = _OfficialView.schedule;
                         }
-                        result = directory = null;
+                        result = null;
                         holiday = false;
                       }),
                     ),
@@ -236,19 +233,9 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (mode == 0)
-                    DropdownButton<String>(
-                      value: from,
-                      items: [
-                        for (final item in _BoardState.stations[0].entries)
-                          DropdownMenuItem(
-                            value: item.key,
-                            child: Text(item.value),
-                          ),
-                      ],
-                      onChanged: (value) => setState(() {
-                        from = value!;
-                        result = null;
-                      }),
+                    OutlinedButton(
+                      onPressed: () => chooseStation(false),
+                      child: Text('路線 · ${name(from)}'),
                     )
                   else ...[
                     OutlinedButton(
@@ -448,85 +435,5 @@ class _OfficialRows extends StatelessWidget {
       final rows = (data!['rows'] as List).whereType<Json>().toList();
       return rows.isEmpty ? Center(child: _InfoStrip(empty)) : render(rows);
     },
-  );
-}
-
-class _OfficialStationPicker extends StatefulWidget {
-  const _OfficialStationPicker({
-    required this.fetch,
-    required this.reset,
-    this.excluded,
-  });
-  final Future<Json> Function() fetch;
-  final VoidCallback reset;
-  final String? excluded;
-
-  @override
-  State<_OfficialStationPicker> createState() => _OfficialStationPickerState();
-}
-
-class _OfficialStationPickerState extends State<_OfficialStationPicker> {
-  late Future<Json> stations = widget.fetch();
-  String filter = '';
-
-  @override
-  Widget build(BuildContext context) => FractionallySizedBox(
-    heightFactor: .85,
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(
-        14,
-        14,
-        14,
-        MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        children: [
-          TextField(
-            decoration: const InputDecoration(
-              labelText: '搜尋站名或站碼',
-              prefixIcon: Icon(Icons.search),
-            ),
-            onChanged: (value) => setState(
-              () => filter = value.trim().toUpperCase().replaceAll('台', '臺'),
-            ),
-          ),
-          Expanded(
-            child: _OfficialRows(
-              future: stations,
-              retry: () => setState(() {
-                widget.reset();
-                stations = widget.fetch();
-              }),
-              empty: '官方車站清單目前無資料。',
-              render: (rows) {
-                final matches = rows
-                    .where(
-                      (r) =>
-                          r['id'] != widget.excluded &&
-                          "${r['id']} ${r['name']}"
-                              .replaceAll('台', '臺')
-                              .contains(filter),
-                    )
-                    .toList();
-                if (matches.isEmpty) {
-                  return const Center(child: Text('找不到符合的車站'));
-                }
-                return ListView.builder(
-                  itemCount: matches.length,
-                  itemBuilder: (context, index) {
-                    final row = matches[index];
-                    return ListTile(
-                      title: Text(row['name']),
-                      trailing: Text(row['id']),
-                      onTap: () => Navigator.pop(context, row),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    ),
   );
 }

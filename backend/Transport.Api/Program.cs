@@ -71,15 +71,22 @@ app.MapGet("/health", (Boards boards, IStops stops) => new
     cache = redis == null ? "Memory" : "Redis",
     refresh = config.GetValue<bool>("RefreshEnabled")
 });
-app.MapGet("/api/v1/bus/{city}/{number}", async (string city, string number, Boards boards, CancellationToken ct) =>
+Task<GreenWay.Route?> FindBus(OfficialTransit data, string city, string number, CancellationToken ct)
 {
-    var route = GreenWay.Route.Supported.FirstOrDefault(r => r.City == city && r.Number == number);
+    number = number.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase);
+    var builtIn = GreenWay.Route.Supported.FirstOrDefault(r => r.City == city && r.Number == number);
+    return builtIn != null || !live ? Task.FromResult(builtIn) : data.FindBus(city, number, ct);
+}
+
+app.MapGet("/api/v1/bus/{city}/{number}", async (string city, string number, Boards boards, OfficialTransit data, CancellationToken ct) =>
+{
+    var route = await FindBus(data, city, number, ct);
     if (route == null) return Results.NotFound();
     return Results.Ok(await boards.Get(route, ct));
 });
-app.MapGet("/api/v1/bus/{city}/{number}/vehicles", async (string city, string number, LiveDetails details, CancellationToken ct) =>
+app.MapGet("/api/v1/bus/{city}/{number}/vehicles", async (string city, string number, LiveDetails details, OfficialTransit data, CancellationToken ct) =>
 {
-    var route = GreenWay.Route.Supported.FirstOrDefault(r => r.City == city && r.Number == number);
+    var route = await FindBus(data, city, number, ct);
     if (route == null) return Results.NotFound();
     return Results.Ok(await details.Vehicles(route, ct));
 });
@@ -96,14 +103,19 @@ app.MapGet("/api/v1/stops/nearby", async (double lat, double lng, int? radius, I
     if (!Geo.Valid(lat, lng) || radius is < 1 or > 1500) return Results.BadRequest();
     return Results.Ok(new { source = live ? "Tdx" : "Demo", stops = await stops.Search(lat, lng, radius ?? 500, ct) });
 });
-app.MapGet("/api/v1/rail/{system}/{station}", async (string system, string station, RailBoards boards, CancellationToken ct) =>
+app.MapGet("/api/v1/rail/{system}/{station}", async (string system, string station, RailBoards boards, OfficialTransit data, CancellationToken ct) =>
 {
-    if (!RailBoards.Valid(system, station)) return Results.NotFound();
+    if (!RailBoards.Valid(system, station) && (!live || system is not ("TRTC" or "TRA") ||
+        !OfficialTransit.IsStation(system, station) || !(await data.Stations(system, ct)).Any(s => s.Id == station)))
+        return Results.NotFound();
     return Results.Ok(await boards.Get(system, station, ct));
 });
 app.MapPost("/api/v1/journey/realtime-board", Planner.Compare);
 app.MapPost("/api/v1/journey/transfer",
     (TransferRequest request, TransferPlanner planner, CancellationToken ct) => planner.Check(request, ct));
+app.MapGet("/api/v1/official/directory/{system}", async (string system, bool? refresh, OfficialTransit data, CancellationToken ct) =>
+    system != "BUS" && !OfficialTransit.IsRail(system) ? Results.BadRequest() :
+    Results.Ok(await data.Directory(system, refresh == true, ct)));
 app.MapGet("/api/v1/official/rail/{system}/stations", async (string system, OfficialTransit data, CancellationToken ct) =>
     !OfficialTransit.IsRail(system) ? Results.BadRequest() :
     Results.Ok(new { source = "Tdx", rows = await data.Stations(system, ct) }));
@@ -139,14 +151,14 @@ app.MapGet("/api/v1/official/bus/{city}/{number}/schedule",
 {
     var day = date ?? data.Today;
     if (day < data.Today || day > data.Today.AddDays(59)) return Results.BadRequest();
-    var route = GreenWay.Route.Supported.FirstOrDefault(r => r.City == city && r.Number == number);
+    var route = await FindBus(data, city, number, ct);
     return route == null ? Results.NotFound() :
         Results.Ok(new { source = "Tdx", date = day, rows = await data.BusSchedule(route, day, ct) });
 });
 app.MapGet("/api/v1/official/bus/{city}/{number}/fares",
     async (string city, string number, OfficialTransit data, CancellationToken ct) =>
 {
-    var route = GreenWay.Route.Supported.FirstOrDefault(r => r.City == city && r.Number == number);
+    var route = await FindBus(data, city, number, ct);
     return route == null ? Results.NotFound() :
         Results.Ok(new { source = "Tdx", rows = await data.BusFares(route, ct) });
 });

@@ -376,10 +376,14 @@ class NetworkPage extends StatefulWidget {
   const NetworkPage({
     super.key,
     required this.plan,
+    this.directories,
+    this.openBusRoute,
     this.openOfficial,
     this.openRegionalOfficial,
   });
   final void Function(int, int) plan;
+  final _TransitDirectories? directories;
+  final ValueChanged<Json>? openBusRoute;
   final void Function(BuildContext)? openOfficial;
   final void Function(BuildContext, int, String, String)? openRegionalOfficial;
   @override
@@ -398,157 +402,176 @@ class _NetworkPageState extends State<NetworkPage> {
         ).replaceAll('臺', '台').contains(busQuery.replaceAll('臺', '台')),
       );
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(12),
-    children: [
-      SegmentedButton<int>(
-        showSelectedIcon: false,
-        selected: {section},
-        segments: const [
-          ButtonSegment(value: 0, label: Text('路網圖')),
-          ButtonSegment(value: 1, label: Text('公車')),
-          ButtonSegment(value: 2, label: Text('軌道')),
-          ButtonSegment(value: 3, label: Text('票價')),
+  Widget build(BuildContext context) {
+    final sections = SegmentedButton<int>(
+      showSelectedIcon: false,
+      selected: {section},
+      segments: const [
+        ButtonSegment(value: 0, label: Text('路網圖')),
+        ButtonSegment(value: 1, label: Text('公車')),
+        ButtonSegment(value: 2, label: Text('軌道')),
+        ButtonSegment(value: 3, label: Text('票價')),
+      ],
+      onSelectionChanged: (v) => setState(() => section = v.first),
+    );
+    final directories = widget.directories;
+    final openBusRoute = widget.openBusRoute;
+    if (section == 1 && directories != null && openBusRoute != null) {
+      return Column(
+        children: [
+          Padding(padding: const EdgeInsets.all(12), child: sections),
+          Expanded(
+            child: _TransitDirectoryList(
+              directories: directories,
+              system: 'BUS',
+              onSelected: openBusRoute,
+            ),
+          ),
         ],
-        onSelectionChanged: (v) => setState(() => section = v.first),
-      ),
-      const SizedBox(height: 8),
-      if (section == 0) ...[
-        const _NetworkDiagram(),
-        const _InfoStrip('雙指可放大，點車站查詢起訖與票價。路網圖標示主要車站與轉乘點。'),
-      ],
-      if (section == 0 || section == 2)
-        FilledButton.icon(
-          icon: const Icon(Icons.alt_route),
-          label: const Text('整合路網 · 捷運、輕軌與公車'),
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => RegionalNetwork(
-                plan: plan,
-                openOfficial: widget.openRegionalOfficial,
-              ),
-            ),
-          ),
-        ),
-      if (section == 0 || section == 2 || section == 3)
-        FilledButton.tonalIcon(
-          icon: const Icon(Icons.accessible),
-          label: const Text('捷運選站與無障礙改道'),
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const MetroPlanner()),
-          ),
-        ),
-      if ((section == 2 || section == 3) && widget.openOfficial != null)
-        OutlinedButton.icon(
-          icon: const Icon(Icons.event_note),
-          label: const Text('官方班表與票價'),
-          onPressed: () => widget.openOfficial!(context),
-        ),
-      if (section == 1) ...[
-        TextField(
-          onChanged: (v) => setState(() => busQuery = v.trim()),
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.search),
-            labelText: '搜尋公車路線或主要站點',
-          ),
-        ),
-        if (!_busLines.any(matchesBus)) const _InfoStrip('查無符合的公車路線。'),
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 10),
-          child: Text('主要站點示意 · 選擇方向查詢實際班次'),
-        ),
-        for (final line in _busLines.where(matchesBus))
-          Card(
-            elevation: 0,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '公車 ${line.$1}',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      for (final i in line.$2)
-                        Expanded(
-                          child: Column(
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Divider(
-                                      color: i == line.$2.first
-                                          ? Colors.transparent
-                                          : line.$3,
-                                      thickness: 3,
-                                    ),
-                                  ),
-                                  Icon(
-                                    Icons.circle_outlined,
-                                    color: line.$3,
-                                    size: 16,
-                                  ),
-                                  Expanded(
-                                    child: Divider(
-                                      color: i == line.$2.last
-                                          ? Colors.transparent
-                                          : line.$3,
-                                      thickness: 3,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Text(
-                                label(i),
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 13),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 12,
-                    children: [
-                      FilledButton.tonal(
-                        onPressed: () => plan(line.$2.first, line.$2.last),
-                        child: Text('往${label(line.$2.last)}'),
-                      ),
-                      TextButton(
-                        onPressed: () => plan(line.$2.last, line.$2.first),
-                        child: Text('往${label(line.$2.first)}'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        sections,
         const SizedBox(height: 8),
-        ListTile(
-          leading: const Icon(Icons.subway),
-          title: const Text('臺北車站 → 台北101／世貿'),
-          subtitle: const Text('查詢捷運與公車方案'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => plan(0, 1),
-        ),
-        ListTile(
-          leading: const Icon(Icons.train),
-          title: const Text('板橋車站 → 南港車站'),
-          subtitle: const Text('查詢跨區交通方案'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => plan(8, 9),
-        ),
+        if (section == 0) ...[
+          const _NetworkDiagram(),
+          const _InfoStrip('雙指可放大，點車站查詢起訖與票價。路網圖標示主要車站與轉乘點。'),
+        ],
+        if (section == 0 || section == 2)
+          FilledButton.icon(
+            icon: const Icon(Icons.alt_route),
+            label: const Text('整合路網 · 捷運、輕軌與公車'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => RegionalNetwork(
+                  plan: plan,
+                  openOfficial: widget.openRegionalOfficial,
+                ),
+              ),
+            ),
+          ),
+        if (section == 0 || section == 2 || section == 3)
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.accessible),
+            label: const Text('捷運選站與無障礙改道'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const MetroPlanner()),
+            ),
+          ),
+        if ((section == 2 || section == 3) && widget.openOfficial != null)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.event_note),
+            label: const Text('官方班表與票價'),
+            onPressed: () => widget.openOfficial!(context),
+          ),
+        if (section == 1) ...[
+          TextField(
+            onChanged: (v) => setState(() => busQuery = v.trim()),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              labelText: '搜尋示意路線或主要站點',
+            ),
+          ),
+          if (!_busLines.any(matchesBus)) const _InfoStrip('示意清單內查無符合的公車路線。'),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 10),
+            child: Text('主要站點示意 · 選擇方向查詢實際班次'),
+          ),
+          for (final line in _busLines.where(matchesBus))
+            Card(
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '公車 ${line.$1}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        for (final i in line.$2)
+                          Expanded(
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Divider(
+                                        color: i == line.$2.first
+                                            ? Colors.transparent
+                                            : line.$3,
+                                        thickness: 3,
+                                      ),
+                                    ),
+                                    Icon(
+                                      Icons.circle_outlined,
+                                      color: line.$3,
+                                      size: 16,
+                                    ),
+                                    Expanded(
+                                      child: Divider(
+                                        color: i == line.$2.last
+                                            ? Colors.transparent
+                                            : line.$3,
+                                        thickness: 3,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Text(
+                                  label(i),
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 12,
+                      children: [
+                        FilledButton.tonal(
+                          onPressed: () => plan(line.$2.first, line.$2.last),
+                          child: Text('往${label(line.$2.last)}'),
+                        ),
+                        TextButton(
+                          onPressed: () => plan(line.$2.last, line.$2.first),
+                          child: Text('往${label(line.$2.first)}'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          ListTile(
+            leading: const Icon(Icons.subway),
+            title: const Text('臺北車站 → 台北101／世貿'),
+            subtitle: const Text('查詢捷運與公車方案'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => plan(0, 1),
+          ),
+          ListTile(
+            leading: const Icon(Icons.train),
+            title: const Text('板橋車站 → 南港車站'),
+            subtitle: const Text('查詢跨區交通方案'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => plan(8, 9),
+          ),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }
 
 class _CommutePage extends StatelessWidget {
