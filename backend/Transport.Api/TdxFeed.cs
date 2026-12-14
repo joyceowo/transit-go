@@ -96,43 +96,67 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
         }
     }
 
-    static string Id(JsonElement row) => "TDX:BUS:" + row.GetProperty("StopUID").GetString();
+    static string? String(JsonElement row, string key) =>
+        row.ValueKind == JsonValueKind.Object && row.TryGetProperty(key, out var value) &&
+        value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    static string? StopName(JsonElement row) =>
+        row.ValueKind == JsonValueKind.Object && row.TryGetProperty("StopName", out var name) &&
+        name.ValueKind == JsonValueKind.Object ? String(name, "Zh_tw") : null;
+
+    static int? Number(JsonElement row, string key) =>
+        row.ValueKind == JsonValueKind.Object && row.TryGetProperty(key, out var value) &&
+        value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number)
+            ? number : null;
     public async Task<Visit[]> Stops(Route route, CancellationToken ct)
     {
+        var visits = ParseVisits(route.City, await Fetch(route, "StopOfRoute", ct));
+        return visits.Length != 0 ? visits : throw new InvalidDataException("TDX route not available");
+    }
+
+    internal static Visit[] ParseVisits(string city, IEnumerable<JsonElement> patterns)
+    {
         var results = new List<Visit>();
-        foreach (var row in await Fetch(route, "StopOfRoute", ct))
+        foreach (var row in patterns)
         {
-            int direction = row.GetProperty("Direction").GetInt32();
-            var stops = row.GetProperty("Stops").EnumerateArray().ToArray();
-            if (stops.Length == 0) continue;
-            var head = "往" + stops[^1].GetProperty("StopName").GetProperty("Zh_tw").GetString();
-            foreach (var item in stops)
+            if (Number(row, "Direction") is not int direction || String(row, "SubRouteUID") is not { Length: > 0 } pattern ||
+                !row.TryGetProperty("Stops", out var rawStops) || rawStops.ValueKind != JsonValueKind.Array ||
+                rawStops.GetArrayLength() == 0) continue;
+            var head = "往" + (StopName(rawStops[rawStops.GetArrayLength() - 1]) ?? "終點");
+            foreach (var item in rawStops.EnumerateArray())
             {
-                var p = item.GetProperty("StopPosition");
-                double lat = p.GetProperty("PositionLat").GetDouble(), lng = p.GetProperty("PositionLon").GetDouble();
-                if (!Geo.Valid(lat, lng) || lat == 0 || lng == 0) continue;
-                var stop = new Stop(Id(item), item.GetProperty("StopName").GetProperty("Zh_tw").GetString()!,
-                    lat, lng, "BUS", route.City == "Taipei" ? "TPE" : "NTPC", head);
-                results.Add(new Visit(row.GetProperty("SubRouteUID").GetString()!, direction,
-                    item.GetProperty("StopSequence").GetInt32(), stop));
+                if (String(item, "StopUID") is not { Length: > 0 } id || StopName(item) is not { Length: > 0 } name ||
+                    Number(item, "StopSequence") is not int sequence ||
+                    !item.TryGetProperty("StopPosition", out var p) || p.ValueKind != JsonValueKind.Object ||
+                    !p.TryGetProperty("PositionLat", out var y) || y.ValueKind != JsonValueKind.Number ||
+                    !p.TryGetProperty("PositionLon", out var x) || x.ValueKind != JsonValueKind.Number ||
+                    !y.TryGetDouble(out double lat) || !x.TryGetDouble(out double lng) ||
+                    !Geo.Valid(lat, lng) || lat == 0 || lng == 0) continue;
+                var stop = new Stop("TDX:BUS:" + id, name, lat, lng, "BUS", city == "Taipei" ? "TPE" : "NTPC", head);
+                results.Add(new Visit(pattern, direction, sequence, stop));
             }
         }
-        if (results.Count == 0) throw new InvalidDataException("TDX route not available");
         return results.ToArray();
     }
 
     public async Task<Snapshot> Times(Route route, CancellationToken ct)
     {
         var rows = await Fetch(route, "EstimatedTimeOfArrival", ct);
+        return new Snapshot(clock.GetUtcNow(), ParseArrivals(rows));
+    }
+
+    internal static Arrival[] ParseArrivals(IEnumerable<JsonElement> rows)
+    {
         var results = new List<Arrival>();
         foreach (var row in rows)
         {
-            if (!row.TryGetProperty("EstimateTime", out var eta) || eta.ValueKind != JsonValueKind.Number ||
-                !eta.TryGetInt32(out int seconds) || seconds < 0 ||
-                (row.TryGetProperty("StopStatus", out var status) && status.GetInt32() != 0) ||
-                !row.TryGetProperty("UpdateTime", out var time) || !time.TryGetDateTimeOffset(out var updated)) continue;
-            results.Add(new Arrival(Id(row), row.GetProperty("Direction").GetInt32(), updated.AddSeconds(seconds), updated));
+            if (Number(row, "EstimateTime") is not int seconds || seconds < 0 ||
+                (row.TryGetProperty("StopStatus", out _) && Number(row, "StopStatus") != 0) ||
+                String(row, "StopUID") is not { Length: > 0 } id || Number(row, "Direction") is not int direction ||
+                !row.TryGetProperty("UpdateTime", out var time) || time.ValueKind != JsonValueKind.String ||
+                !time.TryGetDateTimeOffset(out var updated)) continue;
+            results.Add(new Arrival("TDX:BUS:" + id, direction, updated.AddSeconds(seconds), updated));
         }
-        return new Snapshot(clock.GetUtcNow(), results.ToArray());
+        return results.ToArray();
     }
 }

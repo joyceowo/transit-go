@@ -126,7 +126,7 @@ Invoke-RestMethod "$base/stops/nearby?lat=25.047&lng=121.517&radius=500"
 ~~~
 
 - 預設沒有背景輪詢。需要時在啟動前設定 `$env:RefreshEnabled = "true"`，會持續用量至路線閒置三分鐘。切回 Demo 先停止服務，再執行 `$env:Provider = "Demo"`、`$env:RefreshEnabled = "false"`，重新啟動。
-- 未提供 TDX 憑證時 Tdx 模式拒絕啟動。realtime-board 合併 MaaS 表定計畫與三線即時直達配對。完整時間、轉乘與可用票價僅由 MaaS 提供。Demo 不會寫入正式站點表。
+- 未提供 TDX 憑證時 Tdx 模式拒絕啟動。現在出發時，realtime-board 以 TDX 雙北公車路線清單和雙向站序找出符合步行範圍的直達路線，再批次查詢預估到站並合併 MaaS 表定計畫。完整行程時間、轉乘與可用票價由 MaaS 提供。Demo 不會寫入正式站點表。
 - 本次授權僅用於少量測試。先前專案的憑證沒有複製到這個專案，也沒有儲存至手機。
 
 API 啟動後，在另一個終端機從專案根目錄執行：

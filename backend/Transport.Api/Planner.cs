@@ -13,7 +13,8 @@ public static class Planner
         return eta < 0 ? (null, "MISSED") : (eta, eta - walk == 1 ? "TIGHT" : "CATCHABLE");
     }
 
-    public static async Task<IResult> Compare(JourneyRequest request, TimeProvider clock, Boards boards, Maas maas, ILogger<Maas> log, CancellationToken ct)
+    public static async Task<IResult> Compare(JourneyRequest request, TimeProvider clock, Boards boards, Maas maas,
+        OfficialTransit official, ILogger<Maas> log, CancellationToken ct)
     {
         var speed = request.WalkSpeedMode switch { "SLOW" => 60, "STANDARD" => 75, "FAST" => 90, _ => 0 };
         if (request.Origin is not { } a || request.Destination is not { } b || !Geo.Valid(a.Lat, a.Lng) ||
@@ -38,9 +39,49 @@ public static class Planner
         }
         var immediate = request.Depart == null && request.Arrival == null;
         var applicable = immediate && !request.NeedElevator && (request.Modes == null || request.Modes.Contains("BUS"));
-        var buses = applicable ? Task.WhenAll(Route.Supported.Select(DirectRoute)) : Task.FromResult(Array.Empty<(object[] Rows, bool Failed)>());
         if (boards.Source == "Tdx")
         {
+            async Task<(string[] Routes, object[] Rows, bool Failed)> CityBuses(string city)
+            {
+                try
+                {
+                    var stops = await official.PlanningBusStops(city, ct);
+                    var matches = stops.Where(route => Connects(route.Visits, a, b, request.MaxWalkMeters)).ToArray();
+                    var batches = await Task.WhenAll(matches.Chunk(20).Select(async batch =>
+                    {
+                        (DateTimeOffset UpdatedAt, Dictionary<string, Arrival[]> Routes) arrivals = (clock.GetUtcNow(), new());
+                        var failed = false;
+                        try { arrivals = await official.PlanningBusArrivals(city, batch.Select(x => x.Route.Number), ct); }
+                        catch (Exception ex) when (!ct.IsCancellationRequested && IsFeedFailure(ex))
+                        {
+                            log.LogWarning("TDX {City} bus arrival batch unavailable ({Reason})", city, ex.GetType().Name);
+                            failed = true;
+                        }
+
+                        var readAt = clock.GetUtcNow();
+                        var rows = batch.SelectMany(route =>
+                        {
+                            var snapshot = new Snapshot(arrivals.UpdatedAt, arrivals.Routes.GetValueOrDefault(route.Route.Number) ?? []);
+                            var board = Boards.Project(route.Route, route.Visits, snapshot, readAt, failed, boards.Source);
+                            return Direct(board, a, b, request.MaxWalkMeters, speed);
+                        }).ToArray();
+                        return (Rows: rows, Failed: failed);
+                    }));
+                    return (matches.Select(x => x.Route.Key).ToArray(), batches.SelectMany(x => x.Rows).ToArray(),
+                        batches.Any(x => x.Failed));
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested && IsFeedFailure(ex))
+                {
+                    log.LogWarning("TDX {City} bus route directory or stop order unavailable ({Reason})", city, ex.GetType().Name);
+                    var fallbackRoutes = Route.Supported.Where(route => route.City == city).ToArray();
+                    var fallback = await Task.WhenAll(fallbackRoutes.Select(DirectRoute));
+                    return (fallbackRoutes.Select(route => route.Key).ToArray(), fallback.SelectMany(x => x.Rows).ToArray(), true);
+                }
+            }
+
+            var buses = applicable
+                ? Task.WhenAll(OfficialTransit.BusCities.Select(CityBuses))
+                : Task.FromResult(Array.Empty<(string[] Routes, object[] Rows, bool Failed)>());
             var state = request.NeedElevator ? "ACCESSIBILITY_UNVERIFIED" : "OK";
             Plan[] plans = [];
             if (!request.NeedElevator)
@@ -58,13 +99,14 @@ public static class Planner
             {
                 source = "Tdx",
                 maasStatus = state,
-                coverage = Route.Supported.Select(r => r.Key),
+                coverage = results.SelectMany(x => x.Routes),
                 generatedAt = clock.GetUtcNow(),
                 fallback = results.Any(x => x.Failed) || state != "OK",
                 candidates = plans.Cast<object>().Concat(results.SelectMany(x => x.Rows))
             });
         }
         if (!immediate) return Results.BadRequest("Demo supports current departures only");
+        var demoBuses = applicable ? await Task.WhenAll(Route.Supported.Select(DirectRoute)) : [];
         var options = new[]{
             new {Mode="METRO",Name="淡水信義線",Start=Demo.Hubs[0],End=Demo.Hubs[2],Times=new[]{2,6,12},Ride=16,Fare=25},
             new {Mode="BUS",Name="信義幹線",Start=Demo.Stops[0].Stop,End=Demo.Hubs[3],Times=new[]{1,7,19},Ride=24,Fare=15}
@@ -107,9 +149,22 @@ public static class Planner
             source = "Demo",
             generatedAt = now,
             dataFreshnessSeconds = 0,
-            candidates = candidates.Cast<object>().Concat((await buses).SelectMany(x => x.Rows))
+            candidates = candidates.Cast<object>().Concat(demoBuses.SelectMany(x => x.Rows))
         });
     }
+
+    static bool IsFeedFailure(Exception ex) => ex is HttpRequestException or InvalidDataException or TaskCanceledException or
+        System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException or FormatException;
+
+    static bool Connects(Visit[] visits, Point origin, Point destination, int radius)
+    {
+        var ends = visits.Where(visit => Geo.Meters(destination.Lat, destination.Lng, visit.Stop.Lat, visit.Stop.Lng) <= radius)
+            .ToLookup(visit => (visit.Pattern, visit.Direction));
+        return ends.Count != 0 && visits.Any(start =>
+            ends[(start.Pattern, start.Direction)].Any(end => end.Seq > start.Seq && end.Stop.StopUid != start.Stop.StopUid) &&
+            Geo.Meters(origin.Lat, origin.Lng, start.Stop.Lat, start.Stop.Lng) <= radius);
+    }
+
     public static object[] Direct(Board board, Point origin, Point destination, int radius, int speed)
     {
         int Distance(Point point, BoardRow row) => (int)Math.Ceiling(Geo.Meters(point.Lat, point.Lng, row.Lat, row.Lng));

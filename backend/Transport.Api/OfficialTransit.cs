@@ -24,18 +24,23 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
         IsRail(system) && id.Length is >= 2 and <= 6 && id.All(char.IsAsciiLetterOrDigit);
     public DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(8)).DateTime);
 
-    sealed record CachedFeed(JsonElement Data, DateTimeOffset UpdatedAt);
+    sealed record CachedFeed<T>(T Data, DateTimeOffset UpdatedAt);
 
     async Task<JsonElement> Read(string path, TimeSpan ttl, CancellationToken ct) =>
         (await ReadFeed(path, ttl, false, ct)).Data;
 
-    async Task<CachedFeed> ReadFeed(string path, TimeSpan ttl, bool refresh, CancellationToken ct)
+    Task<CachedFeed<JsonElement>> ReadFeed(string path, TimeSpan ttl, bool refresh, CancellationToken ct) =>
+        ReadFeed(path, ttl, refresh, ct, static data => data);
+
+    async Task<CachedFeed<T>> ReadFeed<T>(string path, TimeSpan ttl, bool refresh, CancellationToken ct,
+        Func<JsonElement, T> project, DateTimeOffset? minimumUpdatedAt = null)
     {
         var gate = gates[(int)(unchecked((uint)path.GetHashCode()) % gates.Length)];
         await gate.WaitAsync(ct);
         try
         {
-            if (cache.TryGetValue<CachedFeed>(path, out var cached) && cached != null &&
+            if (cache.TryGetValue<CachedFeed<T>>(path, out var cached) && cached != null &&
+                (minimumUpdatedAt == null || cached.UpdatedAt >= minimumUpdatedAt) &&
                 (!refresh || clock.GetUtcNow() - cached.UpdatedAt < TimeSpan.FromMinutes(1))) return cached;
             if (feed is not TdxFeed tdx) throw new InvalidDataException("Official feed not configured");
             try
@@ -45,7 +50,7 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
                     path == "v3/Rail/TRA/Station") &&
                     Items(path == "v3/Rail/TRA/Station" ? Field(data, "Stations") : data).Length == 0)
                     throw new InvalidDataException("TDX directory is empty");
-                var entry = new CachedFeed(data, clock.GetUtcNow());
+                var entry = new CachedFeed<T>(project(data), clock.GetUtcNow());
                 cache.Set(path, entry, new MemoryCacheEntryOptions().SetAbsoluteExpiration(ttl).SetSize(1));
                 return entry;
             }
@@ -90,7 +95,7 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
     public async Task<OfficialStation[]> Stations(string system, CancellationToken ct) =>
         ParseStations(system, (await StationFeed(system, false, ct)).Data);
 
-    Task<CachedFeed> StationFeed(string system, bool refresh, CancellationToken ct) =>
+    Task<CachedFeed<JsonElement>> StationFeed(string system, bool refresh, CancellationToken ct) =>
         ReadFeed(system != "TRA" ? $"v2/Rail/Metro/Station/{system}" : "v3/Rail/TRA/Station",
             TimeSpan.FromHours(24), refresh, ct);
 
@@ -104,7 +109,7 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
             .OrderBy(s => s.Id, StringComparer.Ordinal).ToArray();
     }
 
-    static readonly string[] BusCities = ["Taipei", "NewTaipei"];
+    internal static IReadOnlyList<string> BusCities { get; } = ["Taipei", "NewTaipei"];
 
     public async Task<TransitDirectory> Directory(string system, bool refresh, CancellationToken ct)
     {
@@ -134,7 +139,7 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
             .OrderBy(r => r.Name, StringComparer.Ordinal).ToArray());
     }
 
-    Task<CachedFeed> BusDirectory(string city, bool refresh, CancellationToken ct) =>
+    Task<CachedFeed<JsonElement>> BusDirectory(string city, bool refresh, CancellationToken ct) =>
         ReadFeed($"v2/Bus/Route/City/{city}?$select=RouteName,DepartureStopNameZh,DestinationStopNameZh",
             TimeSpan.FromHours(6), refresh, ct);
 
@@ -143,6 +148,33 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
         if (!BusCities.Contains(city) || string.IsNullOrWhiteSpace(number) || number.Length > 80) return null;
         var rows = (await BusDirectory(city, false, ct)).Data;
         return Items(rows).Any(row => Text(row, "RouteName") == number) ? new Route(city, number) : null;
+    }
+
+    internal async Task<(Route Route, Visit[] Visits)[]> PlanningBusStops(string city, CancellationToken ct)
+    {
+        var directory = await BusDirectory(city, false, ct);
+        var routeNames = Items(directory.Data).Select(row => Text(row, "RouteName")).ToHashSet(StringComparer.Ordinal);
+        var patterns = await ReadFeed($"v2/Bus/StopOfRoute/City/{city}?$select=RouteName,SubRouteUID,Direction,Stops&$format=JSON",
+            TimeSpan.FromHours(6), false, ct, data =>
+            {
+                var routes = Items(data).GroupBy(row => Text(row, "RouteName"))
+                    .Where(group => group.Key.Length != 0)
+                    .Select(group => (Route: new Route(city, group.Key), Visits: TdxFeed.ParseVisits(city, group)))
+                    .Where(route => route.Visits.Length != 0).ToArray();
+                return routes.Length != 0 ? routes : throw new InvalidDataException("TDX city bus stops unavailable");
+            }, minimumUpdatedAt: directory.UpdatedAt);
+        return patterns.Data.Where(x => routeNames.Contains(x.Route.Number)).ToArray();
+    }
+
+    internal async Task<(DateTimeOffset UpdatedAt, Dictionary<string, Arrival[]> Routes)> PlanningBusArrivals(
+        string city, IEnumerable<string> routeNames, CancellationToken ct)
+    {
+        var filter = string.Join(" or ", routeNames.Order(StringComparer.Ordinal)
+            .Select(name => $"RouteName/Zh_tw eq '{name.Replace("'", "''")}'"));
+        var feed = await ReadFeed($"v2/Bus/EstimatedTimeOfArrival/City/{city}?$filter={Uri.EscapeDataString(filter)}&$select=RouteName,EstimateTime,StopStatus,UpdateTime,StopUID,Direction&$format=JSON",
+            TimeSpan.FromSeconds(15), false, ct, data => Items(data).GroupBy(row => Text(row, "RouteName"))
+                .ToDictionary(group => group.Key, group => TdxFeed.ParseArrivals(group), StringComparer.Ordinal));
+        return (feed.UpdatedAt, feed.Data);
     }
 
     public async Task<OfficialDeparture[]> RailSchedule(string system, string station, DateOnly date, bool holiday, CancellationToken ct)

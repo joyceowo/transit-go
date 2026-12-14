@@ -17,6 +17,7 @@ if (args is ["--tdx-live", var baseUrl])
     return;
 }
 if (args.Contains("--infrastructure")) await Infrastructure.Check();
+await BusPlanningCheck.Run();
 var request = new JourneyRequest(new(25.01924, 121.43325), new(25.0339, 121.5645),
     Modes: ["BUS", "METRO"], Depart: DateTimeOffset.Parse("2026-12-11T08:10:00+08:00"));
 var before = request.Depart!.Value.AddHours(-1);
