@@ -3,6 +3,7 @@ part of 'main.dart';
 class _BusOption {
   _BusOption(
     this.index,
+    this.row,
     this.stop,
     this.route,
     this.direction,
@@ -15,6 +16,9 @@ class _BusOption {
   );
 
   final int index, walk;
+  final Json row;
+  (String, String) get service => (route, direction);
+  String get selectionKey => live ? '$station|$route|$direction' : key;
   final int? meters;
   final Json stop;
   final String route, direction;
@@ -81,6 +85,7 @@ class _BusOption {
     );
     return _BusOption(
       index,
+      row,
       stop,
       ride?['name'] ?? row['routeTitle'] ?? '公車',
       ride?['headsign'] ?? '',
@@ -125,7 +130,7 @@ extension _RelayTimes on _BoardState {
           previous[relayCandidate],
           relayCandidate,
           receivedAt,
-        )?.key;
+        )?.selectionKey;
       }
       final known = _busOptions(rows, now).map((b) => b.key).toSet();
       if (known.isNotEmpty && result['maasStatus'] == 'OK') {
@@ -145,11 +150,16 @@ extension _RelayTimes on _BoardState {
     result['candidates'] = rows;
     final buses = _busOptions(rows, now);
     final selected = buses
-        .where((b) => b.key == choice && !b.blocked)
+        .where(
+          (b) =>
+              b.selectionKey == choice &&
+              !b.blocked &&
+              b.status(b.margin(now, reserve), reserve) != _RelayStatus.missed,
+        )
         .firstOrNull;
     manualRelay = selected != null;
     relayCandidate = selected?.index ?? 0;
-    recommendBus(buses, now);
+    recommendBus(rows, buses, now);
   }
 
   void pickDeparture(int index) {
@@ -157,25 +167,69 @@ extension _RelayTimes on _BoardState {
     manualRelay = true;
   }
 
-  void recommendBus(List<_BusOption> buses, DateTime now) {
-    if (manualRelay ||
-        buses.isEmpty ||
-        !buses.any((b) => b.index == relayCandidate)) {
+  // Compare against one fixed earliest arrival so the three-minute window
+  // cannot drift as more alternatives are added.
+  _BusOption bestBus(
+    List<_BusOption> buses,
+    DateTime now, {
+    required bool sameService,
+  }) {
+    int rank(_BusOption b) =>
+        b.blocked ? 4 : b.status(b.margin(now, reserve), reserve).index;
+    num preference(_BusOption b) => switch (sort) {
+      'LEAST_WALK' => journeyWalk(b.row) ?? double.infinity,
+      'EASIEST' => b.row['transferCount'] ?? double.infinity,
+      'CHEAPEST' =>
+        b.row['price'] ?? b.row['fare']?['amount'] ?? double.infinity,
+      _ => 0,
+    };
+    var pool = buses;
+    void minimize(num Function(_BusOption) score) {
+      if (pool.length < 2) return;
+      final minScore = pool.map(score).reduce((a, b) => a < b ? a : b);
+      pool = pool.where((b) => score(b) == minScore).toList();
+    }
+
+    minimize(rank);
+    minimize(preference);
+    final arrivals = pool.map((b) => b.arrive).whereType<DateTime>();
+    if (arrivals.isNotEmpty) {
+      final first = arrivals.reduce((a, b) => a.isBefore(b) ? a : b);
+      final cutoff = sameService && sort == 'FASTEST'
+          ? first.add(const Duration(minutes: 3))
+          : first;
+      pool = pool
+          .where((b) => b.arrive != null && !b.arrive!.isAfter(cutoff))
+          .toList();
+    }
+    if (sameService) {
+      if (pool.every((b) => b.meters != null)) {
+        minimize((b) => b.meters!);
+      } else {
+        minimize((b) => b.walk);
+      }
+    }
+    minimize((b) => b.arrive?.millisecondsSinceEpoch ?? double.infinity);
+    minimize((b) => b.depart.millisecondsSinceEpoch);
+    minimize((b) => b.index);
+    return pool.first;
+  }
+
+  void recommendBus(List<Json> rows, List<_BusOption> buses, DateTime now) {
+    if (manualRelay || buses.isEmpty) return;
+    final current = rows.elementAtOrNull(relayCandidate);
+    if (!buses.any((b) => b.index == relayCandidate) &&
+        current?['badgeType'] != 'BUS_DIRECT') {
       return;
     }
-    final safe = buses
-        .where((b) => !b.blocked && b.margin(now, reserve) > 0)
-        .toList();
-    if (safe.isEmpty) return;
-    safe.sort((a, b) {
-      if (a.arrive != null && b.arrive != null) {
-        return a.arrive!.compareTo(b.arrive!);
-      }
-      if (a.arrive != null) return -1;
-      if (b.arrive != null) return 1;
-      return a.depart.compareTo(b.depart);
-    });
-    relayCandidate = safe.first.index;
+    final groups = <(String, String), List<_BusOption>>{};
+    for (final bus in buses) {
+      (groups[bus.service] ??= []).add(bus);
+    }
+    final winners = [
+      for (final group in groups.values) bestBus(group, now, sameService: true),
+    ];
+    relayCandidate = bestBus(winners, now, sameService: false).index;
   }
 
   Future<void> fetchLater(int id, Json request) async {
@@ -237,7 +291,7 @@ extension _RelayTimes on _BoardState {
         buses = _busOptions(rows, receivedAt);
         updateRelay(() {
           data = {...data!, 'candidates': List<Json>.of(rows)};
-          recommendBus(buses, DateTime.now());
+          recommendBus(rows, buses, DateTime.now());
         });
       }
     } catch (_) {
@@ -307,7 +361,14 @@ extension _RelayTimes on _BoardState {
     final colors = Theme.of(context).colorScheme;
     final groups = <String, List<_BusOption>>{};
     final current = buses.where((b) => b.index == relayCandidate).firstOrNull;
-    for (final bus in buses.take(expandedDepartures ? 5 : 3)) {
+    final nearby = [...buses]
+      ..sort((a, b) {
+        final distance = (a.meters ?? double.infinity).compareTo(
+          b.meters ?? double.infinity,
+        );
+        return distance != 0 ? distance : a.depart.compareTo(b.depart);
+      });
+    for (final bus in nearby.take(expandedDepartures ? 5 : 3)) {
       (groups[bus.station] ??= []).add(bus);
     }
     return Card(

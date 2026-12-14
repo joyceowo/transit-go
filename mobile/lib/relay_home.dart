@@ -206,7 +206,7 @@ extension on _BoardState {
   Widget relayDashboard(List<Json> rows) {
     final now = DateTime.now();
     final buses = rows.isEmpty ? <_BusOption>[] : _busOptions(rows, receivedAt);
-    if (!stale && !refreshingRelay) recommendBus(buses, now);
+    if (!stale && !refreshingRelay) recommendBus(rows, buses, now);
     final row = rows.elementAtOrNull(relayCandidate);
     final selectedBus = buses
         .where((bus) => bus.index == relayCandidate)
@@ -393,11 +393,18 @@ extension on _BoardState {
     );
   }
 
-  Widget? _choiceDetails(_BusOption? bus, Json row) {
+  Widget? _choiceDetails(_BusOption? bus, Json row, {required bool nearest}) {
     if (bus == null) {
       final stop = row['boardingStop']?['name'];
       return row['badgeType'] == 'BUS_DIRECT'
-          ? Text("${stop ?? '上車站'} · 暫無到站時間")
+          ? Text(
+              [
+                "${stop ?? '上車站'}",
+                if (row['boardingStop']?['walkMeters'] case final int m)
+                  '直線約 $m m',
+                '暫無到站時間',
+              ].join(' · '),
+            )
           : null;
     }
     return Text(
@@ -405,6 +412,9 @@ extension on _BoardState {
         "${bus.stop['name']} · ${bus.live ? '預估' : '表定'} ${taipei(bus.depart.toIso8601String())}",
         if (bus.direction.isNotEmpty) '往${bus.direction}',
         bus.blocked ? '停駛' : '步行 ${bus.walk} 分',
+        if (bus.meters != null) '${bus.live ? "直線約 " : ""}${bus.meters} m',
+        if (nearest) '最近站牌',
+        if (manualRelay && bus.index == relayCandidate) '已選',
       ].join(' · '),
     );
   }
@@ -427,7 +437,7 @@ extension on _BoardState {
       final title = row['routeTitle'];
       final Object key;
       if (bus != null) {
-        key = (bus.route, bus.direction);
+        key = bus.service;
       } else if (_BusOption.read(row, index, receivedAt) != null) {
         continue; // Duplicate already resolved by _busOptions.
       } else if (row['badgeType'] == 'BUS_DIRECT' && title is String) {
@@ -437,27 +447,31 @@ extension on _BoardState {
       }
       (groups[key] ??= []).add(index);
     }
-    int rank(_BusOption? bus) {
-      if (bus == null) return 3;
-      if (bus.blocked) return 4;
-      return bus.status(bus.margin(now, reserve), reserve).index;
-    }
-
+    final nearest = <int>{};
     for (final group in groups.values) {
-      group.sort((i, j) {
-        final a = choices[i], b = choices[j];
-        final status = rank(a).compareTo(rank(b));
-        if (status != 0) return status;
-        if (a == null || b == null) return i.compareTo(j);
-        if (a.arrive != null && b.arrive == null) return -1;
-        if (b.arrive != null && a.arrive == null) return 1;
-        final arrival = a.arrive?.compareTo(b.arrive!) ?? 0;
-        if (arrival != 0) return arrival;
-        final departure = a.depart.compareTo(b.depart);
-        if (departure != 0) return departure;
-        final walk = a.walk.compareTo(b.walk);
-        return walk != 0 ? walk : i.compareTo(j);
-      });
+      final buses = group
+          .map((i) => choices[i])
+          .whereType<_BusOption>()
+          .toList();
+      num meters(int i) =>
+          choices[i]?.meters ??
+          rows[i]['boardingStop']?['walkMeters'] ??
+          double.infinity;
+      group.sort((a, b) => meters(a).compareTo(meters(b)));
+      if (group.length > 1 &&
+          meters(group.last).isFinite &&
+          meters(group.first) < meters(group[1])) {
+        nearest.add(group.first);
+      }
+      if (buses.isEmpty) continue;
+      final best = bestBus(buses, now, sameService: true);
+      final index = manualRelay && group.contains(relayCandidate)
+          ? relayCandidate
+          : best.index;
+      if (!best.blocked || buses.length == group.length) {
+        group.remove(index);
+        group.insert(0, index);
+      }
     }
     final expanded = <int>{};
     final options = rows.map((row) {
@@ -489,7 +503,11 @@ extension on _BoardState {
                   in expanded.contains(group.first) ? group : group.take(1))
                 ListTile(
                   title: Text(options[index]),
-                  subtitle: _choiceDetails(choices[index], rows[index]),
+                  subtitle: _choiceDetails(
+                    choices[index],
+                    rows[index],
+                    nearest: nearest.contains(index),
+                  ),
                   trailing: index == group.first && group.length > 1
                       ? IconButton(
                           tooltip: expanded.contains(index)
@@ -717,6 +735,7 @@ class _RelayJourney extends StatelessWidget {
                   number: i + 1,
                   leg: legs[index],
                   walk: i == 0 ? walkTimes[i] : 0,
+                  meters: i == 0 ? firstBus?.meters : null,
                   trainNo: checks[index]?['trainNo'] as String?,
                   note: switch (checks[index]?['status']) {
                     'SUSPENDED' => '停駛',
@@ -813,6 +832,8 @@ class _RelayJourney extends StatelessWidget {
                   'from': stop['name'],
                 },
                 walk: stop['walkMinutes'] as int? ?? 0,
+                meters: stop['walkMeters'] as int?,
+                straight: true,
                 time: stale || eta == null ? '—' : '$eta 分',
                 note: stale
                     ? '資料延遲'
@@ -904,11 +925,15 @@ class _RelayStop extends StatelessWidget {
     required this.leg,
     required this.walk,
     required this.note,
+    this.meters,
+    this.straight = false,
     this.time,
     this.trainNo,
   });
 
   final int number, walk;
+  final int? meters;
+  final bool straight;
   final Json leg;
   final String note;
   final String? time, trainNo;
@@ -991,7 +1016,8 @@ class _RelayStop extends StatelessWidget {
               children: [
                 if (walk > 0)
                   TextSpan(
-                    text: '  步行 $walk 分',
+                    text:
+                        '  步行 $walk 分${meters == null ? "" : " · ${straight ? '直線約 ' : ''}$meters m"}',
                     style: TextStyle(
                       color: colors.onSurfaceVariant,
                       fontSize: 12,

@@ -643,7 +643,7 @@ class _BoardState extends State<_Board> {
 
   int direction = 0, version = 0;
   String get sort =>
-      widget.relay || !_sortLabels.containsKey(widget.owner.journeySort)
+      !_sortLabels.containsKey(widget.owner.journeySort)
       ? 'FASTEST'
       : widget.owner.journeySort;
 
