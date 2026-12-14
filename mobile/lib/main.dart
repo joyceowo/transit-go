@@ -26,6 +26,7 @@ part 'service_notices.dart';
 part 'official_transit.dart';
 part 'preview.dart';
 part 'relay_home.dart';
+part 'relay_departures.dart';
 
 const teal = Color(0xff00777f);
 const blue = Color(0xff1763cf);
@@ -489,8 +490,12 @@ class _BoardState extends State<_Board> {
   bool showingResults = false;
   bool get returningHome => widget.owner.relayReturningHome;
   int relayCandidate = 0;
-  void selectRelayCandidate(int index) =>
-      setState(() => relayCandidate = index);
+  void updateRelay(VoidCallback change) => setState(change);
+  int? relayReserve;
+  bool fetchingLater = false, laterFailed = false, expandedDepartures = false;
+  bool manualRelay = false, locatingRelay = false, locatedRelay = false;
+  Timer? relayRefresh;
+  bool refreshingRelay = false;
   int filter = 0;
   String timeMode = 'now', pattern = '';
   DateTime? planned;
@@ -591,53 +596,64 @@ class _BoardState extends State<_Board> {
 
   @override
   void dispose() {
+    relayRefresh?.cancel();
     stopSearch.dispose();
     timer?.cancel();
     super.dispose();
   }
 
-  Future<void> load() async {
+  Json journeyRequest() => {
+    'origin': requestPoint(origin, '起點'),
+    'destination': requestPoint(destination, '終點'),
+    'maxWalkMeters': 500,
+    'walkSpeedMode': ['SLOW', 'STANDARD', 'FAST'][widget.owner.speed],
+    'modes': const [
+      ['BUS', 'METRO', 'TRA', 'LIGHT_RAIL'],
+      ['BUS'],
+      ['METRO', 'TRA', 'LIGHT_RAIL'],
+    ][filter],
+    if (timeMode != 'now') timeMode: planned!.toUtc().toIso8601String(),
+    'sortBy': ['FASTEST', 'EASIEST', 'CHEAPEST'][sort],
+    'needElevator': false,
+  };
+
+  Future<void> load({bool background = false}) async {
+    relayRefresh?.cancel();
+    refreshingRelay = background;
+    fetchingLater = false;
+    laterFailed = false;
     if (!widget.bus && !widget.relay) widget.owner.route(origin, destination);
     final id = ++version;
     timer?.cancel();
     setState(() {
-      data = null;
+      if (!background) {
+        data = null;
+        stale = false;
+        manualRelay = false;
+        relayCandidate = 0;
+      }
       error = null;
-      stale = false;
-      relayCandidate = 0;
     });
     try {
-      final result = allBoards
+      final response = allBoards
           ? await loadOverview()
           : await widget.query(
               widget.bus ? boardPath : 'journey/realtime-board',
-              widget.bus
-                  ? null
-                  : {
-                      'origin': requestPoint(origin, '起點'),
-                      'destination': requestPoint(destination, '終點'),
-                      'maxWalkMeters': 500,
-                      'walkSpeedMode': [
-                        'SLOW',
-                        'STANDARD',
-                        'FAST',
-                      ][widget.owner.speed],
-                      'modes': const [
-                        ['BUS', 'METRO', 'TRA', 'LIGHT_RAIL'],
-                        ['BUS'],
-                        ['METRO', 'TRA', 'LIGHT_RAIL'],
-                      ][filter],
-                      if (timeMode != 'now')
-                        timeMode: planned!.toUtc().toIso8601String(),
-                      'sortBy': ['FASTEST', 'EASIEST', 'CHEAPEST'][sort],
-                      'needElevator': false,
-                    },
+              widget.bus ? null : journeyRequest(),
             );
       if (!mounted || id != version) return;
+      final received = DateTime.now();
+      final result = {...response};
+      if (widget.relay) updateDepartures(result, received, background);
+      receivedAt = received;
       setState(() {
         data = result;
+        stale = false;
       });
-      final received = receivedAt = DateTime.now();
+      if (widget.relay) {
+        refreshingRelay = false;
+        unawaited(fetchLater(id, journeyRequest()));
+      }
       timer = Timer.periodic(const Duration(seconds: 5), (t) {
         if (!mounted) return;
         setState(
@@ -652,6 +668,21 @@ class _BoardState extends State<_Board> {
     } catch (_) {
       if (mounted && id == version) {
         setState(() => error = '無法取得交通資料，請確認 API 已啟動與網路連線。');
+      }
+    } finally {
+      if (mounted && id == version && widget.relay) {
+        refreshingRelay = false;
+        if (error != null && background) setState(() => stale = true);
+        relayRefresh = Timer.periodic(const Duration(seconds: 30), (_) {
+          if (!fetchingLater &&
+              !refreshingRelay &&
+              !locatingRelay &&
+              ModalRoute.of(context)?.isCurrent == true &&
+              WidgetsBinding.instance.lifecycleState ==
+                  AppLifecycleState.resumed) {
+            load(background: true);
+          }
+        });
       }
     }
   }

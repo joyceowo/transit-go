@@ -240,7 +240,13 @@ class _RelayNavigation extends StatelessWidget {
 
 extension on _BoardState {
   Widget relayDashboard(List<Json> rows) {
+    final now = DateTime.now();
+    final buses = rows.isEmpty ? <_BusOption>[] : _busOptions(rows, receivedAt);
+    if (!stale && !refreshingRelay) recommendBus(buses, now);
     final row = rows.elementAtOrNull(relayCandidate);
+    final selectedBus = buses
+        .where((bus) => bus.index == relayCandidate)
+        .firstOrNull;
     final updated = row?['catchability']?['updatedAt'];
     final updatedAt = updated is String ? DateTime.tryParse(updated) : null;
     final expired =
@@ -286,9 +292,9 @@ extension on _BoardState {
                           onPressed: () {
                             if (returningHome == home) return;
                             owner.selectRelayDirection(home);
-                            final previous = origin;
-                            origin = destination;
-                            destination = previous;
+                            locatedRelay = false;
+                            origin = owner.shortcuts[home ? '公司' : '住家']!;
+                            destination = owner.shortcuts[home ? '住家' : '公司']!;
                             load();
                           },
                         ),
@@ -296,6 +302,25 @@ extension on _BoardState {
                         icon: Icons.add,
                         label: '新增',
                         onPressed: () => owner.selectTab(0),
+                      ),
+                      IconButton(
+                        tooltip: locatedRelay ? '回到原起點' : '從目前位置出發',
+                        color: Colors.white,
+                        icon: Icon(
+                          locatedRelay ? Icons.undo : Icons.my_location,
+                        ),
+                        onPressed: locatingRelay
+                            ? null
+                            : () {
+                                if (locatedRelay) {
+                                  locatedRelay = false;
+                                  origin = owner
+                                      .shortcuts[returningHome ? '公司' : '住家']!;
+                                  load();
+                                } else {
+                                  useCurrentPosition();
+                                }
+                              },
                       ),
                     ],
                   ),
@@ -345,6 +370,8 @@ extension on _BoardState {
                   child: switch (row) {
                     final Json candidate => _RelayJourney(
                       row: candidate,
+                      firstBus: selectedBus,
+                      reserve: reserve,
                       destinationName: destinationName,
                       destinationLabel: destination['label'] as String,
                       stale: expired,
@@ -387,6 +414,7 @@ extension on _BoardState {
               ),
             ],
           ),
+          if (buses.isNotEmpty) departurePanel(buses, demo, now),
           if (owner.saved.isNotEmpty) ...[
             const _SectionBand('其他接力'),
             for (final key in owner.saved)
@@ -400,13 +428,28 @@ extension on _BoardState {
     );
   }
 
+  Widget? _choiceDetails(List<_BusOption> choices, int index) {
+    final bus = choices.where((b) => b.index == index).firstOrNull;
+    if (bus == null) return null;
+    return Text(
+      [
+        "${bus.stop['name']} · ${bus.live ? '預估' : '表定'} ${taipei(bus.depart.toIso8601String())}",
+        if (bus.direction.isNotEmpty) '往${bus.direction}',
+        bus.blocked ? '停駛' : '步行 ${bus.walk} 分',
+      ].join(' · '),
+    );
+  }
+
   Future<void> chooseRelay(List<Json> rows) async {
     final owner = widget.owner;
-    if (rows.length < 2) {
+    if (rows.length < 2 &&
+        !fetchingLater &&
+        _busOptions(rows, receivedAt).isEmpty) {
       owner.route(origin, destination);
       return;
     }
     final requestVersion = version;
+    final choices = _busOptions(rows, receivedAt);
     final options = rows.map((row) {
       final time = row['arrival'];
       final name = row['routeTitle'] ?? '接力方案';
@@ -420,9 +463,21 @@ extension on _BoardState {
         shrinkWrap: true,
         children: [
           const ListTile(title: Text('換一班')),
+          if (rows.length == 1)
+            ListTile(
+              title: Text(
+                fetchingLater
+                    ? '正在查詢後續班次，請稍後查看附近班次'
+                    : laterFailed
+                    ? '後續班次查詢失敗'
+                    : '目前僅查到這一班',
+              ),
+            ),
           for (final (index, label) in [...options, '查看其他班次'].indexed)
             ListTile(
               title: Text(label),
+              subtitle: _choiceDetails(choices, index),
+              enabled: !choices.any((b) => b.index == index && b.blocked),
               selected: index == relayCandidate,
               onTap: () => Navigator.pop(sheetContext, index),
             ),
@@ -433,7 +488,7 @@ extension on _BoardState {
     if (selected == rows.length) {
       owner.route(origin, destination);
     } else {
-      selectRelayCandidate(selected);
+      updateRelay(() => pickDeparture(selected));
     }
   }
 }
@@ -509,7 +564,11 @@ _RelayStatus _relayMargin(int? buffer) => switch (buffer) {
 };
 
 class _RelayJourney extends StatelessWidget {
+  final _BusOption? firstBus;
+  final int reserve;
   const _RelayJourney({
+    required this.firstBus,
+    required this.reserve,
     required this.row,
     required this.destinationName,
     required this.destinationLabel,
@@ -556,7 +615,11 @@ class _RelayJourney extends StatelessWidget {
       final buffer = DateTime.parse(
         legs[index]['depart'],
       ).difference(start.add(walk));
-      final margin = buffer.isNegative ? -1 : buffer.inMinutes;
+      final margin = i == 0 && firstBus != null
+          ? firstBus!.margin(now, reserve)
+          : buffer.isNegative
+          ? -1
+          : buffer.inMinutes;
       margins.add(margin);
       walkTimes.add(walk.inMinutes);
       statuses.add(
@@ -564,6 +627,8 @@ class _RelayJourney extends StatelessWidget {
             ? _RelayStatus.missed
             : stale
             ? _RelayStatus.unknown
+            : i == 0 && firstBus != null
+            ? firstBus!.status(margin, reserve)
             : _relayMargin(margin),
       );
     }
@@ -582,7 +647,10 @@ class _RelayJourney extends StatelessWidget {
       _RelayStatus.unknown => '班次狀態待更新',
     };
     final detail = switch (status) {
-      _RelayStatus.ready || _RelayStatus.tight => '依表定時間估算 · 最少緩衝 $smallest 分',
+      _RelayStatus.ready || _RelayStatus.tight =>
+        firstBus == null
+            ? '依表定時間估算 · 最少緩衝 $smallest 分'
+            : '已預留 $reserve 分 · ${smallest < 0 ? "還差 ${-smallest} 分" : "最少緩衝 $smallest 分"}',
       _RelayStatus.missed => '請換一班或重新查詢',
       _RelayStatus.unknown => '資料延遲 · 請下拉更新',
     };
@@ -663,16 +731,21 @@ class _RelayJourney extends StatelessWidget {
     final info = row['catchability'] as Json? ?? const {};
     final stop = row['boardingStop'] as Json? ?? const {};
     final bus = row['badgeType'] == 'BUS_DIRECT';
-    final status = switch (stale ? 'STALE' : info['status']) {
-      'CATCHABLE' => _RelayStatus.ready,
-      'TIGHT' => _RelayStatus.tight,
-      'MISSED' => _RelayStatus.missed,
-      _ => _RelayStatus.unknown,
-    };
-    final etaSeconds = info['etaSeconds'] as int?;
-    final eta =
-        info['recommendedEtaMinutes'] as int? ??
-        (etaSeconds == null ? null : (etaSeconds / 60).ceil());
+    final margin = firstBus?.margin(DateTime.now(), reserve);
+    final status = !stale && margin != null
+        ? firstBus!.status(margin, reserve)
+        : switch (stale ? 'STALE' : info['status']) {
+            'CATCHABLE' => _RelayStatus.ready,
+            'TIGHT' => _RelayStatus.tight,
+            'MISSED' => _RelayStatus.missed,
+            _ => _RelayStatus.unknown,
+          };
+    final etaSeconds =
+        firstBus?.depart.difference(DateTime.now()).inSeconds.clamp(0, 86400) ??
+        info['etaSeconds'] as int?;
+    final eta = etaSeconds != null
+        ? (etaSeconds / 60).ceil()
+        : info['recommendedEtaMinutes'] as int?;
     final arrival = row['estimatedArrivalTime'] as String?;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -682,6 +755,8 @@ class _RelayJourney extends StatelessWidget {
           title: status.label,
           detail: stale
               ? '資料延遲 · 請下拉更新'
+              : margin != null
+              ? '步行 ${firstBus!.walk} 分 · 預留 $reserve 分 · 緩衝 $margin 分'
               : info['note'] as String? ?? '請以現場資訊為準',
         ),
         Padding(

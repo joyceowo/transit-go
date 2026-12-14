@@ -196,6 +196,103 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('公車接力依站牌分組、續查五班、保留手選與重新定位', (t) async {
+    t.view.physicalSize = const Size(390, 1500);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      '住家': jsonEncode(place('住家', 25.04, 121.50)),
+      '公司': jsonEncode(place('公司', 25.03, 121.56)),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final start = DateTime.now().toUtc().add(const Duration(seconds: 30));
+    String at(int minutes) =>
+        start.add(Duration(minutes: minutes)).toIso8601String();
+    Json plan(int minute) => {
+      'routeTitle': '綠3',
+      'departure': at(minute - 2),
+      'arrival': at(minute + 12),
+      'totalDurationMinutes': 14,
+      'legs': [
+        {
+          'mode': 'WALK',
+          'depart': at(minute - 2),
+          'arrive': at(minute),
+          'meters': 150,
+        },
+        {
+          'mode': 'BUS',
+          'name': '綠3',
+          'headsign': '區公所',
+          'from': '中興路一段',
+          'to': '公司',
+          'depart': at(minute),
+          'arrive': at(minute + 12),
+          'waypoints': [
+            {
+              'name': '中興路一段',
+              'lat': minute == 11 ? 25.041 : 25.042,
+              'lng': 121.50,
+            },
+            {'name': '公司', 'lat': 25.03, 'lng': 121.56},
+          ],
+        },
+      ],
+    };
+    var initial = 0;
+    Json? last;
+    await t.pumpWidget(
+      GreenWay(
+        prefs: prefs,
+        locate: () async => place('定位點', 25.042, 121.50),
+        query: (path, body) async {
+          last = body!;
+          final cursor = DateTime.tryParse(body['depart'] ?? '');
+          if (cursor == null) initial++;
+          final minute = [3, 7, 11, 15, 19]
+              .where(
+                (m) =>
+                    cursor == null || DateTime.parse(at(m - 2)).isAfter(cursor),
+              )
+              .firstOrNull;
+          return {
+            'source': 'Tdx',
+            'maasStatus': 'OK',
+            'candidates': [if (minute != null) plan(minute)],
+          };
+        },
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('綠3 往區公所'), findsNWidgets(3));
+    expect(find.byTooltip('步行地圖與導航'), findsNWidgets(2));
+    expect(
+      find.textContaining('${taipei(at(19))} 抵達公司', findRichText: true),
+      findsOneWidget,
+    );
+    await tap(t, find.text('更多班次'));
+    expect(find.text('綠3 往區公所'), findsNWidgets(5));
+    await tap(t, find.text('預留 2 分'));
+    await tap(t, find.text('趕時間 · 0 分'));
+    expect(prefs.getInt('relayReserve'), 0);
+    expect(
+      find.textContaining('${taipei(at(15))} 抵達公司', findRichText: true),
+      findsOneWidget,
+    );
+    await tap(t, find.text('綠3 往區公所').last);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump(const Duration(seconds: 31));
+    await t.pumpAndSettle();
+    expect(initial, 2);
+    expect(find.textContaining('已選 · 表定'), findsOneWidget);
+    await tap(t, find.byTooltip('從目前位置出發'));
+    expect(last!['origin']['lat'], 25.042);
+    await tap(t, find.text('回家'));
+    expect(last!['destination']['lat'], 25.04);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('站牌搜尋、無結果及收藏回看', (t) async {
     await t.pumpWidget(const GreenWay(query: previewQuery));
     await t.pumpAndSettle();
