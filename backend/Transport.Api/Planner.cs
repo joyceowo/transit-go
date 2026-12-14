@@ -7,6 +7,15 @@ public record JourneyRequest(Point? Origin, Point? Destination, int MaxWalkMeter
 
 public static class Planner
 {
+    readonly record struct Option(int WalkMeters, object Row);
+
+    static IEnumerable<object> Combine(string sort, IEnumerable<Option> planned, IEnumerable<Option> direct)
+    {
+        var rows = planned.Concat(direct);
+        if (sort == "LEAST_WALK") rows = rows.OrderBy(x => x.WalkMeters);
+        return rows.Select(x => x.Row);
+    }
+
     public static (int? Eta, string Status) Pick(int walk, int[] times)
     {
         var eta = times.Order().FirstOrDefault(t => t >= walk + 1, -1);
@@ -19,19 +28,19 @@ public static class Planner
         var speed = request.WalkSpeedMode switch { "SLOW" => 60, "STANDARD" => 75, "FAST" => 90, _ => 0 };
         if (request.Origin is not { } a || request.Destination is not { } b || !Geo.Valid(a.Lat, a.Lng) ||
            !Geo.Valid(b.Lat, b.Lng) || speed == 0 || request.MaxWalkMeters is < 1 or > 1500 ||
-           request.SortBy is not ("FASTEST" or "EASIEST" or "CHEAPEST") ||
+           request.SortBy is not ("FASTEST" or "EASIEST" or "CHEAPEST" or "LEAST_WALK") ||
            request.Modes is { Length: 0 } || request.Depart != null && request.Arrival != null ||
            (request.Depart ?? request.Arrival) <= clock.GetUtcNow() ||
            request.Modes?.Any(m => m is not ("BUS" or "METRO" or "TRA" or "LIGHT_RAIL")) == true)
             return Results.BadRequest();
         var now = clock.GetUtcNow();
-        async Task<(object[] Rows, bool Failed)> DirectRoute(Route route)
+        async Task<(Option[] Rows, bool Failed)> DirectRoute(Route route)
         {
             try
             {
                 if (!await boards.Serves(route, a, b, request.MaxWalkMeters, ct)) return ([], false);
                 var board = await boards.Get(route, ct);
-                return (Direct(board, a, b, request.MaxWalkMeters, speed), board.Fallback);
+                return (DirectOptions(board, a, b, request.MaxWalkMeters, speed), board.Fallback);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or
                 InvalidDataException or TaskCanceledException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
@@ -41,7 +50,7 @@ public static class Planner
         var applicable = immediate && !request.NeedElevator && (request.Modes == null || request.Modes.Contains("BUS"));
         if (boards.Source == "Tdx")
         {
-            async Task<(string[] Routes, object[] Rows, bool Failed)> CityBuses(string city)
+            async Task<(string[] Routes, Option[] Rows, bool Failed)> CityBuses(string city)
             {
                 try
                 {
@@ -63,7 +72,7 @@ public static class Planner
                         {
                             var snapshot = new Snapshot(arrivals.UpdatedAt, arrivals.Routes.GetValueOrDefault(route.Route.Number) ?? []);
                             var board = Boards.Project(route.Route, route.Visits, snapshot, readAt, failed, boards.Source);
-                            return Direct(board, a, b, request.MaxWalkMeters, speed);
+                            return DirectOptions(board, a, b, request.MaxWalkMeters, speed);
                         }).ToArray();
                         return (Rows: rows, Failed: failed);
                     }));
@@ -81,7 +90,7 @@ public static class Planner
 
             var buses = applicable
                 ? Task.WhenAll(OfficialTransit.BusCities.Select(CityBuses))
-                : Task.FromResult(Array.Empty<(string[] Routes, object[] Rows, bool Failed)>());
+                : Task.FromResult(Array.Empty<(string[] Routes, Option[] Rows, bool Failed)>());
             var state = request.NeedElevator ? "ACCESSIBILITY_UNVERIFIED" : "OK";
             Plan[] plans = [];
             if (!request.NeedElevator)
@@ -102,7 +111,8 @@ public static class Planner
                 coverage = results.SelectMany(x => x.Routes),
                 generatedAt = clock.GetUtcNow(),
                 fallback = results.Any(x => x.Failed) || state != "OK",
-                candidates = plans.Cast<object>().Concat(results.SelectMany(x => x.Rows))
+                candidates = Combine(request.SortBy, plans.Select(p => new Option(p.WalkMeters, p)),
+                    results.SelectMany(x => x.Rows))
             });
         }
         if (!immediate) return Results.BadRequest("Demo supports current departures only");
@@ -122,9 +132,10 @@ public static class Planner
                          let pick = Pick(walk, o.Times)
                          where pick.Eta.HasValue
                          let duration = pick.Eta.GetValueOrDefault() + o.Ride + Walk(end)
-                         orderby request.SortBy switch { "CHEAPEST" => o.Fare, "EASIEST" => start + end, _ => duration }, duration
+                         orderby request.SortBy switch { "CHEAPEST" => o.Fare, "EASIEST" or "LEAST_WALK" => start + end, _ => duration }, duration
                          select new
                          {
+                             walkMeters = start + end,
                              candidateId = "DEMO_" + o.Mode,
                              badgeType = o.Mode + "_DIRECT",
                              routeTitle = o.Name,
@@ -149,11 +160,12 @@ public static class Planner
             source = "Demo",
             generatedAt = now,
             dataFreshnessSeconds = 0,
-            candidates = candidates.Cast<object>().Concat(demoBuses.SelectMany(x => x.Rows))
+            candidates = Combine(request.SortBy, candidates.Select(p => new Option(p.walkMeters, p)),
+                demoBuses.SelectMany(x => x.Rows))
         });
     }
 
-    static bool IsFeedFailure(Exception ex) => ex is HttpRequestException or InvalidDataException or TaskCanceledException or
+    internal static bool IsFeedFailure(Exception ex) => ex is HttpRequestException or InvalidDataException or TaskCanceledException or
         System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException or FormatException;
 
     static bool Connects(Visit[] visits, Point origin, Point destination, int radius)
@@ -165,7 +177,10 @@ public static class Planner
             Geo.Meters(origin.Lat, origin.Lng, start.Stop.Lat, start.Stop.Lng) <= radius);
     }
 
-    public static object[] Direct(Board board, Point origin, Point destination, int radius, int speed)
+    public static object[] Direct(Board board, Point origin, Point destination, int radius, int speed) =>
+        DirectOptions(board, origin, destination, radius, speed).Select(x => x.Row).ToArray();
+
+    static Option[] DirectOptions(Board board, Point origin, Point destination, int radius, int speed)
     {
         int Distance(Point point, BoardRow row) => (int)Math.Ceiling(Geo.Meters(point.Lat, point.Lng, row.Lat, row.Lng));
         var starts = board.Stops.Select(row => (row, meters: Distance(origin, row))).Where(x => x.meters <= radius);
@@ -184,6 +199,7 @@ public static class Planner
                         candidateId = $"{board.Route}:{start.row.Pattern}:{start.row.Direction}:{start.row.Seq}:{end.row.Seq}",
                         badgeType = "BUS_DIRECT",
                         liveBoard = true,
+                        walkMeters = start.meters + end.meters,
                         routeTitle = $"公車 {board.Route.Split(':')[1]} · {start.row.DirectionHint}",
                         boardingStop = new { start.row.StopUid, start.row.Name, walkMeters = start.meters, walkMinutes = walk },
                         alightingStop = new { end.row.StopUid, end.row.Name, walkMeters = end.meters },
@@ -207,7 +223,7 @@ public static class Planner
                         }
                     };
         return pairs.DistinctBy(p => (p.routeTitle, p.boardingStop.StopUid))
-            .Take(8).Cast<object>().ToArray();
+            .Take(8).Select(p => new Option(p.walkMeters, p)).ToArray();
     }
 }
 

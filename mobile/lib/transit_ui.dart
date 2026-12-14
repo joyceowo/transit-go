@@ -393,8 +393,10 @@ Future<bool> _permissionGuide(
                 padding: const EdgeInsets.all(16),
                 children: [
                   _PageHero(
-                    location ? '允許順搭使用你的位置' : '該出門、該下車時提醒你',
-                    location ? '單次讀取目前位置，選定後再帶入路線規劃。' : '在乘車途中接收到站或轉乘提醒。',
+                    location ? '允許搭搭虎使用你的位置' : '該出門、該下車時提醒你',
+                    location
+                        ? '開啟即時看板時取得一次位置，將座標傳給交通服務查詢附近班次。看板不在背景追蹤位置。'
+                        : '在乘車途中接收到站或轉乘提醒。',
                   ),
                   const SizedBox(height: 12),
                   Card(

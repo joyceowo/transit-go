@@ -5,12 +5,50 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:greenway/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'map_stub.dart';
+
 void main() {
+  setUp(stubMapView);
+
   Future<void> tap(WidgetTester t, Finder f) async {
     await t.ensureVisible(f.first);
     await t.tap(f.first);
     await t.pumpAndSettle();
   }
+
+  testWidgets('地圖搜尋可預覽車站和地址，確認後才套用座標', (t) async {
+    Json? last;
+    await t.pumpWidget(
+      GreenWay(
+        search: (q) async => [
+          place('測試公園', 25.05, 121.55),
+          place('區外', 23, 120),
+        ],
+        query: (path, body) {
+          last = body;
+          return previewQuery(path, body);
+        },
+      ),
+    );
+    await t.pumpAndSettle();
+    await tap(t, find.text('規劃'));
+    await tap(t, find.byTooltip('選擇終點'));
+    await tap(t, find.text('地圖選點'));
+    await t.enterText(find.byType(TextField), '臺北101');
+    await t.pump();
+    await tap(t, find.widgetWithText(ListTile, '台北101／世貿'));
+    expect(find.text('台北101／世貿'), findsOneWidget);
+    await t.enterText(find.byType(TextField), '公園');
+    await t.pump();
+    await tap(t, find.byTooltip('搜尋地址'));
+    expect(find.text('區外'), findsNothing);
+    await tap(t, find.text('測試公園'));
+    expect(find.text('測試公園'), findsOneWidget);
+    expect(last!['destination']['lat'], isNot(25.05));
+    await tap(t, find.text('確認此位置'));
+    expect(last!['destination']['lat'], 25.05);
+    expect(last.toString(), isNot(contains('測試公園')));
+  });
 
   testWidgets('拒絕定位仍可手選，起終點不重複', (t) async {
     Json? last;
@@ -87,7 +125,11 @@ void main() {
     await t.pumpAndSettle();
     const mark = AssetImage('assets/mascot/station_master.png');
     expect(find.image(mark), findsOneWidget);
-    expect(find.byType(Image), findsOneWidget);
+    expect(
+      find.image(const AssetImage('assets/mascot/app_icon.png')),
+      findsOneWidget,
+    );
+    expect(find.byType(Image), findsNWidgets(2));
     await tap(t, find.byTooltip('什麼是接力？'));
     expect(find.text('接得上'), findsOneWidget);
     expect(find.image(mark), findsOneWidget);
@@ -97,12 +139,12 @@ void main() {
       expect(find.text('設定$name'), findsOneWidget);
       await tap(t, find.text(name == '住家' ? '西門' : '南京復興'));
     }
-    expect(find.textContaining('西門 → 南京復興'), findsOneWidget);
+    expect(find.textContaining('住家 → 公司'), findsOneWidget);
     expect(find.text('開始導引'), findsOneWidget);
     await tap(t, find.text('回家'));
     expect(requested!['origin']['label'], '南京復興');
     expect(requested!['destination']['label'], '西門');
-    expect(find.textContaining('南京復興 → 西門'), findsOneWidget);
+    expect(find.textContaining('公司 → 住家'), findsOneWidget);
     await tap(t, find.text('上班'));
     await tap(t, find.text('換一班'));
     await tap(t, find.textContaining('抵達 · 公車'));

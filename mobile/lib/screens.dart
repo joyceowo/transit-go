@@ -41,18 +41,16 @@ class JourneyCard extends StatelessWidget {
     super.key,
     required this.row,
     required this.stale,
-    this.pin,
-    this.changeService,
-    this.modes,
+    required this.onDetails,
+    this.preferLifts = false,
   });
   final Json row;
-  final bool stale;
-  final VoidCallback? pin;
-  final ValueChanged<bool>? changeService;
-  final List<String>? modes;
+  final bool stale, preferLifts;
+  final VoidCallback onDetails;
   @override
   Widget build(BuildContext context) {
     final legs = (row['legs'] as List).cast<Json>();
+    final hints = preferLifts ? exitSuggestions(legs) : <String>[];
     final changes = row['transferCount'] as int;
     final theme = Theme.of(context);
     final fare = row['price'] == null ? '票價未提供' : "NT\$ ${row['price']}";
@@ -62,136 +60,7 @@ class JourneyCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (detailContext) => Scaffold(
-              appBar: AppBar(
-                title: const Text('行程詳情'),
-                actions: [
-                  if (pin != null)
-                    IconButton(
-                      tooltip: '釘選到首頁',
-                      icon: const Icon(Icons.push_pin_outlined),
-                      onPressed: () async {
-                        final yes = await showModalBottomSheet<bool>(
-                          context: detailContext,
-                          showDragHandle: true,
-                          useSafeArea: true,
-                          builder: (ctx) => Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  '釘選到首頁',
-                                  style: Theme.of(ctx).textTheme.titleLarge,
-                                ),
-                                Text(row['routeTitle']),
-                                const _InfoStrip('儲存這組起訖點，下次開啟時重新查詢班次。'),
-                                FilledButton(
-                                  onPressed: () => Navigator.pop(ctx, true),
-                                  child: const Text('釘選'),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                        if (yes == true && detailContext.mounted) {
-                          pin!();
-                          ScaffoldMessenger.of(detailContext).showSnackBar(
-                            const SnackBar(content: Text('已釘選到接力首頁')),
-                          );
-                        }
-                      },
-                    ),
-                  if (changeService != null)
-                    IconButton(
-                      tooltip: '換一班',
-                      icon: const Icon(Icons.swap_horiz),
-                      onPressed: () async {
-                        final n = await _chooseOption(detailContext, '換一班', [
-                          '查詢較早出發',
-                          '查詢較晚出發',
-                        ], -1);
-                        if (n != null && detailContext.mounted) {
-                          Navigator.pop(detailContext);
-                          changeService!(n == 1);
-                        }
-                      },
-                    ),
-                ],
-              ),
-              bottomNavigationBar: legs.any(_rideLeg)
-                  ? SafeArea(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                        child: FilledButton.icon(
-                          onPressed: () => context
-                              .findAncestorStateOfType<_GreenWayState>()!
-                              .openRide(
-                                legs: legs,
-                                demo: row['demo'] == true,
-                                modes: modes,
-                              ),
-                          icon: const Icon(Icons.navigation_outlined),
-                          label: const Text('開始乘車'),
-                        ),
-                      ),
-                    )
-                  : null,
-              body: SafeArea(
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    Text(row['routeTitle'], style: theme.textTheme.titleLarge),
-                    _Metrics([
-                      ('抵達', taipei(row['arrival'])),
-                      ('全程', "${row['totalDurationMinutes']} 分"),
-                      ('票價', fare),
-                    ]),
-                    const SizedBox(height: 12),
-                    _InfoStrip(
-                      row['demo'] == true
-                          ? '模擬行程 · 不可用於搭乘'
-                          : 'MaaS 表定規劃 · 請以現場資訊為準',
-                    ),
-                    if (railMargin(legs, DateTime.now()) case final margin?)
-                      _InfoStrip(
-                        stale ? '趕車評估 · 資料已過期' : '表定趕車評估 · $margin',
-                        icon: Icons.schedule,
-                      ),
-                    _TripTools(
-                      legs: legs,
-                      demo: row['demo'] == true,
-                      showStart: false,
-                    ),
-                    for (int i = 0; i < legs.length; i++) ...[
-                      if (i > 0 &&
-                          DateTime.parse(legs[i]['depart'])
-                                  .difference(
-                                    DateTime.parse(legs[i - 1]['arrive']),
-                                  )
-                                  .inMinutes >
-                              0)
-                        Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: Text(
-                            "候車 ${DateTime.parse(legs[i]['depart']).difference(DateTime.parse(legs[i - 1]['arrive'])).inMinutes} 分",
-                          ),
-                        ),
-                      _LegTile(leg: legs[i], demo: row['demo'] == true),
-                    ],
-                    ListTile(
-                      leading: const Icon(Icons.flag, color: teal),
-                      title: Text("${taipei(row['arrival'], date: true)} 抵達"),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+        onTap: onDetails,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -251,6 +120,8 @@ class JourneyCard extends StatelessWidget {
               Text(
                 "${changes == 0 ? '直達' : '轉乘 $changes 次'} · 步行 ${row['walkMeters']} m · $fare",
               ),
+              if (hints.isNotEmpty)
+                Text(hints.join('\n'), style: const TextStyle(color: teal)),
               const Divider(),
               Text(
                 row['demo'] == true
@@ -260,104 +131,6 @@ class JourneyCard extends StatelessWidget {
                     : 'MaaS 表定規劃 · 查看行程',
                 style: TextStyle(color: theme.colorScheme.primary),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LegTile extends StatelessWidget {
-  const _LegTile({required this.leg, required this.demo});
-  final bool demo;
-  final Json leg;
-  @override
-  Widget build(BuildContext context) {
-    final walk = leg['mode'] == 'WALK';
-    final from = leg['from'] == '' ? '起點' : leg['from'];
-    final to = leg['to'] == '' ? '終點' : leg['to'];
-    final enabled = leg['mode'] != 'WAIT' && _points(leg).length >= 2;
-    final wait = leg['mode'] == 'WAIT';
-    final color = Theme.of(context).colorScheme;
-    final tone = walk || wait
-        ? color.primary
-        : leg['mode'] == 'BUS'
-        ? color.onSurfaceVariant
-        : color.secondary;
-    return Material(
-      color: color.surface,
-      child: InkWell(
-        onTap: enabled ? () => _showSegment(context, leg, demo) : null,
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: 54,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Text(
-                    taipei(leg['depart']),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: tone, fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 20,
-                child: Stack(
-                  alignment: Alignment.topCenter,
-                  children: [
-                    Container(width: 3, color: tone.withAlpha(150)),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 18),
-                      child: Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: color.surface,
-                          border: Border.all(color: tone, width: 3),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 12, 4, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        leg['name'],
-                        style: TextStyle(
-                          color: tone,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
-                        ),
-                      ),
-                      Text(wait ? from : '$from → $to'),
-                      Text(
-                        [
-                          '${taipei(leg['depart'])} – ${taipei(leg['arrive'])}',
-                          if (leg['headsign'] != '') "往 ${leg['headsign']}",
-                          if (walk && leg['meters'] > 0) "${leg['meters']} m",
-                          if (!walk && leg['stops'] > 0) "${leg['stops']} 站",
-                        ].join(' · '),
-                        style: TextStyle(
-                          color: color.onSurfaceVariant,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (enabled)
-                const Center(child: Icon(Icons.chevron_right, size: 18)),
             ],
           ),
         ),
@@ -382,7 +155,7 @@ class NetworkPage extends StatefulWidget {
     this.openRegionalOfficial,
   });
   final void Function(int, int) plan;
-  final _TransitDirectories? directories;
+  final TransitDirectories? directories;
   final ValueChanged<Json>? openBusRoute;
   final void Function(BuildContext)? openOfficial;
   final void Function(BuildContext, int, String, String)? openRegionalOfficial;
@@ -393,6 +166,81 @@ class NetworkPage extends StatefulWidget {
 class _NetworkPageState extends State<NetworkPage> {
   int section = 0;
   String busQuery = '';
+  Future<void> showStops(Json route) async {
+    final board = widget.directories!.query(
+      'bus/${_busPath(route['id'])}',
+      null,
+    );
+    final selected = await Navigator.push<Json>(
+      context,
+      MaterialPageRoute(
+        builder: (ctx) => Scaffold(
+          appBar: AppBar(title: Text("${route['name']} · 沿途站牌")),
+          body: SafeArea(
+            child: FutureBuilder<Json>(
+              future: board,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const _InfoStrip('無法取得站序，請返回路線清單重試。');
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final stops = (snapshot.data!['stops'] as List).cast<Json>();
+                if (stops.isEmpty) return const _InfoStrip('目前沒有沿途站牌資料。');
+                final patterns = <(int, String), List<Json>>{};
+                for (final stop in stops) {
+                  patterns
+                      .putIfAbsent((
+                        stop['direction'] ?? 0,
+                        stop['pattern'] ?? '',
+                      ), () => [])
+                      .add(stop);
+                }
+                return ListView(
+                  padding: const EdgeInsets.all(12),
+                  children: [
+                    Text(
+                      _directoryLabel(route),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const _InfoStrip('展開方向查看站序，點選站牌查即時到站。'),
+                    if (snapshot.data!['source'] == 'Demo')
+                      const _InfoStrip('示範資料 · 僅供功能驗證'),
+                    for (final entry in patterns.entries)
+                      ExpansionTile(
+                        initiallyExpanded: entry.key == patterns.keys.first,
+                        title: Text(
+                          "${entry.value.first['name']} → ${entry.value.last['name']}",
+                        ),
+                        subtitle: Text("${entry.value.length} 站"),
+                        children: [
+                          for (final stop in entry.value)
+                            ListTile(
+                              leading: Text("${stop['seq']}"),
+                              title: Text(stop['name']),
+                              trailing: const Icon(Icons.schedule),
+                              onTap: () => Navigator.pop(ctx, <String, dynamic>{
+                                ...route,
+                                'direction': entry.key.$1,
+                                'pattern': entry.key.$2,
+                                'uid': stop['stopUid'],
+                                'stopName': stop['name'],
+                              }),
+                            ),
+                        ],
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted && selected != null) widget.openBusRoute!(selected);
+  }
+
   void plan(int a, int b) => widget.plan(a, b);
   bool matchesBus((String, List<int>, Color) line) =>
       line.$1.contains(busQuery) ||
@@ -424,7 +272,7 @@ class _NetworkPageState extends State<NetworkPage> {
             child: _TransitDirectoryList(
               directories: directories,
               system: 'BUS',
-              onSelected: openBusRoute,
+              onSelected: showStops,
             ),
           ),
         ],
@@ -840,6 +688,9 @@ Widget _savedPair(
     child: ListTile(
       leading: const Icon(Icons.route),
       title: Text('${ids.first['label']} → ${ids.last['label']}'),
+      subtitle: owner.pins[key] == null
+          ? null
+          : Text(_pinSummary(owner.pins[key]!)),
       onTap: () {
         beforeOpen?.call();
         owner.route(ids.first, ids.last);
@@ -902,7 +753,7 @@ class _RelayHome extends StatelessWidget {
       children: [
         const _StationHeader(
           title: '你每天怎麼通勤？',
-          detail: '填入住家和公司，順搭會找出每一段都接得上的搭法。',
+          detail: '填入住家和公司，搭搭虎會找出每一段都接得上的搭法。',
         ),
         Stack(
           children: [

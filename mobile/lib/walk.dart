@@ -136,7 +136,6 @@ class _WalkPathState extends State<_WalkPath> {
       final route = await _routeWalk(p.first, p.last);
       if (!mounted) return;
       widget.leg['footPath'] = route;
-      _map(context, [widget.leg], '步行地圖', widget.demo);
     } catch (_) {
       failed = true;
     } finally {
@@ -147,12 +146,59 @@ class _WalkPathState extends State<_WalkPath> {
   @override
   Widget build(BuildContext context) {
     final path = widget.leg['footPath'];
-    if (path == null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: SizedBox(
+            height: 250,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _RouteMap([widget.leg], inline: true, key: ObjectKey(path)),
+                Positioned(
+                  right: 8,
+                  top: 8,
+                  child: FilledButton.tonalIcon(
+                    onPressed: () =>
+                        _map(context, [widget.leg], '步行地圖', widget.demo),
+                    icon: const Icon(Icons.fullscreen),
+                    label: const Text('步行地圖'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (path == null)
+          const Text('虛線為起終點示意，尚未查詢步道。', textAlign: TextAlign.center),
+        TextButton(
+          onPressed: () =>
+              _link(context, Uri.parse('https://maps.nlsc.gov.tw/')),
+          child: const Text('圖資來源 · 內政部國土測繪中心'),
+        ),
+        if (path != null) const _Attribution(),
+        if (!widget.demo) ...[
+          OutlinedButton.icon(
+            icon: const Icon(Icons.directions_walk),
+            label: const Text('開啟 Google 地圖步行導航'),
+            onPressed: () => _link(
+              context,
+              Uri.https('www.google.com', '/maps/dir/', {
+                'api': '1',
+                'origin': coords(_points(widget.leg).first),
+                'destination': coords(_points(widget.leg).last),
+                'travelmode': 'walking',
+              }),
+            ),
+          ),
+          const Text('開啟後會將本段起訖座標交給 Google 地圖。'),
+        ],
+        if (path == null) ...[
           const _InfoStrip(
-            '步行地圖預設只連接兩端。查詢路徑會將這段座標送至 FOSSGIS，服務會記錄請求。',
+            '查詢路徑會將這段座標送至 FOSSGIS，服務會記錄請求。',
             icon: Icons.directions_walk,
           ),
           if (failed) const _InfoStrip('目前無法取得鄰近步道，請稍後重試或參考端點示意。'),
@@ -164,23 +210,18 @@ class _WalkPathState extends State<_WalkPath> {
               icon: const Icon(Icons.alt_route),
               label: const Text('查詢實際步行路徑'),
             ),
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          "步道路網 · ${path['meters']} m · 約 ${path['minutes']} 分",
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const Text('不含站內與等紅燈時間，請依現場標示通行。'),
-        for (final s in path['steps'])
-          ListTile(
-            leading: const _ModeIcon(Icons.turn_slight_right),
-            title: Text(s),
+        ] else ...[
+          Text(
+            "步道路網 · ${path['meters']} m · 約 ${path['minutes']} 分",
+            style: Theme.of(context).textTheme.titleMedium,
           ),
-        const _Attribution(),
+          const Text('不含站內與等紅燈時間，請依現場標示通行。'),
+          for (final s in path['steps'])
+            ListTile(
+              leading: const _ModeIcon(Icons.turn_slight_right),
+              title: Text(s),
+            ),
+        ],
       ],
     );
   }

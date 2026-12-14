@@ -8,6 +8,14 @@
 - 使用者觸發後才查詢[異常公告](https://data.taipei/dataset/detail?id=d884a9c6-f86c-4854-8da7-e6516ddbe612)與[預排保養](https://data.taipei/dataset/detail?id=4f8b6fcd-5508-48fd-9b2f-98308ad1b0c4)。當日保養保守排除整日。異常站避開轉乘，起訖站若無可辨識的其他出口或停機位置不明，提示換站。結果不保證設備可用，缺少跨樓層連通資料及現場驗證。
 - 夜間公車使用[212夜](https://ebus.gov.taipei/EBus/VsSimpleMap?rid=16132)和[265夜](https://ebus.gov.taipei/EBus/VsSimpleMap?gb=1&routeid=0100026540)官方頁確認當日資訊。
 
+## 步行排序與出入口偏好
+
+「最少步行」使用 `LEAST_WALK`，比較本次取得的候選行程。MaaS 加總起點、轉乘和終點各段步行距離。即時直達公車使用起訖點到站牌的直線距離，未計入繞路與站內移動。若另選出口，原行程的距離與時間不會自動重算。
+
+「優先使用電梯／手扶梯」由手機獨立儲存。主排序相同時優先列出已比對到合適出入口的行程，也會提供其他出入口建議。此偏好不會啟用 API 的嚴格條件 `needElevator`，不排除設備不明的行程，也不保證全程無障礙。
+
+2026-12-14 以 `python scripts/import-metro-exits.py` 整理臺北大眾捷運股份有限公司車站資訊頁的出入口型式，按 119 個站名合併。可查閱[台北車站](https://web.metro.taipei/pages2026/WebStation/051)和[台北101/世貿](https://web.metro.taipei/pages2026/WebStation/100)的原始標示。電梯須同時符合出口圖示與無障礙設施清單。手扶梯只推薦標示雙向的出口，排除單向與依時段調整的設備。清單未反映即時停機、營業時間或出口至月臺之間的完整動線。
+
 ## 第八階段跨系統站序
 
 依[新北捷運淡海輕軌車站](https://www.ntmetro.com.tw/basic/?mode=detail&node=451)、[淡海共線範圍](https://www.ntmetro.com.tw/basic/?node=10005)、[安坑輕軌車站](https://www.ntmetro.com.tw/basic/?node=10137)與[桃園捷運乘車指南](https://www.tymetro.com.tw/tymetro-new/tw/_pages/travel-guide/road.html)手動整理於 `mobile/lib/regional.dart`。淡海兩支線共用 V01–V09，安坑涵蓋 K01–K09，機捷只收錄 A1–A9 普通車，包含通往林口途中的 A7、A8，不含機場航廈。營運變更時須人工核對並重新建置。

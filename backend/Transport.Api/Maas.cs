@@ -7,11 +7,13 @@ namespace GreenWay;
 public record TripStop(string Name, double? Lat, double? Lng, string Kind, DateTimeOffset? Scheduled = null);
 public record Leg(string Mode, string Name, string From, string To, string Headsign,
     DateTimeOffset Depart, DateTimeOffset Arrive, int Meters, int Stops, TripStop[] Waypoints,
-    string? ServiceNumber = null);
+    string? ServiceNumber = null, string? Operator = null, string? City = null);
 public record Plan(string CandidateId, string RouteTitle, DateTimeOffset Departure, DateTimeOffset Arrival,
     int TotalDurationMinutes, int TransferCount, int WalkMeters, decimal? Price, Leg[] Legs)
 {
     public string BadgeType => "MAAS";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TransferLegCheck[]? LegChecks { get; init; }
 }
 
 public sealed class Maas(IFeed feed, TimeProvider clock)
@@ -121,7 +123,7 @@ public sealed class Maas(IFeed feed, TimeProvider clock)
         points.Add(ReadStop(a.GetProperty("place")));
         return new(mode, mode == "WALK" ? "步行" : mode == "WAIT" ? "候車" : Text(t, "name"), Text(d.GetProperty("place"), "name"),
             Text(a.GetProperty("place"), "name"), Text(t, "headsign"), Time(Text(d, "time")), Time(Text(a, "time")),
-            (int)Math.Ceiling(meters), stops, points.ToArray(), Text(t, "number"));
+            (int)Math.Ceiling(meters), stops, points.ToArray(), Text(t, "number"), Text(t, "category"), Text(t, "city"));
     }
 
     public static Plan[] Parse(JsonElement json, JourneyRequest req, int speed, DateTimeOffset now)
@@ -152,6 +154,7 @@ public sealed class Maas(IFeed feed, TimeProvider clock)
         return (req.SortBy switch
         {
             "CHEAPEST" => plans.OrderBy(p => p.Price ?? decimal.MaxValue).ThenBy(p => p.Arrival),
+            "LEAST_WALK" => plans.OrderBy(p => p.WalkMeters).ThenBy(p => p.Arrival),
             "EASIEST" => plans.OrderBy(p => p.TransferCount).ThenBy(p => p.WalkMeters).ThenBy(p => p.Arrival),
             _ => plans.OrderBy(p => p.Arrival)
         }).ToArray();

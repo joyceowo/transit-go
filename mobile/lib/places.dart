@@ -11,7 +11,7 @@ List<Json> readPair(String key) => key.startsWith('[')
     ? (jsonDecode(key) as List).cast<Json>()
     : key.split('-').map((n) => _BoardState.hubs[int.parse(n)]).toList();
 Json requestPoint(Json p, String fallback) =>
-    hubIndex(p) < 0 ? {...p, 'label': fallback} : p;
+    hubIndex(p) < 0 ? {...p, 'label': fallback} : _BoardState.hubs[hubIndex(p)];
 Json place(String label, double lat, double lng) => {
   'label': label,
   'lat': lat,
@@ -25,6 +25,137 @@ bool inRegion(Json p) =>
 String coords(Json p) =>
     "${p['lat'].toStringAsFixed(5)}, ${p['lng'].toStringAsFixed(5)}";
 LatLng toLatLng(Json p) => LatLng(p['lat'], p['lng']);
+
+String? placemarkName(geo.Placemark mark) {
+  final name = mark.name?.trim() ?? '';
+  final street = mark.street?.trim() ?? '';
+  final road = mark.thoroughfare?.trim() ?? '';
+  final district = mark.locality?.trim() ?? '';
+  bool useful(String value) =>
+      RegExp(r'[a-zA-Z\u3400-\u9fff]').hasMatch(value) &&
+      !RegExp(r'^[\d\s號之-]+$').hasMatch(value);
+  if (useful(name) &&
+      name != road &&
+      name != district &&
+      name != mark.administrativeArea &&
+      !street.contains(name))
+    return name;
+  final number = mark.subThoroughfare?.trim() ?? '';
+  final address = useful(street)
+      ? street
+      : road.isEmpty
+      ? ''
+      : '$road$number${RegExp(r"^\d+$").hasMatch(number) ? "號" : ""}';
+  if (address.isNotEmpty) {
+    return district.isNotEmpty && !address.contains(district)
+        ? '$district$address'
+        : address;
+  }
+  for (final value in [
+    name,
+    mark.subLocality,
+    district,
+    mark.administrativeArea,
+  ]) {
+    if (value != null && useful(value)) return value;
+  }
+  return null;
+}
+
+Future<String?> reverseAddress(double lat, double lng) async {
+  final marks = await geo.Geocoding(
+    locale: const Locale('zh', 'TW'),
+  ).placemarkFromCoordinates(lat, lng);
+  return marks.map(placemarkName).whereType<String>().firstOrNull;
+}
+
+extension on GreenWay {
+  Future<String?> nameAt(Json point) async {
+    try {
+      final result = await reverse(
+        point['lat'],
+        point['lng'],
+      ).timeout(const Duration(seconds: 3));
+      return result == null || result.trim().isEmpty ? null : result.trim();
+    } catch (_) {
+      // Platform geocoding may be offline or rate limited.
+      return null;
+    }
+  }
+
+  Future<Json> namedLocation() async {
+    final point = await locate();
+    if (!inRegion(point)) return point;
+    return {...point, 'label': await nameAt(point) ?? point['label']};
+  }
+}
+
+bool _legacyName(Json p) =>
+    p['label'] == '地圖 · ${coords(p)}' ||
+    (p['label'] as String).startsWith('定位點 · ±');
+
+extension on _GreenWayState {
+  void restorePlaceNames() {
+    final pending = <Json>[];
+    for (final point in [...shortcuts.values, ...saved.expand(readPair)]) {
+      if (!_legacyName(point) && point['label'] != '已選位置') continue;
+      if (!pending.any((p) => samePoint(p, point))) pending.add({...point});
+      if (_legacyName(point)) {
+        renameSavedPlace(point, {...point, 'label': '已選位置'});
+        point['label'] = '已選位置';
+      }
+    }
+    if (pending.isNotEmpty) unawaited(resolveStoredPlaces(pending));
+  }
+
+  Future<void> resolveStoredPlaces(List<Json> pending) async {
+    for (final point in pending) {
+      final name = await widget.nameAt(point);
+      if (!mounted) return;
+      if (name == null) continue;
+      final old = {...point, 'label': '已選位置'};
+      final updated = {...point, 'label': name};
+      renameSavedPlace(old, updated);
+      for (final entry in shortcuts.entries) {
+        if (samePoint(entry.value, point) && entry.value['label'] == '已選位置') {
+          entry.value['label'] = name;
+          widget.prefs?.setString(entry.key, jsonEncode(entry.value));
+        }
+      }
+      refreshCommute();
+    }
+  }
+
+  // Saved routes and reminders share a key containing both endpoint labels.
+  void renameSavedPlace(Json old, Json updated) {
+    if (old['label'] == updated['label']) return;
+    var changed = false, changedPins = false;
+    for (final key in saved.toList()) {
+      if (!key.startsWith('[')) continue;
+      final pair = readPair(key);
+      var match = false;
+      for (final point in pair) {
+        if (samePoint(point, old) && point['label'] == old['label']) {
+          point['label'] = updated['label'];
+          match = true;
+        }
+      }
+      if (!match) continue;
+      final next = pairKey(pair.first, pair.last);
+      if (saved.contains(next)) continue;
+      saved.remove(key);
+      saved.add(next);
+      changed = true;
+      final pin = pins.remove(key);
+      if (pin != null) {
+        pins[next] = {...pin, 'key': next};
+        changedPins = true;
+      }
+    }
+    if (changed) widget.prefs?.setStringList('pairs', saved.toList());
+    if (changedPins) unawaited(syncPins());
+  }
+}
 
 enum LocationIssue { disabled, denied, blocked }
 
@@ -54,7 +185,7 @@ Future<Json> locateOnce() async {
             timeLimit: Duration(seconds: 15),
           ),
   );
-  return place('定位點 · ±${p.accuracy.round()} m', p.latitude, p.longitude);
+  return place('目前位置', p.latitude, p.longitude);
 }
 
 Future<List<Json>> searchAddress(String q) async {
@@ -81,7 +212,11 @@ class _PlacePicker extends StatefulWidget {
     required this.owner,
     required this.title,
     required this.initial,
-  });
+  }) : mapMode = false;
+  const _PlacePicker.map({required this.owner, required this.initial})
+    : title = '地圖選點',
+      mapMode = true;
+  final bool mapMode;
   final _GreenWayState owner;
   final String title;
   final Json initial;
@@ -90,6 +225,7 @@ class _PlacePicker extends StatefulWidget {
 }
 
 class _PlacePickerState extends State<_PlacePicker> {
+  late Json target = widget.initial;
   final input = TextEditingController();
   List<Json> matches = [];
   String? message;
@@ -128,7 +264,7 @@ class _PlacePickerState extends State<_PlacePicker> {
     final id = revision;
     try {
       final found = gps
-          ? [await widget.owner.widget.locate()]
+          ? [await widget.owner.widget.namedLocation()]
           : await widget.owner.widget.search(q);
       if (!mounted || revision != id) return;
       matches = found.where(inRegion).take(8).toList();
@@ -158,7 +294,9 @@ class _PlacePickerState extends State<_PlacePicker> {
     });
     final selected = await Navigator.push<Json>(
       context,
-      MaterialPageRoute(builder: (_) => _PickMap(initial: p)),
+      MaterialPageRoute(
+        builder: (_) => _PlacePicker.map(owner: widget.owner, initial: p),
+      ),
     );
     if (mounted && selected != null) Navigator.pop(context, selected);
   }
@@ -170,6 +308,115 @@ class _PlacePickerState extends State<_PlacePicker> {
     final hubs = _BoardState.hubs.where(
       (p) => normalized(p['label']).contains(q),
     );
+    final field = TextField(
+      controller: input,
+      textInputAction: TextInputAction.search,
+      maxLength: 80,
+      onChanged: (_) => setState(reset),
+      onSubmitted: (_) => lookup(false),
+      decoration: InputDecoration(
+        hintText: '搜尋地點、車站或輸入地址',
+        counterText: '',
+        filled: true,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
+        ),
+        prefixIcon: widget.mapMode && input.text.isNotEmpty
+            ? IconButton(
+                tooltip: '清除搜尋',
+                onPressed: () {
+                  input.clear();
+                  setState(reset);
+                },
+                icon: const Icon(Icons.close),
+              )
+            : null,
+        suffixIcon: IconButton(
+          tooltip: '搜尋地址',
+          onPressed: busy || q.isEmpty ? null : () => lookup(false),
+          icon: const Icon(Icons.search),
+        ),
+      ),
+    );
+    if (widget.mapMode) {
+      final results = [...matches, if (q.isNotEmpty) ...hubs];
+      return Scaffold(
+        resizeToAvoidBottomInset: false,
+        appBar: AppBar(
+          title: field,
+          titleSpacing: 0,
+          actions: [const SizedBox(width: 12)],
+        ),
+        body: SafeArea(
+          child: Stack(
+            children: [
+              IgnorePointer(
+                ignoring: q.isNotEmpty,
+                child: _PickMap(
+                  key: ObjectKey(target),
+                  initial: target,
+                  app: widget.owner.widget,
+                ),
+              ),
+              if (q.isNotEmpty)
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      FocusScope.of(context).unfocus();
+                      input.clear();
+                      setState(reset);
+                    },
+                  ),
+                ),
+              if (q.isNotEmpty)
+                Positioned.fill(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: Material(
+                      elevation: 4,
+                      child: ListView(
+                        shrinkWrap: true,
+                        padding: EdgeInsets.zero,
+                        children: [
+                          if (busy) const LinearProgressIndicator(),
+                          if (message != null) _InfoStrip(message!),
+                          for (final p in results)
+                            ListTile(
+                              leading: const Icon(
+                                Icons.place_outlined,
+                                color: teal,
+                              ),
+                              title: Text(p['label']),
+                              subtitle: const Text("在地圖上查看"),
+                              onTap: () {
+                                FocusScope.of(context).unfocus();
+                                input.clear();
+                                setState(() {
+                                  reset();
+                                  target = {...p};
+                                });
+                              },
+                            ),
+                          if (!busy && message == null && matches.isEmpty)
+                            ListTile(
+                              leading: const Icon(Icons.search),
+                              title: Text('搜尋「${input.text.trim()}」'),
+                              subtitle: const Text('使用裝置的地址服務'),
+                              onTap: () => lookup(false),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
       body: SafeArea(
@@ -177,27 +424,7 @@ class _PlacePickerState extends State<_PlacePicker> {
           padding: const EdgeInsets.all(16),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           children: [
-            TextField(
-              controller: input,
-              textInputAction: TextInputAction.search,
-              maxLength: 80,
-              onChanged: (_) => setState(reset),
-              onSubmitted: (_) => lookup(false),
-              decoration: InputDecoration(
-                hintText: '搜尋地點、車站或輸入地址',
-                counterText: '',
-                filled: true,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-                suffixIcon: IconButton(
-                  tooltip: '搜尋地址',
-                  onPressed: busy || q.isEmpty ? null : () => lookup(false),
-                  icon: const Icon(Icons.search),
-                ),
-              ),
-            ),
+            field,
             const SizedBox(height: 12),
             Row(
               children: [
@@ -242,7 +469,7 @@ class _PlacePickerState extends State<_PlacePicker> {
                 child: ListTile(
                   leading: const _ModeIcon(Icons.place),
                   title: Text(p['label']),
-                  subtitle: Text('${coords(p)}\n點選套用，或在地圖確認'),
+                  subtitle: const Text('點選套用，或在地圖確認'),
                   onTap: () => Navigator.pop(context, p),
                   trailing: IconButton(
                     tooltip: '地圖確認',
@@ -285,7 +512,8 @@ class _PlacePickerState extends State<_PlacePicker> {
 }
 
 class _PickMap extends StatefulWidget {
-  const _PickMap({required this.initial});
+  const _PickMap({super.key, required this.initial, required this.app});
+  final GreenWay app;
   final Json initial;
   @override
   State<_PickMap> createState() => _PickMapState();
@@ -297,78 +525,176 @@ class _PickMapState extends State<_PickMap> {
   late LatLng center = toLatLng(widget.initial);
   MapLibreMapController? controller;
   bool moving = false;
+  Timer? debounce;
+  late Json selected = widget.initial;
+  Future<String?>? pending;
+  bool resolving = false;
+  bool confirming = false;
+
+  @override
+  void dispose() {
+    debounce?.cancel();
+    super.dispose();
+  }
+
+  void settled() {
+    if (!mounted || confirming) return;
+    center = controller?.cameraPosition?.target ?? center;
+    setState(() => moving = false);
+    bool near(Json point) =>
+        (center.latitude - point['lat']).abs() < .00001 &&
+        (center.longitude - point['lng']).abs() < .00001;
+    if (near(selected) && !resolving) return;
+    debounce?.cancel();
+    pending = null;
+    selected = near(widget.initial)
+        ? widget.initial
+        : place('已選位置', center.latitude, center.longitude);
+    resolving = selected['label'] == '已選位置' && inRegion(selected);
+    if (resolving) debounce = Timer(const Duration(milliseconds: 800), resolve);
+  }
+
+  Future<void> resolve() async {
+    debounce?.cancel();
+    final lookup = pending ??= widget.app.nameAt(selected);
+    final name = await lookup;
+    if (!mounted || pending != lookup) return;
+    setState(() {
+      resolving = false;
+      if (name != null) selected = {...selected, 'label': name};
+    });
+  }
+
+  Future<void> confirm() async {
+    if (resolving) {
+      setState(() => confirming = true);
+      await resolve();
+    }
+    if (mounted) Navigator.pop(context, selected);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final p = place('地圖選點', center.latitude, center.longitude);
-    p['label'] = '地圖 · ${coords(p)}';
-    return Scaffold(
-      appBar: AppBar(title: const Text('地圖選點')),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  MapLibreMap(
-                    styleString: style,
-                    initialCameraPosition: CameraPosition(
-                      target: toLatLng(widget.initial),
-                      zoom: 15,
-                    ),
-                    onMapCreated: (c) => controller = c,
-                    trackCameraPosition: true,
-                    tiltGesturesEnabled: false,
-                    onMapClick: (_, target) =>
-                        controller?.moveCamera(CameraUpdate.newLatLng(target)),
-                    onCameraMove: (camera) {
-                      center = camera.target;
-                      if (mounted && !moving) setState(() => moving = true);
-                    },
-                    onCameraIdle: () {
-                      if (mounted) {
-                        setState(() {
-                          center = controller?.cameraPosition?.target ?? center;
-                          moving = false;
-                        });
-                      }
-                    },
+    final valid = inRegion(selected);
+    return Column(
+      children: [
+        Expanded(
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              IgnorePointer(
+                ignoring: confirming,
+                child: MapLibreMap(
+                  styleString: style,
+                  initialCameraPosition: CameraPosition(
+                    target: toLatLng(widget.initial),
+                    zoom: 15,
                   ),
-                  const IgnorePointer(
-                    child: Padding(
-                      padding: EdgeInsets.only(bottom: 42),
-                      child: Icon(
-                        Icons.location_pin,
-                        color: teal,
-                        size: 46,
-                        shadows: [Shadow(color: Colors.white, blurRadius: 5)],
-                      ),
-                    ),
+                  onMapCreated: (c) => controller = c,
+                  trackCameraPosition: true,
+                  tiltGesturesEnabled: false,
+                  onMapClick: (_, target) =>
+                      controller?.moveCamera(CameraUpdate.newLatLng(target)),
+                  onCameraMove: (camera) {
+                    if (confirming) return;
+                    debounce?.cancel();
+                    if (resolving) pending = null;
+                    center = camera.target;
+                    if (mounted && !moving) setState(() => moving = true);
+                  },
+                  onCameraIdle: settled,
+                ),
+              ),
+              const IgnorePointer(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 42),
+                  child: Icon(
+                    Icons.location_pin,
+                    color: teal,
+                    size: 46,
+                    shadows: [Shadow(color: Colors.white, blurRadius: 5)],
                   ),
-                ],
+                ),
               ),
-            ),
-            TextButton(
-              onPressed: () =>
-                  launchUrl(Uri.parse('https://maps.nlsc.gov.tw/')),
-              child: const Text('圖資來源 · 內政部國土測繪中心'),
-            ),
-            Text(inRegion(p) ? '拖曳或點選地圖 · ${coords(p)}' : '請移回雙北周邊'),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: FilledButton.icon(
-                onPressed: !moving && inRegion(p)
-                    ? () => Navigator.pop(context, p)
-                    : null,
-                icon: const Icon(Icons.check),
-                label: const Text('確認此位置'),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+        TextButton(
+          onPressed: () => launchUrl(Uri.parse('https://maps.nlsc.gov.tw/')),
+          child: const Text('圖資來源 · 內政部國土測繪中心'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.place_outlined, color: teal),
+          title: Text(
+            moving
+                ? '拖曳或點選地圖'
+                : !valid
+                ? '請移回雙北周邊'
+                : resolving
+                ? '正在查詢地點…'
+                : selected['label'],
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: IconButton(
+            tooltip: '編輯地點名稱',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: moving || !valid || confirming
+                ? null
+                : () async {
+                    final name = await _editPlaceName(context, selected);
+                    if (!mounted || name == null) return;
+                    debounce?.cancel();
+                    pending = null;
+                    setState(() {
+                      resolving = false;
+                      selected = {...selected, 'label': name};
+                    });
+                  },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: FilledButton.icon(
+            onPressed: !moving && valid && !confirming ? confirm : null,
+            icon: const Icon(Icons.check),
+            label: const Text('確認此位置'),
+          ),
+        ),
+      ],
     );
   }
+}
+
+Future<String?> _editPlaceName(BuildContext context, Json point) {
+  String value = point['label'] == '已選位置' ? '' : point['label'];
+  return showDialog<String>(
+    context: context,
+    builder: (context) {
+      void save() {
+        if (value.trim().isNotEmpty) Navigator.pop(context, value.trim());
+      }
+
+      return AlertDialog(
+        title: const Text('編輯地點名稱'),
+        content: TextFormField(
+          initialValue: value,
+          autofocus: true,
+          maxLength: 40,
+          decoration: const InputDecoration(hintText: '例如公司北門'),
+          onChanged: (text) => value = text,
+          onFieldSubmitted: (_) => save(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          FilledButton(onPressed: save, child: const Text('儲存')),
+        ],
+      );
+    },
+  );
 }
 
 class _ShortcutSettings extends StatelessWidget {
@@ -407,6 +733,17 @@ class _ShortcutSettings extends StatelessWidget {
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    IconButton(
+                      tooltip: '編輯${name}名稱',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () async {
+                        final point = owner.shortcuts[name]!;
+                        final label = await _editPlaceName(context, point);
+                        if (context.mounted && label != null) {
+                          owner.shortcut(name, {...point, 'label': label});
+                        }
+                      },
+                    ),
                     IconButton(
                       tooltip: name == '住家' ? '回家' : '去公司',
                       icon: const Icon(Icons.directions, color: blue),

@@ -5,7 +5,7 @@ namespace GreenWay;
 
 public record RailRow(string StationId, string Name, string Service, string Destination,
     DateTimeOffset UpdatedAt, DateTimeOffset? Due, string? Scheduled, int? DelayMinutes, string? Platform,
-    string? TrainNo = null);
+    string? TrainNo = null, int? Direction = null);
 
 public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoards> logger)
 {
@@ -122,7 +122,7 @@ public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoard
             {
                 rows.Add(new(id, Zh(r, "StationName"), Zh(r, "TrainTypeName") + " " + Text(r, "TrainNo"),
                     Zh(r, "EndingStationName"), updated, null, Text(r, "ScheduleDepartureTime"),
-                    Number(r, "DelayTime"), Text(r, "Platform"), Text(r, "TrainNo")));
+                    Number(r, "DelayTime"), Text(r, "Platform"), Text(r, "TrainNo"), Number(r, "Direction")));
             }
         }
         return rows.ToArray();

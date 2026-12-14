@@ -10,8 +10,8 @@ String _directoryLabel(Json row) => [
   row['detail'],
 ].whereType<String>().where((value) => value.isNotEmpty).join(' · ');
 
-class _TransitDirectories {
-  _TransitDirectories(this.query, this.prefs);
+class TransitDirectories {
+  TransitDirectories(this.query, this.prefs);
 
   final Query query;
   final SharedPreferences? prefs;
@@ -42,8 +42,9 @@ class _TransitDirectories {
     if (!refresh &&
         saved != null &&
         updated != null &&
-        DateTime.now().difference(updated) < ttl)
+        DateTime.now().difference(updated) < ttl) {
       return saved;
+    }
     final task = _fetch(system, refresh);
     _pending[system] = task;
     try {
@@ -72,7 +73,7 @@ class _TransitDirectories {
 
 Future<Json?> _pickTransit(
   BuildContext context,
-  _TransitDirectories directories,
+  TransitDirectories directories,
   String system, {
   String? excluded,
   bool includeAll = false,
@@ -104,7 +105,7 @@ class _TransitDirectoryList extends StatefulWidget {
     this.includeAll = false,
   });
 
-  final _TransitDirectories directories;
+  final TransitDirectories directories;
   final String system;
   final ValueChanged<Json> onSelected;
   final String? excluded;

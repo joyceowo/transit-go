@@ -20,9 +20,19 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         RideReceiver.restore(this)
+        CommuteReceiver.schedule(this)
         MethodChannel(engine.dartExecutor.binaryMessenger, "greenway/ride").setMethodCallHandler { call, result ->
             when (call.method) {
                 "workWidget", "pinWidget" -> result.success(WorkWidget.sync(this,call.arguments as? Int, call.method=="pinWidget"))
+                "commutes" -> result.success(CommuteReceiver.schedule(this, call.argument("pins")))
+                "journeyNotice" -> result.success(RideReceiver.notice(this,
+                    call.argument<String>("title") ?: "", call.argument<String>("body") ?: "", 721))
+                "share" -> {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, call.argument<String>("text"))
+                    startActivity(Intent.createChooser(send, "分享行程"))
+                    result.success(true)
+                }
                 "exact" -> result.success(RideReceiver.exact(this))
                 "exactSettings" -> {
                     try {
@@ -40,7 +50,7 @@ class MainActivity : FlutterActivity() {
                         }
                     } else result.success(RideReceiver.enabled(this))
                 }
-                "previewNotice" -> result.success(RideReceiver.previewNotice(this,
+                "previewNotice" -> result.success(RideReceiver.notice(this,
                     call.argument<String>("title") ?: "", call.argument<String>("body") ?: ""))
                 "cancel" -> { RideReceiver.cancel(this); result.success(true) }
                 "schedule" -> {
@@ -148,16 +158,16 @@ class RideReceiver : BroadcastReceiver() {
             c.getSystemService(NotificationManager::class.java).cancel(718)
         }
         @Suppress("DEPRECATION")
-        fun previewNotice(c: Context, title: String, body: String): Boolean {
+        fun notice(c: Context, title: String, body: String, id: Int = 719): Boolean {
             if (!enabled(c)) return false
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else Notification.Builder(c)
             val open = PendingIntent.getActivity(c, 719, Intent(c, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
             val notice = builder.setSmallIcon(R.drawable.ic_relay_notification).setColor(0xff00777f.toInt())
-                .setContentTitle("示範 · $title").setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
+                .setContentTitle(if (id == 719) "示範 · $title" else title).setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(open).build()
             return try {
-                c.getSystemService(NotificationManager::class.java).notify(719, notice)
+                c.getSystemService(NotificationManager::class.java).notify(id, notice)
                 true
             } catch (_: SecurityException) { false }
         }

@@ -68,7 +68,7 @@ void main() {
     await tap('規劃');
     await tap('搜尋路線');
     await tap('轉乘示範 · 公車 → 捷運');
-    await tap('開始乘車');
+    await tap('開始導引');
     await tap('已上車，開始提醒');
     await tap('下一站');
     final raw = prefs.getString('activeRide')!;

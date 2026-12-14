@@ -1,0 +1,12 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/leopard_background" />
+    <foreground>
+        <!-- Fill the 72 dp mask within the 108 dp layer and lift the face slightly. -->
+        <inset
+            android:drawable="@mipmap/ic_leopard"
+            android:insetLeft="16%"
+            android:insetTop="15%"
+            android:insetRight="16%"
+            android:insetBottom="17%" />
+    </foreground>
+</adaptive-icon>

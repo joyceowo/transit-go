@@ -11,17 +11,12 @@ class _RelayBrand extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(7),
-        ),
-        child: const CustomPaint(painter: _RelayMark()),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(7),
+        child: Image.asset('assets/mascot/app_icon.png', width: 28, height: 28),
       ),
       const SizedBox(width: 8),
-      const Text('順搭', style: TextStyle(fontWeight: FontWeight.w900)),
+      const Text('搭搭虎', style: TextStyle(fontWeight: FontWeight.w900)),
       if (configured && location != null) ...[
         const SizedBox(width: 12),
         const Icon(Icons.location_on_outlined, size: 18),
@@ -135,37 +130,6 @@ class _StationHeader extends StatelessWidget {
       ),
     );
   }
-}
-
-class _RelayMark extends CustomPainter {
-  const _RelayMark();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 46, size.height / 46);
-    final path = Path()
-      ..moveTo(12, 33)
-      ..lineTo(23, 13)
-      ..lineTo(34, 28);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = teal
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4
-        ..strokeJoin = StrokeJoin.round,
-    );
-    for (final (x, y, color) in const [
-      (12.0, 33.0, green),
-      (23.0, 13.0, teal),
-      (34.0, 28.0, blue),
-    ]) {
-      canvas.drawCircle(Offset(x, y), 5.2, Paint()..color = color);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_RelayMark oldDelegate) => false;
 }
 
 class _RelayNavigation extends StatelessWidget {
@@ -339,7 +303,11 @@ extension on _BoardState {
               if (expired) '資料延遲 · 請下拉更新',
               if (demo) '示範資料',
               if (minutes != null) '全程 $minutes 分',
-              "${origin['label']} → ${destination['label']}",
+              "${locatedRelay
+                  ? '目前位置'
+                  : returningHome
+                  ? '公司'
+                  : '住家'} → $destinationName",
             ].join(' · '),
             showMaster:
                 row != null &&
@@ -376,15 +344,12 @@ extension on _BoardState {
                       destinationLabel: destination['label'] as String,
                       stale: expired,
                       demo: demo,
-                      onDetails: () => _showDirect(
-                        context,
-                        candidate,
-                        origin,
-                        destination,
-                        owner.speed,
-                        demo,
+                      onDetails: () => showJourney(candidate),
+                      onStart: (legs) => owner.openRide(
+                        legs: legs,
+                        demo: demo,
+                        reminders: owner.todayPin(pairKey(origin, destination)),
                       ),
-                      onStart: (legs) => owner.openRide(legs: legs, demo: demo),
                       onChange: () => chooseRelay(rows),
                       onRefresh: load,
                     ),
@@ -657,7 +622,15 @@ class _RelayJourney extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _RelayVerdict(status: status, title: title, detail: detail),
+        InkWell(
+          onTap: onDetails,
+          child: _RelayVerdict(status: status, title: title, detail: detail),
+        ),
+        TextButton.icon(
+          onPressed: onDetails,
+          icon: const Icon(Icons.timeline),
+          label: Text(status == _RelayStatus.missed ? "查看改接方案" : "行程詳情"),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
           child: Column(
@@ -697,14 +670,14 @@ class _RelayJourney extends StatelessWidget {
           ),
         ),
         _RelayActions(
-          onPrimary: blocked
-              ? null
+          onPrimary: status == _RelayStatus.missed
+              ? onDetails
               : needsRefresh
               ? onRefresh
               : () => onStart(legs),
           icon: needsRefresh ? Icons.refresh : Icons.navigation_outlined,
-          label: blocked
-              ? '班次停駛'
+          label: status == _RelayStatus.missed
+              ? '改接方案'
               : needsRefresh
               ? '更新資料'
               : '開始導引',
@@ -793,11 +766,7 @@ class _RelayJourney extends StatelessWidget {
           ),
         ),
         _RelayActions(
-          onPrimary: stale
-              ? onRefresh
-              : row['waypoints'] is List
-              ? onDetails
-              : null,
+          onPrimary: stale ? onRefresh : onDetails,
           icon: stale ? Icons.refresh : Icons.route_outlined,
           label: stale ? '更新資料' : '逐站詳情',
           onChange: onChange,

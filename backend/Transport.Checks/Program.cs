@@ -51,6 +51,13 @@ Check(options.Length == 2 && options[0].TransferCount == 1 && options[0].Legs[2]
 Check(options[0].Price == null && Maas.Parse(payload, request with { SortBy = "CHEAPEST" }, 75, before)[0].Price == 25, "unknown fare never sorts as free");
 Check(Maas.Parse(payload, request with { Modes = ["BUS"] }, 75, before).Length == 1, "exclude non-bus connections");
 Check(Maas.Parse(payload, request with { SortBy = "EASIEST" }, 75, before).First().TransferCount == 0, "fewest transfers");
+var walks = JsonSerializer.SerializeToElement(new { data = new { routes = new[] {
+    new { sections = new[] { Section("pedestrian",0,3,100), Section("Bus",3,12), Section("pedestrian",12,14,90) } },
+    new { sections = new[] { Section("Bus",3,10), Section("pedestrian",10,12,120), Section("MRT",12,25) } }
+} } });
+var byWalk = Maas.Parse(walks, request with { SortBy = "LEAST_WALK" }, 75, before);
+Check(byWalk.Select(p => p.WalkMeters).SequenceEqual([120, 190]) && byWalk.First().TransferCount == 1,
+    "least walking counts transfer and last mile independently of transfers");
 if (Array.IndexOf(args, "--replay") is int index && index >= 0)
 {
     using var sample = JsonDocument.Parse(File.ReadAllText(args[index + 1]));
@@ -244,6 +251,52 @@ Check(!TransferPlanner.CanOffer(Alternative("307", 2), missedTrip, transferTime,
     !TransferPlanner.CanOffer(Alternative("235", 2), missedTrip, transferTime.AddSeconds(100), transferTime, 75) &&
     TransferPlanner.CanOffer(Alternative("307", 6), missedTrip, transferTime.AddSeconds(100), transferTime, 75),
     "transfer alternatives exclude the missed service and honor boarding readiness");
+
+using var transferDay = JsonDocument.Parse("""
+    {"TrainTimetables":[{"TrainInfo":{"TrainNo":"129","Direction":1,"SuspendedFlag":0},
+      "StopTimes":[{"StationID":"1010","StationName":{"Zh_tw":"松山"},"DepartureTime":"23:53","SuspendedFlag":0},
+      {"StationID":"1000","StationName":{"Zh_tw":"臺北"},"DepartureTime":"00:03","SuspendedFlag":0},
+      {"StationID":"1020","StationName":{"Zh_tw":"板橋"},"ArrivalTime":"00:11","SuspendedFlag":0}]},
+      {"TrainInfo":{"TrainNo":"130","Direction":1,"SuspendedFlag":0},
+      "StopTimes":[{"StationID":"1000","StationName":{"Zh_tw":"臺北"},"DepartureTime":"24:03","SuspendedFlag":0},
+      {"StationID":"1020","StationName":{"Zh_tw":"板橋"},"ArrivalTime":"24:19","SuspendedFlag":1}]}]}
+    """);
+var afterMidnight = new TransferService("TRA", "基隆-嘉義", "嘉義", null, new(25.04, 121.51, "台北車站"),
+    new(25.01, 121.46, "板橋"), transferTime.AddHours(6).AddMinutes(3), transferTime.AddHours(6).AddMinutes(11));
+var operatingDay = new DateOnly(2026, 12, 13);
+var matchedTrip = TransferRailTimetable.Find(transferDay.RootElement, operatingDay, afterMidnight).Single();
+Check(matchedTrip is { TrainNo: "129", BoardId: "1000", Suspended: false } &&
+    TransferRailTimetable.Find(transferDay.RootElement, operatingDay, afterMidnight with { Arrival = null }).Length == 0 &&
+    TransferRailTimetable.Find(transferDay.RootElement, operatingDay, afterMidnight with { ServiceNumber = "130", Arrival = null })
+        .Single().Suspended == true, "match missing train numbers with both stop times across midnight and detect a cancelled stop");
+var nearDeparture = afterMidnight.Departure.AddMinutes(-1);
+var boardRows = new[] {
+    new RailRow("1000", "臺北", "自強", "嘉義", nearDeparture, null, "00:03:00", 2, null, "129", 1),
+    new RailRow("1000", "臺北", "自強", "嘉義", nearDeparture, null, "00:03:00", 5, null, "130", 1),
+    new RailRow("1000", "臺北", "自強", "嘉義", nearDeparture, null, "00:03:00", 7, null, "129", 0)
+};
+Check(TransferRailTimetable.Live(matchedTrip, boardRows, nearDeparture)
+    is { Exact: true, ServiceNumber: "129" } exactMatch && exactMatch.Departure == afterMidnight.Departure.AddMinutes(2),
+    "live train delay requires identical number, direction, station and departure");
+
+using var stopsAlert = JsonDocument.Parse("""
+    [{"AlertID":"1","Title":"A 雙向取消停靠","StartTime":"2026-12-13T18:01:00+08:00","EndTime":"2026-12-13T18:20:00+08:00",
+      "Scope":{"Stops":[{"StopID":"official-A","StopName":{"Zh_tw":"A"}}]}},
+     {"AlertID":"2","Title":"307停駛","StartTime":"2026-12-13T18:01:00+08:00","EndTime":"2026-12-13T18:20:00+08:00",
+      "Scope":{"Routes":[{"RouteName":{"Zh_tw":"307"},"Direction":0}]}}]
+    """);
+var noticesDuringTransfer = OfficialTransit.ParseAlerts(stopsAlert.RootElement, false, transferTime);
+var verifiedBus = new[] { (0, new TransferBusStop("official-A", "A", 25.04, 121.51, 1),
+    new TransferBusStop("official-B", "B", 25.05, 121.52, 2)) };
+var busLeg = Alternative("307", 6).Legs.Single();
+Check(TransferAvailability.Blocks(noticesDuringTransfer[0], busLeg, null, verifiedBus) &&
+    !TransferAvailability.Blocks(noticesDuringTransfer[0], busLeg, null,
+        [(0, verifiedBus[0].Item2 with { Id = "another-direction-A" }, verifiedBus[0].Item3)]) &&
+    TransferAvailability.Blocks(noticesDuringTransfer[1], busLeg, null, verifiedBus) &&
+    !TransferAvailability.Blocks(noticesDuringTransfer[1], busLeg, null,
+        [(1, verifiedBus[0].Item2, verifiedBus[0].Item3)]) &&
+    !TransferAvailability.Blocks(noticesDuringTransfer[1], Alternative("307", 20).Legs.Single(), null, verifiedBus),
+    "restrict cancellation to exact stop, route, direction and active window");
 
 var metro = RailBoards.Parse(JsonDocument.Parse("""
     [{"StationID":"BL12","LineName":{"Zh_tw":"板南線"},"DestinationStationName":{"Zh_tw":"頂埔"},

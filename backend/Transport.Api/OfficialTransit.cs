@@ -10,7 +10,13 @@ public sealed record OfficialDeparture(string Service, string Destination, strin
 public sealed record OfficialFare(string Service, decimal Price, string? Note = null);
 public sealed record OfficialArrival(string Service, string Destination, int? EtaSeconds, DateTimeOffset UpdatedAt);
 public sealed record OfficialAlert(string Title, string Description, DateTimeOffset? StartsAt,
-    DateTimeOffset? EndsAt, DateTimeOffset? UpdatedAt, string? Url, string[] Affected);
+    DateTimeOffset? EndsAt, DateTimeOffset? UpdatedAt, string? Url, string[] Affected)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal JsonElement Scope { get; init; }
+}
+public sealed record TransferBusStop(string Id, string Name, double Lat, double Lng, int Sequence);
+public sealed record TransferBusPattern(int Direction, TransferBusStop[] Stops);
 public sealed record TransitChoice(string Id, string Name, string? Detail = null);
 public sealed record TransitDirectory(DateTimeOffset UpdatedAt, TransitChoice[] Rows);
 
@@ -186,9 +192,37 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
                 return ParseRegionalSchedule(json, system, station, date, holiday);
             return ParseMetroSchedule(json, date, holiday);
         }
-        var day = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var trains = await Read($"v3/Rail/TRA/DailyTrainTimetable/TrainDate/{day}", TimeSpan.FromMinutes(30), ct);
+        var trains = await TrainDay(date, ct);
         return ParseTrainSchedule(trains, station);
+    }
+
+    internal Task<JsonElement> TrainDay(DateOnly date, CancellationToken ct) =>
+        Read($"v3/Rail/TRA/DailyTrainTimetable/TrainDate/{date:yyyy-MM-dd}", TimeSpan.FromMinutes(2), ct);
+
+    internal async Task<HashSet<string>> TransferBusRoutes(string city, CancellationToken ct)
+    {
+        var rows = (await BusDirectory(city, false, ct)).Data;
+        var names = Items(rows).Select(row => Text(row, "RouteName")).Where(name => name.Length != 0)
+            .ToHashSet(StringComparer.Ordinal);
+        if (names.Count == 0) throw new InvalidDataException("TDX bus route directory unavailable");
+        return names;
+    }
+
+    internal async Task<TransferBusPattern[]> TransferBusPatterns(string city, string route, CancellationToken ct)
+    {
+        var data = await Read($"v2/Bus/StopOfRoute/City/{city}/{Uri.EscapeDataString(route)}",
+            TimeSpan.FromHours(6), ct);
+        return (from row in Items(data)
+                let direction = Int(row, "Direction")
+                where Text(row, "RouteName") == route && direction is 0 or 1
+                select new TransferBusPattern(direction.Value, (from stop in Array(row, "Stops")
+                    let position = Field(stop, "StopPosition")
+                    let lat = Coordinate(position, "PositionLat")
+                    let lng = Coordinate(position, "PositionLon")
+                    let sequence = Int(stop, "StopSequence")
+                    where lat.HasValue && lng.HasValue && sequence.HasValue
+                    select new TransferBusStop(Text(stop, "StopID"), Text(stop, "StopName"),
+                        lat.Value, lng.Value, sequence.Value)).ToArray())).ToArray();
     }
 
     public static OfficialDeparture[] ParseMetroSchedule(JsonElement json, DateOnly date, bool holiday = false) =>
@@ -385,7 +419,7 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
     {
         var path = system switch
         {
-            "TRTC" => "v2/Rail/Metro/Alert/TRTC",
+            "TRTC" or "NTDLRT" or "NTALRT" or "TYMC" => $"v2/Rail/Metro/Alert/{system}",
             "TRA" => "v3/Rail/TRA/Alert",
             "Taipei" or "NewTaipei" => $"v2/Bus/Alert/City/{system}",
             _ => throw new ArgumentException("Unsupported alert source", nameof(system))
@@ -405,7 +439,7 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
          orderby updated descending
          select new OfficialAlert(title, Text(row, "Description"), starts, ends, updated,
              Uri.TryCreate(link, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps ? link : null,
-             Affected(Field(row, "Scope"))))
+             Affected(Field(row, "Scope"))) { Scope = Field(row, "Scope") })
         .Distinct().ToArray();
 
     static string[] Affected(JsonElement scope) =>

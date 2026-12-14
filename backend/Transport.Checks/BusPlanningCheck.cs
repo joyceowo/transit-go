@@ -31,6 +31,17 @@ internal static class BusPlanningCheck
             requests[0].Contains("648", StringComparison.Ordinal) || requests[0].Contains("649", StringComparison.Ordinal))
             throw new InvalidOperationException("Plan 647 with batched ETA and exclude routes without a downstream match");
         Console.WriteLine("PASS discover 647, reject unlisted, disconnected and reverse routes, and batch ETA only for matches");
+        var rail = new RailBoards(feed, clock, NullLogger<RailBoards>.Instance);
+        var nearby = await NearbyBoard.Get(new(25, 121.5, 300), official, boards, rail, clock, default);
+        var payload = JsonSerializer.SerializeToElement(((IValueHttpResult)nearby).Value,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var groups = payload.GetProperty("groups").EnumerateArray().ToArray();
+        if (!payload.GetProperty("fallback").GetBoolean() ||
+            groups.Length != 1 || !groups.Any(g => g.GetProperty("id").GetString() == "Taipei/647" &&
+                g.GetProperty("rows")[0].GetProperty("etaSeconds").GetInt32() > 0) ||
+            groups.Any(g => g.GetProperty("meters").GetInt32() != 0))
+            throw new InvalidOperationException("Nearby board must retain nearby buses when rail is unavailable");
+        Console.WriteLine("PASS nearby board distance, dynamic bus route and partial rail outage");
     }
 
     sealed class BusData(DateTimeOffset now) : HttpMessageHandler

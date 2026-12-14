@@ -110,6 +110,7 @@ app.MapGet("/api/v1/rail/{system}/{station}", async (string system, string stati
         return Results.NotFound();
     return Results.Ok(await boards.Get(system, station, ct));
 });
+app.MapPost("/api/v1/stops/board", NearbyBoard.Get);
 app.MapPost("/api/v1/journey/realtime-board", Planner.Compare);
 app.MapPost("/api/v1/journey/transfer",
     (TransferRequest request, TransferPlanner planner, CancellationToken ct) => planner.Check(request, ct));

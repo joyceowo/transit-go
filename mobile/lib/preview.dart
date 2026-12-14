@@ -9,6 +9,43 @@ Future<Json> previewQuery(String path, Json? body) async {
       : DateTime.now().toUtc();
   String at(int minutes) =>
       now.add(Duration(minutes: minutes)).toIso8601String();
+  if (path == 'stops/board' && body != null) {
+    final groups = <Json>[];
+    for (final (system, id, label) in const [
+      ('BUS', 'Taipei/307', '307'),
+      ('BUS', 'Taipei/235', '235'),
+      ('BUS', 'NewTaipei/939', '939'),
+      ('TRTC', 'BL12', '捷運'),
+      ('TRA', '1000', '臺鐵'),
+    ]) {
+      final board = await previewQuery(
+        system == 'BUS' ? 'bus/$id' : 'rail/$system/$id',
+        null,
+      );
+      for (final row in (board['stops'] as List).cast<Json>()) {
+        for (final hub in _BoardState.hubs.where(
+          (h) => h['label'] == row['name'],
+        )) {
+          final meters = Geolocator.distanceBetween(
+            body['lat'],
+            body['lng'],
+            hub['lat'],
+            hub['lng'],
+          ).ceil();
+          if (meters <= body['radius']) {
+            groups.add({
+              'system': system,
+              'id': id,
+              'label': label,
+              'meters': meters,
+              'rows': [row],
+            });
+          }
+        }
+      }
+    }
+    return {'source': 'Demo', 'groups': groups};
+  }
   if (body == null) {
     if (path.endsWith('/vehicles')) {
       final line = _busLines.firstWhere((l) => l.$1 == path.split('/')[2]);
@@ -139,56 +176,147 @@ Future<Json> previewQuery(String path, Json? body) async {
         : [off, end],
   };
   Json plan(bool rail) => {
+    if (standard) 'demoSchedule': true,
+    if (standard) 'fare': {'tpassIncluded': true},
     'demo': true,
     'badgeType': 'MAAS',
     'routeTitle': rail ? '捷運示範線' : '公車 $busName 示範',
     'departure': at(1),
-    'arrival': at(rail ? 23 : 32),
-    'totalDurationMinutes': rail ? 22 : 31,
-    'walkMeters': rail ? 350 : 270,
+    'arrival': at(rail ? 25 : 32),
+    'totalDurationMinutes': rail ? 24 : 31,
+    'walkMeters': rail ? 375 : 270,
     'transferCount': 0,
     'price': rail ? 25 : 15,
     'legs': [
-      leg('WALK', '步行', a, board['name'] as String, 1, 4, 180),
+      leg('WALK', '步行', a, board['name'] as String, 1, 4, rail ? 125 : 180),
       leg(
         'WAIT',
         '候車',
         board['name'] as String,
         board['name'] as String,
         4,
-        6,
+        rail ? 7 : 6,
         0,
       ),
-      leg(
-        rail ? 'METRO' : 'BUS',
-        rail ? '捷運示範線' : '公車 $busName',
-        board['name'] as String,
-        off['name'] as String,
-        6,
-        rail ? 20 : 29,
-        0,
-      ),
+      {
+        ...leg(
+          rail ? 'METRO' : 'BUS',
+          rail ? '捷運示範線' : '公車 $busName',
+          board['name'] as String,
+          off['name'] as String,
+          6,
+          rail ? 20 : 29,
+          0,
+        ),
+        if (rail) 'depart': at(7),
+        if (rail && standard) ...{
+          'headsign': '象山',
+          'line': '淡水信義線',
+          'platform': '月台 2',
+          'exit': '4 號出口',
+        },
+      },
       leg(
         'WALK',
         '步行',
         off['name'] as String,
         b,
         rail ? 20 : 29,
-        rail ? 23 : 32,
-        rail ? 170 : 90,
+        rail ? 25 : 32,
+        rail ? 250 : 90,
       ),
     ],
   };
+  // Keep sample trips inside previewQuery. A new departure request at either
+  // transfer point returns just the remaining segments, like the planner.
+  const interchange = {'name': '松山車站', 'lat': 25.0494, 'lng': 121.5784};
+  const station = {'name': '南港', 'lat': 25.052, 'lng': 121.607};
+  const hall = {'name': '市政府', 'lat': 25.0412, 'lng': 121.5658};
+  final sampleFrom = samePoint(start, interchange)
+      ? 1
+      : samePoint(start, station)
+      ? 2
+      : 0;
+  Json relay() {
+    final offset = [0, 12, 26][sampleFrom];
+    Json section(
+      String mode,
+      String name,
+      Json from,
+      Json to,
+      int begin,
+      int finish,
+      int meters,
+      String direction,
+    ) => {
+      ...leg(
+        mode,
+        name,
+        from['name'],
+        to['name'],
+        begin - offset,
+        finish - offset,
+        meters,
+      ),
+      'headsign': direction,
+      'waypoints': [from, to],
+      'stops': switch (mode) {
+        'WALK' => 0,
+        'TRA' => 2,
+        _ => 4,
+      },
+      if (mode == 'BUS') 'lowFloor': true,
+    };
+    final steps = [
+      if (sampleFrom == 0) ...[
+        section('WALK', '步行', start, board, 1, 3, 160, ''),
+        section('BUS', '接力公車', board, interchange, 6, 13, 0, '松山車站'),
+      ],
+      if (sampleFrom <= 1) ...[
+        section('WALK', '站內轉乘', interchange, interchange, 13, 16, 210, ''),
+        section('TRA', '區間車 1142', interchange, station, 19, 27, 0, '基隆'),
+      ],
+      section('WALK', '站內轉乘', station, station, 27, 30, 260, ''),
+      section('METRO', '板南線', station, hall, 33, 39, 0, '頂埔'),
+      section('WALK', '步行', hall, end, 39, 43, 280, ''),
+    ];
+    return {
+      'demo': true,
+      'badgeType': 'MAAS',
+      'routeTitle': '三段接力示範 · 公車 → 臺鐵 → 捷運',
+      'legs': steps,
+      'departure': steps.first['depart'],
+      'arrival': steps.last['arrive'],
+      'totalDurationMinutes': 42 - offset,
+      'walkMeters': steps
+          .where((l) => l['mode'] == 'WALK')
+          .fold<int>(0, (s, l) => s + (l['meters'] as int)),
+      'transferCount': 2 - sampleFrom,
+      'price': sampleFrom == 0 ? 50 : null,
+      if (sampleFrom == 0) ...{
+        'demoSchedule': true,
+        'demoDeadline': at(46),
+        'fare': {'tpassIncluded': true},
+      },
+    };
+  }
+
   final rows = [
     if (modes.contains('METRO')) plan(true),
+    if ((standard || sampleFrom > 0) &&
+        b == '台北101／世貿' &&
+        ['BUS', 'TRA', 'METRO'].every(modes.contains))
+      relay(),
     if (standard && modes.contains('BUS') && modes.contains('METRO'))
       <String, dynamic>{
         ...plan(true),
         'routeTitle': '轉乘示範 · 公車 → 捷運',
         'transferCount': 1,
+        'walkMeters': 430,
+        'demoSchedule': false,
         'price': null,
         'legs': [
-          (plan(true)['legs'] as List).first,
+          {...(plan(true)['legs'] as List).first as Json, 'meters': 180},
           {
             ...leg('BUS', '接駁公車', '台北車站', '東門', 4, 11, 0),
             'stops': 2,
@@ -244,10 +372,46 @@ Future<Json> previewQuery(String path, Json? body) async {
     }
   }
   num score(Json row) => switch (body['sortBy']) {
+    'LEAST_WALK' => journeyWalk(row) ?? double.infinity,
     'CHEAPEST' => row['price'] ?? double.infinity,
     'EASIEST' => row['transferCount'] ?? double.infinity,
     _ => row['totalDurationMinutes'] ?? double.infinity,
   };
   rows.sort((a, b) => score(a).compareTo(score(b)));
   return {'source': 'Demo', 'candidates': rows};
+}
+
+// Additional departures are only supplied by the offline example timetable.
+Iterable<_Plan> _previewNeighbors(_Plan base) sync* {
+  for (final (index, minutes, service) in [
+    (0, base.rides.length == 1 ? -6 : -11, null),
+    (0, base.rides.length == 1 ? 5 : 11, null),
+    if (base.rides.length == 3) ...[
+      (1, -12, '區間車 1128'),
+      (1, 12, '區間快 4012'),
+      (1, 21, '區間車 1146'),
+    ],
+  ]) {
+    final delta = Duration(minutes: minutes);
+    final first = base.legs.indexOf(base.rides[index]);
+    String shift(String t) => DateTime.parse(t).add(delta).toIso8601String();
+    yield _Plan({
+      ...base.row,
+      'demoChangeIndex': index,
+      'arrival': shift(base.row['arrival']),
+      'totalDurationMinutes': base.row['totalDurationMinutes'] + minutes,
+      'legs': [
+        for (final (j, l) in base.legs.indexed)
+          if (j < first)
+            l
+          else
+            {
+              ...l,
+              'depart': shift(l['depart']),
+              'arrive': shift(l['arrive']),
+              if (j == first && service != null) 'name': service,
+            },
+      ],
+    });
+  }
 }

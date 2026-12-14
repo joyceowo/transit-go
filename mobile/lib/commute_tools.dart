@@ -160,7 +160,7 @@ class _CommuteToolsState extends State<CommuteTools> {
     } catch (_) {}
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('請從 Android 桌面的小工具清單加入 GreenWay。')),
+        const SnackBar(content: Text('請從 Android 桌面的小工具清單加入搭搭虎。')),
       );
     }
   }

@@ -12,6 +12,24 @@ void main() {
           if (path == 'official/directory/BUS?refresh=true') {
             throw StateError('directory offline');
           }
+          if (path == 'bus/Taipei/647') {
+            return {
+              'source': 'Tdx',
+              'stops': [
+                for (final (index, name) in ['大崎腳', '捷運市政府站'].indexed)
+                  {
+                    'name': name,
+                    'direction': 0,
+                    'seq': index + 1,
+                    'stopUid': 's$index',
+                    'pattern': '647A',
+                    'directionHint': '往捷運市政府站',
+                    'etaSeconds': 120,
+                    'updatedAt': DateTime.now().toIso8601String(),
+                  },
+              ],
+            };
+          }
           if (path == 'official/directory/BUS') {
             return {
               'updatedAt': DateTime.now().toUtc().toIso8601String(),
@@ -44,6 +62,11 @@ void main() {
     await tester.tap(find.widgetWithText(ListTile, '647'));
     await tester.pumpAndSettle();
     expect(paths.last, 'bus/Taipei/647');
+    expect(find.text('647 · 沿途站牌'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, '大崎腳'));
+    await tester.pumpAndSettle();
+    expect(find.text('即時看板'), findsOneWidget);
+    expect(find.text('2 分'), findsOneWidget);
   });
 
   testWidgets('即時看板能選擇清單內的臺鐵車站', (tester) async {

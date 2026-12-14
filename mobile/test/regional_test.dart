@@ -181,7 +181,7 @@ void main() {
     }
 
     await tap('規劃');
-    final official = find.text('官方班表與票價');
+    final official = find.text('官方班表與票價').hitTestable();
     await t.scrollUntilVisible(
       official,
       250,

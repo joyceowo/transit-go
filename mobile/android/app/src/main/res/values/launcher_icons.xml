@@ -1,0 +1,4 @@
+<resources>
+    <item type="mipmap" name="ic_leopard_launcher">@mipmap/ic_leopard</item>
+    <color name="leopard_background">#FDD502</color>
+</resources>
