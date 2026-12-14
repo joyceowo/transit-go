@@ -11,6 +11,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:url_launcher/url_launcher.dart';
 part 'places.dart';
 part 'guidance.dart';
+part 'route_guide.dart';
 part 'walk.dart';
 part 'ride.dart';
 part 'lifts.dart';

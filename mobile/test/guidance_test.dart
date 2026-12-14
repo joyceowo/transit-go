@@ -15,7 +15,11 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  Future<void> start(WidgetTester t, {Query query = previewQuery}) async {
+  Future<void> start(
+    WidgetTester t, {
+    Query query = previewQuery,
+    String title = '捷運示範線',
+  }) async {
     t.view.physicalSize = const Size(360, 800);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
@@ -24,8 +28,56 @@ void main() {
     await t.pumpAndSettle();
     await open(t, find.text('規劃'));
     await open(t, find.text('搜尋路線'));
-    await open(t, find.text('捷運示範線'));
+    if (find.text(title).evaluate().isEmpty) {
+      await t.scrollUntilVisible(
+        find.text(title),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+    }
+    await open(t, find.text(title));
   }
+
+  testWidgets('全程、步行與乘車站序可相互切換，地圖淡化其他路段', (t) async {
+    await start(t);
+    await open(t, find.text('路線總覽'));
+    String style() =>
+        t.widget<MapLibreMap>(find.byType(MapLibreMap)).styleString;
+    expect(style(), contains('#E4002B'));
+    expect(find.textContaining('另候車 3 分'), findsOneWidget);
+    await open(t, find.text('開始分步導引'));
+    expect(find.textContaining('第 1 / 3 步'), findsOneWidget);
+    expect(find.text('查看步行導引'), findsOneWidget);
+    await open(t, find.text('下一步'));
+    expect(find.text('中正紀念堂'), findsOneWidget);
+    expect(style(), contains('"line-opacity":0.18'));
+    await open(t, find.text('下一步'));
+    expect(find.textContaining('第 3 / 3 步'), findsOneWidget);
+    await open(t, find.text('上一步'));
+    await open(t, find.text('顯示全程'));
+    expect(style(), isNot(contains('"line-opacity":0.18')));
+    await open(t, find.text('捷運示範線'));
+    expect(find.textContaining('第 2 / 3 步'), findsOneWidget);
+  });
+
+  testWidgets('相鄰乘車段以班次間隔顯示轉乘時間', (t) async {
+    await start(t, title: '轉乘示範 · 公車 → 捷運');
+    await open(t, find.text('路線總覽'));
+    await open(t, find.text('東門轉乘'));
+    expect(find.textContaining('第 3 / 5 步'), findsOneWidget);
+    expect(find.text('轉乘時間含候車'), findsOneWidget);
+    expect(find.text('淡水信義線'), findsOneWidget);
+    expect(find.text('查看步行導引'), findsNothing);
+  });
+
+  testWidgets('站內轉乘保留下一班車和候車時間', (t) async {
+    await start(t, title: '三段接力示範 · 公車 → 臺鐵 → 捷運');
+    await open(t, find.text('路線總覽'));
+    await open(t, find.text('松山車站轉乘'));
+    expect(find.textContaining('210 m · 另候車 3 分'), findsOneWidget);
+    expect(find.text('區間車 1142'), findsOneWidget);
+    expect(find.text('查看步行導引'), findsNothing);
+  });
 
   testWidgets('正式行程在步行地圖下方保留 Google 導航', (t) async {
     await start(

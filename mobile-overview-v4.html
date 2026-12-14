@@ -273,6 +273,23 @@ main{padding:4px 3.3vw 64px}
 .g-frame .ph{cursor:zoom-in}
 #viewer .ph{cursor:default}
 
+.bd.guide4{display:flex;flex-direction:column;padding:0;background:#edf1ee}
+.guide4 .atlas{flex:1;min-height:0;width:100%}
+.guide4 .drawer{position:relative;background:white;border-radius:24px 24px 0 0;margin-top:-16px;padding:10px 18px 14px;box-shadow:0 -4px 16px #1433351c}
+.guide4 .drawer:before{content:'';display:block;width:42px;height:4px;background:#c9d6d6;margin:0 auto 14px;border-radius:4px}
+.guide4 .legs{margin-top:12px;border-top:1px solid var(--line);padding-top:6px}
+.guide4 .leg{display:grid;grid-template-columns:35px 1fr auto;gap:12px;align-items:center;min-height:55px;position:relative}
+.guide4 .leg:not(:last-child):before{content:'';position:absolute;left:16px;top:50%;height:100%;border-left:3px dotted #b4c8c8}
+.guide4 .leg i{display:grid;place-items:center;height:35px;border-radius:50%;background:var(--mode);color:white;z-index:1}
+.guide4 .leg strong{font-size:14px}
+.guide4 .leg .minor{line-height:1.4}
+.guide4 .railStops{margin:14px 0 6px}
+.guide4 .railStops div{display:flex;align-items:center;gap:13px;height:36px;position:relative}
+.guide4 .railStops div:before{content:'';width:10px;height:10px;border-radius:50%;border:3px solid #008457;background:white;z-index:1}
+.guide4 .railStops div+div:after{content:'';position:absolute;left:6px;bottom:50%;height:36px;background:#008457;width:4px}
+.guide4 .railStops span{margin-left:auto;font-size:13px;color:var(--sub)}
+.guide4 .railStops b{font-size:17px}
+.guide4 .stamp{position:absolute;right:12px;top:12px;border-radius:20px;background:white;box-shadow:0 2px 8px #163a4126;padding:8px 13px;color:var(--pd);font-weight:bold;font-size:13px}
 </style>
 </head>
 <body>
@@ -381,7 +398,8 @@ const GROUPS={
  [A]:'把下車站、步行總距離與班次狀態放到第一眼能看見的位置。第三張接續展示選定路線後的行程。',
  [B]:'把低頻設定收進篩選面板。區分沒有符合的路線和暫時無法取得班次，提供不同的下一步。',
  [C]:'站序跟著目前位置走。分清時間推估、手動校正和系統通知權限。',
- [D]:'先說明能否轉乘，再顯示步行時間與備選班次。下車後保留最後一段步行。'
+ [D]:'先說明能否轉乘，再顯示步行時間與備選班次。下車後保留最後一段步行。',
+ '地圖分步導引':'從全程總覽切到單段站序，再放大轉乘動線。地圖、站內路徑與時間均為示意。'
 };
 const add=(group,name,html,hero=false)=>SCREENS.push({group,name,html,hero});
 const panel=(body,c='')=>`<div class="panel ${c}">${body}</div>`;
@@ -471,6 +489,55 @@ add(D,'已下車 · 最後一段步行',ph({t:'8:45',top:ab('前往目的地'),b
  panel(stationMaster+'<h2>已下車，最後走一小段</h2><p class="minor">信義幹線 · '+endStop+'</p>'+stats(['步行約',123,'m'],['預估時間',2,'分']),'center4')+
  panel(stations([[endStop,'foot','下車站'],['台北101／世貿','end','目的地']]))+
  hint('info','距離以直線估算，請依現場行人穿越道通行。'),cta:btn('結束行程','gh fix')+btn('步行導引','','walk')}));
+
+const green4='#008457',orange4='#cc5909',foot4='#40636c';
+function atlas4(stage){
+  const ride=stage===2,change=stage===3;
+  const path=(d,color,dash=false)=>`<path d="${d}" fill="none" stroke="white" stroke-width="11"/><path d="${d}" fill="none" stroke="${color}" stroke-width="${dash?5:7}" stroke-dasharray="${dash?'3 10':'none'}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const dot=(x,y,color,text='',side=1,dy=5)=>`<circle cx="${x}" cy="${y}" r="${text?7:4.5}" fill="white" stroke="${color}" stroke-width="3"/><text x="${x+side*14}" y="${y+dy}" text-anchor="${side>0?'start':'end'}">${text}</text>`;
+  const stops=['七張','大坪林','景美','萬隆','公館','台電大樓','古亭'];
+  const points=ride?[[260,263],[245,225],[206,194],[184,154],[145,115],[134,76],[102,43]]:[[207,244],[199,218],[177,198],[166,176],[141,153],[134,128],[107,101]];
+  const city=`<path d="M-20 33 Q110 134 69 215 T220 359" fill="none" stroke="#b8dff1" stroke-width="26"/>
+    <path d="M180 40h59v45h-43zM292 137l67 -19 15 56 -70 13zM9 222h41v57H9z" fill="#cbe6ce"/>
+    ${ride?'<path d="M102 43L136 27H264" fill="none" stroke="#cfbca9" stroke-width="6"/>':path('M164 291V266H207V244',foot4,true)+path('M107 101L165 72H258',orange4)+path('M258 72H310V94',foot4,true)+dot(165,72,orange4)+dot(258,72,orange4,'忠孝新生',-1,-18)+dot(310,94,'#b73b36','華山',1)+dot(164,291,foot4,'起點',-1)}
+    ${path('M'+points.join(' L'),green4)}
+    ${points.map(([x,y],i)=>dot(x,y,green4,ride||[0,6].includes(i)?stops[i]:'',i===6?-1:1)).join('')}
+    <text x="317" y="215" fill="#758987" font-size="13">文山區</text>`;
+  const hall=`<rect x="24" y="223" width="342" height="61" rx="14" fill="#dcf2e8" stroke="#88c7ab"/>
+    <rect x="24" y="62" width="342" height="61" rx="14" fill="#fff0dc" stroke="#ecbd92"/>
+    ${path('M25 266H365',green4)+path('M25 79H365',orange4)+path('M94 245V173H279V100',foot4,true)}
+    ${dot(94,245,green4,'古亭下車')+dot(279,100,orange4,'往迴龍・蘆洲',-1)}
+    <text x="121" y="156">站內轉乘通道</text><path d="M182 165l12 8-12 8" fill="none" stroke="#40636c" stroke-width="4"/>
+    <text x="28" y="46" fill="${orange4}">中和新蘆線</text><text x="28" y="310" fill="${green4}">松山新店線</text>`;
+  return `<svg class="atlas" viewBox="0 0 390 330" preserveAspectRatio="xMidYMid meet" aria-label="路線示意圖">
+    <g stroke="white" stroke-width="${change?1:5}" transform="rotate(-14 195 165)">${Array.from({length:15},(_,i)=>`<path d="M${i*40-80} -80v510 M-80 ${i*32-64}h550"/>`).join('')}</g>
+    <g font-size="15" font-weight="bold" fill="#193a40" stroke="white" stroke-width="4" paint-order="stroke">${change?hall:city}</g>
+    <text x="378" y="301" text-anchor="end" font-size="11" fill="#526b71">${change?'站內動線':'路線'}示意</text></svg>${stage?'<div class="stamp">'+ic('map',16)+' 顯示全程</div>':''}`;
+}
+const leg4=(icon,color,title,detail,time)=>`<div class="leg" style="--mode:${color}"><i>${ic(icon,19)}</i><div><b>${title}</b>${small(detail)}</div><strong>${time} 分</strong></div>`;
+function guide4(stage,name,content){
+  add('地圖分步導引',name,ph({t:stage===3?'8:32':stage===2?'8:18':'8:15',bc:'guide4',top:ab(stage?'分步導引':'路線總覽',{sub:stage?'第 '+stage+' / 5 步':'七張站附近 → 華山文創園區'}),
+    body:atlas4(stage)+'<div class="drawer">'+content+'</div>',
+    cta:stage?btn('上一步','gh','back')+btn('下一步','','arrow'):btn('開始分步導引','','arrow')}));
+}
+guide4(0,'全程總覽 · 五個步驟',
+  pair('<h2>32 分鐘</h2>',tag('p','轉乘 1 次'))+small('08:15 出發 → 08:47 抵達 · 步行共 620 m')+
+  '<div class="legs">'+leg4('walk',foot4,'步行到七張站','沿途步行 210 m',3)+
+  leg4('rail',green4,'松山新店線','往松山 · 6 站至古亭',14)+
+  leg4('walk',foot4,'古亭站內轉乘','步行 90 m · 含候車',4)+
+  leg4('rail',orange4,'中和新蘆線','往迴龍或蘆洲 · 2 站至忠孝新生',6)+
+  leg4('walk',foot4,'步行到華山文創園區','最後 320 m',5)+'</div>');
+guide4(2,'乘車路段 · 展開站序',
+  pair('<h2>松山新店線</h2>',tag('ok','往松山','rail'))+small('08:18 上車 · 搭乘 6 站 · 約 14 分鐘')+
+  '<div class="railStops">'+['七張','大坪林','景美','萬隆','公館','台電大樓','古亭'].map((s,i)=>
+    `<div>${i===0||i===6?'<b>'+s+'</b>':s}<span>${i===0?'08:18 上車':i===6?'08:32 下車':''}</span></div>`).join('')+'</div>'+
+  hint('bell','下一步在古亭站轉乘中和新蘆線。'));
+guide4(3,'站內轉乘 · 下一班車',
+  pair('<h2>古亭站內轉乘</h2>',tag('p','約 4 分鐘'))+small('08:32 下車 · 預計 08:36 再上車')+
+  '<div class="legs">'+leg4('walk',foot4,'跟著橘線指標走','站內步行約 90 m',2)+
+  leg4('clock',orange4,'等候中和新蘆線','往迴龍或蘆洲皆可搭乘',2)+'</div>'+sep+
+  pair('<h3>下一段至忠孝新生</h3>',link('2 站 · 6 分鐘'))+
+  '<div style="margin-top:14px">'+hint('info','轉乘動線為示意，請以站內標示為準。')+'</div>');
 
 const $=s=>document.querySelector(s),groups=Object.keys(GROUPS),tones=['#00777F','#3F565C','#00585F','#1763CF','#1F3B63','#17803F','#48606A'];
 

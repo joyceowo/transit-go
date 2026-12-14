@@ -4,8 +4,8 @@ List<Json> _points(Json leg) => (leg['waypoints'] as List? ?? []).cast<Json>();
 bool _located(Json p) => p['lat'] is num && p['lng'] is num;
 String _name(Json p, String fallback) =>
     (p['name'] as String?)?.trim().isNotEmpty == true ? p['name'] : fallback;
-void _open(BuildContext context, String title, List<Widget> children) {
-  Navigator.push(
+Future<void> _open(BuildContext context, String title, List<Widget> children) {
+  return Navigator.push<void>(
     context,
     MaterialPageRoute(
       builder: (_) => Scaffold(
@@ -58,7 +58,7 @@ Future<void> _link(BuildContext context, Uri uri) async {
   }
 }
 
-void _showSegment(BuildContext context, Json leg, bool demo) {
+Future<void> _showSegment(BuildContext context, Json leg, bool demo) {
   final pts = _points(leg), walk = leg['mode'] == 'WALK';
   final a = pts.first, b = pts.last;
   final valid = _located(a) && _located(b);
@@ -68,7 +68,7 @@ void _showSegment(BuildContext context, Json leg, bool demo) {
             DateTime.parse(
               leg['arrive'],
             ).difference(DateTime.parse(leg['depart'])).inMinutes;
-  _open(context, walk ? '步行導引' : '逐站詳情', [
+  return _open(context, walk ? '步行導引' : '逐站詳情', [
     if (demo) const _InfoStrip('示範資料 · 不可用於搭乘'),
     Text(
       "${_name(a, '起點')} → ${_name(b, '終點')}",
@@ -125,7 +125,7 @@ class _TripTools extends StatelessWidget {
         children: [
           if (legs.any((l) => _points(l).where(_located).length >= 2))
             FilledButton.tonalIcon(
-              onPressed: () => _map(context, legs, '路線總覽', demo),
+              onPressed: () => _openRouteGuide(context, legs, demo),
               icon: const Icon(Icons.map_outlined),
               label: const Text('路線總覽'),
             ),
@@ -240,7 +240,8 @@ void _access(
 }
 
 class _RouteMap extends StatefulWidget {
-  const _RouteMap(this.routes, {this.inline = false, super.key});
+  const _RouteMap(this.routes, {this.inline = false, this.focus, super.key});
+  final Json? focus;
   final List<Json> routes;
   final bool inline;
 
@@ -254,16 +255,23 @@ class _RouteMapState extends State<_RouteMap> {
   @override
   Widget build(BuildContext context) {
     final routes = widget.routes;
-    final points = routes.expand(_points).where(_located).toList();
-    final extent = [...points, for (final l in routes) ..._path(l)];
+    final visible = widget.focus == null ? routes : [widget.focus!];
+    final extent = [
+      ...visible.expand(_points).where(_located),
+      ...visible.expand(_path),
+    ];
     final style = jsonDecode(_PickMapState.style) as Json;
     final sources = style['sources'] as Json;
     final layers = style['layers'] as List;
-    for (final (i, leg) in routes.indexed) {
+    for (final (i, leg) in [
+      ...routes.where((l) => l != widget.focus),
+      if (widget.focus != null) widget.focus!,
+    ].indexed) {
       final walk = leg['mode'] == 'WALK';
       final coordinates = [
         for (final p in _path(leg)) [p['lng'], p['lat']],
       ];
+      if (coordinates.length < 2) continue;
       sources['part$i'] = {
         'type': 'geojson',
         'data': {'type': 'LineString', 'coordinates': coordinates},
@@ -273,7 +281,10 @@ class _RouteMapState extends State<_RouteMap> {
         'type': 'line',
         'source': 'part$i',
         'paint': {
-          'line-color': walk ? '#00777F' : '#1763CF',
+          'line-color': _guideColor(leg),
+          'line-opacity': widget.focus == null || leg == widget.focus
+              ? 1.0
+              : 0.18,
           'line-width': 5,
           if (walk && leg['footPath'] == null) 'line-dasharray': [1.5, 1.5],
         },
@@ -284,7 +295,8 @@ class _RouteMapState extends State<_RouteMap> {
       'data': {
         'type': 'MultiPoint',
         'coordinates': [
-          for (final p in points) [p['lng'], p['lat']],
+          for (final p in visible.expand(_points).where(_located))
+            [p['lng'], p['lat']],
         ],
       },
     };
@@ -296,7 +308,9 @@ class _RouteMapState extends State<_RouteMap> {
         'circle-radius': 5,
         'circle-color': '#ffffff',
         'circle-stroke-width': 3,
-        'circle-stroke-color': '#00777F',
+        'circle-stroke-color': widget.focus == null
+            ? '#00777F'
+            : _guideColor(widget.focus!),
       },
     });
     final ys = extent.map((p) => (p['lat'] as num).toDouble()).toList()..sort();
@@ -320,7 +334,7 @@ class _RouteMapState extends State<_RouteMap> {
         MapLibreMap(
           styleString: jsonEncode(style),
           initialCameraPosition: CameraPosition(
-            target: toLatLng(points.first),
+            target: toLatLng(extent.first),
             zoom: 14,
           ),
           onMapCreated: (c) => controller = c,
@@ -369,9 +383,7 @@ void _map(BuildContext context, List<Json> legs, String title, bool demo) {
                 ),
               ),
               _InfoStrip(
-                routed
-                    ? '藍線為站序 · 綠線為步道路網 · 虛線為示意'
-                    : '藍線乘車 · 虛線步行 · 依已知座標連線，非實際路徑',
+                routed ? '藍線為站序 · 綠線為步道路網 · 虛線為示意' : '實線依站序連線 · 虛線步行 · 非實際路徑',
               ),
               if (routed) const _Attribution(),
               TextButton(

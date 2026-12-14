@@ -820,7 +820,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
               FilledButton.tonalIcon(
                 style: _journeyButton(context, secondary: true),
                 onPressed: direct && canMap
-                    ? () => _map(context, plan.legs, '路線總覽', widget.demo)
+                    ? () => _openRouteGuide(context, plan.legs, widget.demo)
                     : pin,
                 icon: Icon(
                   direct && canMap
