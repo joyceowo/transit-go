@@ -393,9 +393,13 @@ extension on _BoardState {
     );
   }
 
-  Widget? _choiceDetails(List<_BusOption> choices, int index) {
-    final bus = choices.where((b) => b.index == index).firstOrNull;
-    if (bus == null) return null;
+  Widget? _choiceDetails(_BusOption? bus, Json row) {
+    if (bus == null) {
+      final stop = row['boardingStop']?['name'];
+      return row['badgeType'] == 'BUS_DIRECT'
+          ? Text("${stop ?? '上車站'} · 暫無到站時間")
+          : null;
+    }
     return Text(
       [
         "${bus.stop['name']} · ${bus.live ? '預估' : '表定'} ${taipei(bus.depart.toIso8601String())}",
@@ -407,14 +411,55 @@ extension on _BoardState {
 
   Future<void> chooseRelay(List<Json> rows) async {
     final owner = widget.owner;
-    if (rows.length < 2 &&
-        !fetchingLater &&
-        _busOptions(rows, receivedAt).isEmpty) {
+    final choices = {
+      for (final bus in _busOptions(rows, receivedAt)) bus.index: bus,
+    };
+    if (rows.length < 2 && !fetchingLater && choices.isEmpty) {
       owner.route(origin, destination);
       return;
     }
     final requestVersion = version;
-    final choices = _busOptions(rows, receivedAt);
+    final now = DateTime.now();
+    final groups = <Object, List<int>>{};
+    for (final (index, row) in rows.indexed) {
+      final bus = choices[index];
+      // Direct live boards include the direction in the route title.
+      final title = row['routeTitle'];
+      final Object key;
+      if (bus != null) {
+        key = (bus.route, bus.direction);
+      } else if (_BusOption.read(row, index, receivedAt) != null) {
+        continue; // Duplicate already resolved by _busOptions.
+      } else if (row['badgeType'] == 'BUS_DIRECT' && title is String) {
+        key = (title, '');
+      } else {
+        key = index;
+      }
+      (groups[key] ??= []).add(index);
+    }
+    int rank(_BusOption? bus) {
+      if (bus == null) return 3;
+      if (bus.blocked) return 4;
+      return bus.status(bus.margin(now, reserve), reserve).index;
+    }
+
+    for (final group in groups.values) {
+      group.sort((i, j) {
+        final a = choices[i], b = choices[j];
+        final status = rank(a).compareTo(rank(b));
+        if (status != 0) return status;
+        if (a == null || b == null) return i.compareTo(j);
+        if (a.arrive != null && b.arrive == null) return -1;
+        if (b.arrive != null && a.arrive == null) return 1;
+        final arrival = a.arrive?.compareTo(b.arrive!) ?? 0;
+        if (arrival != 0) return arrival;
+        final departure = a.depart.compareTo(b.depart);
+        if (departure != 0) return departure;
+        final walk = a.walk.compareTo(b.walk);
+        return walk != 0 ? walk : i.compareTo(j);
+      });
+    }
+    final expanded = <int>{};
     final options = rows.map((row) {
       final time = row['arrival'];
       final name = row['routeTitle'] ?? '接力方案';
@@ -424,29 +469,53 @@ extension on _BoardState {
       context: context,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (sheetContext) => ListView(
-        shrinkWrap: true,
-        children: [
-          const ListTile(title: Text('換一班')),
-          if (rows.length == 1)
-            ListTile(
-              title: Text(
-                fetchingLater
-                    ? '正在查詢後續班次，請稍後查看附近班次'
-                    : laterFailed
-                    ? '後續班次查詢失敗'
-                    : '目前僅查到這一班',
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, refresh) => ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('換一班')),
+            if (rows.length == 1)
+              ListTile(
+                title: Text(
+                  fetchingLater
+                      ? '正在查詢後續班次，請稍後查看附近班次'
+                      : laterFailed
+                      ? '後續班次查詢失敗'
+                      : '目前僅查到這一班',
+                ),
               ),
-            ),
-          for (final (index, label) in [...options, '查看其他班次'].indexed)
+            for (final group in groups.values)
+              for (final index
+                  in expanded.contains(group.first) ? group : group.take(1))
+                ListTile(
+                  title: Text(options[index]),
+                  subtitle: _choiceDetails(choices[index], rows[index]),
+                  trailing: index == group.first && group.length > 1
+                      ? IconButton(
+                          tooltip: expanded.contains(index)
+                              ? '收合其他站牌與班次'
+                              : '展開其他站牌與班次',
+                          icon: Icon(
+                            expanded.contains(index)
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                          ),
+                          onPressed: () => refresh(() {
+                            if (!expanded.remove(index)) expanded.add(index);
+                          }),
+                        )
+                      : null,
+                  selected: index == relayCandidate,
+                  onTap: choices[index]?.blocked == true
+                      ? null
+                      : () => Navigator.pop(sheetContext, index),
+                ),
             ListTile(
-              title: Text(label),
-              subtitle: _choiceDetails(choices, index),
-              enabled: !choices.any((b) => b.index == index && b.blocked),
-              selected: index == relayCandidate,
-              onTap: () => Navigator.pop(sheetContext, index),
+              title: const Text('查看其他班次'),
+              onTap: () => Navigator.pop(sheetContext, rows.length),
             ),
-        ],
+          ],
+        ),
       ),
     );
     if (!mounted || version != requestVersion || selected == null) return;

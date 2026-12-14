@@ -159,6 +159,49 @@ void main() {
     await tap(t, find.byTooltip('回家'));
     expect(find.text('西門'), findsWidgets);
   });
+  testWidgets('換一班依路線方向分組，展開可選其他站牌', (t) async {
+    SharedPreferences.setMockInitialValues({
+      '住家': jsonEncode(place('測試住家', 25.04, 121.50)),
+      '公司': jsonEncode(place('測試公司', 25.03, 121.56)),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now().toUtc();
+    Json bus(String stop, int eta, {String direction = '臺北車站', int? arrival}) =>
+        {
+          'badgeType': 'BUS_DIRECT',
+          'routeTitle': '公車 648 · 往$direction',
+          'boardingStop': {'name': stop, 'walkMinutes': 4},
+          'catchability': {
+            'etaSeconds': eta * 60,
+            'updatedAt': now.toIso8601String(),
+          },
+          if (arrival != null)
+            'arrival': now.add(Duration(minutes: arrival)).toIso8601String(),
+        };
+    await t.pumpWidget(
+      GreenWay(
+        prefs: prefs,
+        query: (_, body) async => {
+          'source': 'Demo',
+          'candidates': [
+            bus('甲站', 2, arrival: 15),
+            bus('乙站', 9, arrival: 30),
+            bus('丙站', 12, arrival: 25),
+            bus('丁站', 10, direction: '新店'),
+          ],
+        },
+      ),
+    );
+    await t.pumpAndSettle();
+    await tap(t, find.text('換一班'));
+    expect(find.textContaining('丙站 · 預估'), findsOneWidget);
+    expect(find.textContaining('丁站 · 預估'), findsOneWidget);
+    expect(find.textContaining('乙站 · 預估'), findsNothing);
+    await tap(t, find.byTooltip('展開其他站牌與班次'));
+    expect(find.textContaining('甲站 · 預估'), findsOneWidget);
+    await tap(t, find.textContaining('乙站 · 預估'));
+    expect(find.text('乙站'), findsWidgets);
+  });
   testWidgets('接力首頁依查詢結果排列三段交通、步行及抵達時間', (t) async {
     t.view.physicalSize = const Size(360, 800);
     t.view.devicePixelRatio = 1;
