@@ -38,6 +38,33 @@ void main() {
     await open(t, find.text(title));
   }
 
+  testWidgets('七張至華山示範顯示五段、完整站序與古亭轉乘圖', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(const GreenWay(query: previewQuery));
+    await t.pumpAndSettle();
+    await open(t, find.text('規劃'));
+    await open(t, find.text('分步地圖示範 · 七張 → 華山'));
+    expect(find.text('32 分鐘'), findsOneWidget);
+    expect(find.textContaining('步行共 620 m'), findsOneWidget);
+    expect(find.text('步行到華山文創園區').hitTestable(), findsOneWidget);
+    await open(t, find.text('松山新店線'));
+    expect(find.text('台電大樓'), findsOneWidget);
+    expect(find.text('08:32 下車'), findsOneWidget);
+    await open(t, find.text('下一步'));
+    expect(find.byKey(const ValueKey('transferDiagram')), findsOneWidget);
+    expect(find.text('古亭站內轉乘'), findsOneWidget);
+    expect(find.text('等候中和新蘆線'), findsOneWidget);
+    expect(find.text('下一段至忠孝新生'), findsOneWidget);
+    await open(t, find.text('下一步'));
+    expect(find.text('東門'), findsOneWidget);
+    await open(t, find.text('下一步'));
+    await open(t, find.text('回到總覽'));
+    expect(find.text('開始分步導引'), findsOneWidget);
+  });
+
   testWidgets('全程、步行與乘車站序可相互切換，地圖淡化其他路段', (t) async {
     await start(t);
     await open(t, find.text('路線總覽'));
@@ -62,6 +89,7 @@ void main() {
 
   testWidgets('相鄰乘車段以班次間隔顯示轉乘時間', (t) async {
     await start(t, title: '轉乘示範 · 公車 → 捷運');
+    expect(find.text('路線總覽').hitTestable(), findsOneWidget);
     await open(t, find.text('路線總覽'));
     await open(t, find.text('東門轉乘'));
     expect(find.textContaining('第 3 / 5 步'), findsOneWidget);

@@ -123,12 +123,6 @@ class _TripTools extends StatelessWidget {
       child: Wrap(
         spacing: 8,
         children: [
-          if (legs.any((l) => _points(l).where(_located).length >= 2))
-            FilledButton.tonalIcon(
-              onPressed: () => _openRouteGuide(context, legs, demo),
-              icon: const Icon(Icons.map_outlined),
-              label: const Text('路線總覽'),
-            ),
           if (rail.isNotEmpty)
             OutlinedButton.icon(
               onPressed: () => _access(context, legs),

@@ -60,9 +60,12 @@ class _RouteGuide extends StatefulWidget {
 class _RouteGuideState extends State<_RouteGuide> {
   List<Json> get steps => widget.steps;
   int? selected;
-  double fraction = .55;
+  double? fraction;
 
-  void show(int? index) => setState(() => selected = index);
+  void show(int? index) => setState(() {
+    selected = index;
+    fraction = null;
+  });
 
   int? minutes(Json a, Json b, {bool gap = false}) {
     final start = _time(a[gap ? 'arrive' : 'depart']);
@@ -117,135 +120,543 @@ class _RouteGuideState extends State<_RouteGuide> {
     ].join(' · ');
   }
 
-  Widget row(int i) {
-    final leg = steps[i];
-    final duration = leg['minutes'] ?? minutes(leg, leg);
-    final detail = description(i);
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
-        radius: 18,
-        backgroundColor: Color(
-          int.parse(_guideColor(leg).substring(1), radix: 16) | 0xff000000,
+  bool get example => steps.first['example'] == true;
+  bool diagram(int i) =>
+      transfer(i) &&
+      steps[i - 1]['mode'] != 'WALK' &&
+      steps[i + 1]['mode'] != 'WALK' &&
+      (steps[i]['name'] == '站內轉乘' ||
+          place(steps[i], true) == place(steps[i], false));
+  String time(Json leg, [bool arrival = false]) =>
+      _hm(_time(leg[arrival ? 'arrive' : 'depart']));
+  int? wait(int i) => i + 1 < steps.length && steps[i + 1]['mode'] != 'WALK'
+      ? minutes(steps[i], steps[i + 1], gap: true)
+      : null;
+  String changeName(int i) {
+    final name = place(steps[i], true);
+    return steps[i]['name'] == '站內轉乘' &&
+            steps[i - 1]['mode'] == 'METRO' &&
+            steps[i + 1]['mode'] == 'METRO'
+        ? '${name.endsWith("站") ? name : "$name站"}內轉乘'
+        : '$name轉乘';
+  }
+
+  Widget heading(String label, [String? badge, Color? tone]) {
+    final c = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          flex: 2,
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 21,
+              height: 1.3,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
         ),
-        child: Icon(
-          switch (leg['mode']) {
-            'WALK' => Icons.directions_walk,
-            'BUS' => Icons.directions_bus,
-            _ => Icons.train,
-          },
-          color: Colors.white,
-          size: 20,
-        ),
-      ),
-      title: Text(
-        title(i),
-        style: const TextStyle(fontWeight: FontWeight.bold),
-      ),
-      subtitle: detail.isEmpty ? null : Text(detail),
-      trailing: duration == null
-          ? const Icon(Icons.chevron_right)
-          : Text('$duration 分'),
-      onTap: () => show(i),
+        if (badge != null && badge.isNotEmpty)
+          Flexible(
+            flex: 1,
+            fit: FlexFit.loose,
+            child: Container(
+              decoration: BoxDecoration(
+                color: (tone ?? c.primary).withAlpha(26),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (tone != null) ...[
+                    Icon(
+                      Icons.train_outlined,
+                      size: 14,
+                      color: c.brightness == Brightness.dark
+                          ? c.onSurface
+                          : tone,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  Flexible(
+                    child: Text(
+                      badge,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: c.brightness == Brightness.dark
+                            ? c.onSurface
+                            : tone ?? c.primary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 
-  List<Widget> overview(BuildContext context) {
+  Widget minor(String s) => Text(
+    s,
+    style: TextStyle(
+      fontSize: 13,
+      height: 1.4,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
+  Widget item(
+    IconData icon,
+    Color color,
+    String name,
+    String sub,
+    int? duration, {
+    VoidCallback? tap,
+    bool last = false,
+  }) {
+    return InkWell(
+      onTap: tap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 55),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 36,
+              height: 55,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  if (!last)
+                    for (int k = 0; k < 4; k++)
+                      Positioned(
+                        top: 47.0 + k * 5,
+                        child: const CircleAvatar(
+                          radius: 1.5,
+                          backgroundColor: Color(0xffacc1c2),
+                        ),
+                      ),
+                  CircleAvatar(
+                    radius: 17.5,
+                    backgroundColor: color,
+                    child: Icon(icon, color: Colors.white, size: 19),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      height: 1.35,
+                    ),
+                  ),
+                  if (sub.isNotEmpty) minor(sub),
+                ],
+              ),
+            ),
+            if (duration != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 5),
+                child: Text(
+                  '$duration 分',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget row(int i) {
+    final leg = steps[i], walk = leg['mode'] == 'WALK', change = transfer(i);
+    final duration = leg['minutes'] ?? minutes(leg, leg);
+    final gap = wait(i) ?? 0;
+    final meters = leg['meters'] ?? 0;
+    final sub = change && gap > 0 && meters > 0
+        ? '步行 $meters m · 含候車'
+        : example && walk
+        ? '${i == 0 ? "沿途步行" : "最後"} $meters m'
+        : description(i).replaceAll('站 · 至', '站至');
+    return item(
+      walk
+          ? Icons.directions_walk
+          : leg['mode'] == 'BUS'
+          ? Icons.directions_bus
+          : Icons.train_outlined,
+      walk ? _GuideDiagram.foot : _lineInk(leg),
+      change ? changeName(i) : title(i),
+      sub,
+      change && duration != null ? duration + gap : duration,
+      tap: () => show(i),
+      last: i == steps.length - 1,
+    );
+  }
+
+  List<Widget> overview() {
     final duration = minutes(steps.first, steps.last);
     final rides = steps.where((l) => l['mode'] != 'WALK').length;
     final walks = steps.where((l) => l['mode'] == 'WALK');
     final meters = walks.fold<num>(0, (sum, l) => sum + (l['meters'] ?? 0));
     return [
-      Text(
+      heading(
+        duration == null ? '行程步驟' : '$duration 分鐘',
+        rides > 1 ? '轉乘 ${rides - 1} 次' : null,
+      ),
+      minor(
         [
-          if (duration != null) '$duration 分鐘',
-          if (rides > 1) '轉乘 ${rides - 1} 次',
+          '${time(steps.first)} 出發 → ${time(steps.last, true)} 抵達',
           if (meters > 0 && walks.every((l) => (l['meters'] ?? 0) > 0))
-            '步行 $meters m',
+            '步行共 $meters m',
         ].join(' · '),
-        style: Theme.of(context).textTheme.titleLarge,
       ),
-      Text(
-        "${_hm(_time(steps.first['depart']))} 出發 → ${_hm(_time(steps.last['arrive']))} 抵達",
-      ),
-      const Divider(),
+      const Divider(height: 19),
       for (int i = 0; i < steps.length; i++) row(i),
     ];
   }
 
-  List<Widget> detail(BuildContext context, int i) {
-    final leg = steps[i], pts = _points(leg);
-    final walk = leg['mode'] == 'WALK';
-    final next = i + 1 < steps.length ? steps[i + 1] : null;
-    final duration = leg['minutes'] ?? minutes(leg, leg);
-    final same =
-        pts.isNotEmpty &&
-        pts.every(
-          (p) => p['lat'] == pts.first['lat'] && p['lng'] == pts.first['lng'],
-        );
+  List<Widget> ride(int i) {
+    final leg = steps[i], pts = _points(leg), color = _lineInk(leg);
+    final head = leg['headsign'] ?? '';
+    final duration = minutes(leg, leg);
+    final names = pts.length < 2
+        ? [place(leg, true), place(leg, false)]
+        : [for (final p in pts) _name(p, '未提供站名')];
+    final next = steps
+        .skip(i + 1)
+        .where((l) => l['mode'] != 'WALK')
+        .firstOrNull;
     return [
-      Text(title(i), style: Theme.of(context).textTheme.titleLarge),
-      Text(
+      heading(title(i), head == '' ? null : '往$head', color),
+      minor(
         [
-          "${_hm(_time(leg['depart']))} → ${_hm(_time(leg['arrive']))}",
-          if (duration != null) '$duration 分鐘',
+          '${time(leg)} 上車',
+          if ((leg['stops'] ?? 0) > 0) "搭乘 ${leg['stops']} 站",
+          if (duration != null) '約 $duration 分鐘',
           if (leg['platform'] != null) leg['platform'],
         ].join(' · '),
       ),
-      if (description(i).isNotEmpty) Text(description(i)),
-      const Divider(),
-      if (walk) ...[
-        if (!same || !transfer(i))
-          Text('${place(leg, true)} → ${place(leg, false)}'),
-        if (transfer(i)) const _InfoStrip('轉乘請依現場標示，地圖不代表站內動線。'),
-        if (leg['transferOnly'] != true &&
-            !same &&
-            pts.length >= 2 &&
-            _located(pts.first) &&
-            _located(pts.last)) ...[
-          for (final step in leg['footPath']?['steps'] ?? []) Text(step),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.directions_walk),
-            label: const Text('查看步行導引'),
-            onPressed: () async {
-              await _showSegment(context, leg, widget.demo);
-              if (mounted) setState(() {});
-            },
+      const SizedBox(height: 10),
+      for (final (j, s) in names.indexed)
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 36),
+          child: IntrinsicHeight(
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 17,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Positioned.fill(
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                width: 4,
+                                color: j == 0 ? null : color,
+                              ),
+                            ),
+                            Expanded(
+                              child: Container(
+                                width: 4,
+                                color: j == names.length - 1 ? null : color,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Center(
+                        child: Container(
+                          width: 16,
+                          height: 16,
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.surface,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: color, width: 3),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    s,
+                    style: j == 0 || j == names.length - 1
+                        ? const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                          )
+                        : const TextStyle(fontSize: 15),
+                  ),
+                ),
+                if (j == 0) minor('${time(leg)} 上車'),
+                if (j == names.length - 1) minor('${time(leg, true)} 下車'),
+              ],
+            ),
           ),
-        ],
-      ] else ...[
-        if (pts.length > 2)
-          ..._stopList(pts)
-        else ...[
-          Text('上車 · ${place(leg, true)}'),
-          const Text('未提供中途站，僅列起訖。'),
-          Text('下車 · ${place(leg, false)}'),
-        ],
-      ],
-      if (next != null) ...[
-        const Divider(),
-        Text(
-          "下一步 · ${_hm(_time(next['depart']))}",
-          style: Theme.of(context).textTheme.titleSmall,
         ),
+      if (pts.length <= 2 && leg['stops'] != 1) minor('未提供中途站，僅列起訖。'),
+      if (i + 1 < steps.length)
+        _InfoStrip(
+          next != null && transfer(i + 1)
+              ? '下一步在${place(leg, false)}${place(leg, false).endsWith("站") ? "" : "站"}轉乘${_service(next)}。'
+              : '下一步 · ${title(i + 1)}',
+          icon: Icons.notifications_none,
+        ),
+    ];
+  }
+
+  List<Widget> interchange(int i) {
+    final leg = steps[i], next = steps[i + 1], gap = wait(i) ?? 0;
+    final duration = minutes(leg, leg);
+    final headingText = next['headsign'] ?? '';
+    final service = _service(next);
+    final total = duration == null ? null : duration + gap;
+    final rideTime = minutes(next, next);
+    return [
+      heading(changeName(i), total == null ? null : '約 $total 分鐘'),
+      minor('${time(leg)} 下車 · 預計 ${time(next)} 再上車'),
+      const Divider(height: 24),
+      if (leg['transferOnly'] == true)
+        item(
+          Icons.compare_arrows,
+          _GuideDiagram.foot,
+          '轉乘至${place(leg, false)}',
+          '轉乘時間含候車',
+          duration,
+        )
+      else
+        item(
+          Icons.directions_walk,
+          _GuideDiagram.foot,
+          example ? '跟著橘線指標走' : '依現場指標轉乘',
+          example ? '站內步行 90 m' : description(i),
+          duration,
+        ),
+      item(
+        Icons.schedule,
+        _lineInk(next),
+        example ? '等候$service' : service,
+        headingText == ''
+            ? '請確認班次與月台'
+            : '往$headingText${example ? "皆可搭乘" : ""}',
+        gap > 0 ? gap : null,
+        last: true,
+      ),
+      const Divider(height: 22),
+      InkWell(
+        onTap: () => show(i + 1),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                '下一段至${place(next, false)}',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            Text(
+              [
+                if ((next['stops'] ?? 0) > 0) "${next['stops']} 站",
+                if (rideTime != null) '$rideTime 分鐘',
+              ].join(' · '),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.primary,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 9),
+      const _InfoStrip('轉乘動線為示意，請以現場標示為準。'),
+    ];
+  }
+
+  List<Widget> detail(int i) {
+    final leg = steps[i], pts = _points(leg);
+    if (leg['mode'] != 'WALK') return ride(i);
+    if (diagram(i)) return interchange(i);
+    final duration = minutes(leg, leg);
+    return [
+      heading(
+        transfer(i) ? changeName(i) : title(i),
+        duration == null ? null : '約 $duration 分鐘',
+      ),
+      minor('${time(leg)} → ${time(leg, true)} · ${description(i)}'),
+      const Divider(),
+      Text('${place(leg, true)} → ${place(leg, false)}'),
+      if (leg['transferOnly'] != true &&
+          pts.length >= 2 &&
+          _located(pts.first) &&
+          _located(pts.last)) ...[
+        for (final step in leg['footPath']?['steps'] ?? []) Text(step),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.directions_walk),
+          label: const Text('查看步行導引'),
+          onPressed: () async {
+            await _showSegment(context, leg, widget.demo);
+            if (mounted) setState(() {});
+          },
+        ),
+      ],
+      if (i + 1 < steps.length) ...[
+        const Divider(),
+        minor('下一步 · ${time(steps[i + 1])}'),
         row(i + 1),
       ],
     ];
   }
 
+  Widget atlas(int? i) {
+    final leg = i == null ? null : steps[i];
+    final routes = steps.where((l) => _points(l).any(_located)).toList();
+    final change = i != null && diagram(i);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (example || change)
+          CustomPaint(
+            key: ValueKey(change ? 'transferDiagram' : 'exampleMap'),
+            painter: _GuideDiagram(steps, i, change),
+          )
+        else if (routes.isEmpty || leg != null && !routes.contains(leg))
+          const Center(child: Text('此路段缺少座標，請參考下方資訊'))
+        else
+          _RouteMap(
+            routes,
+            key: ValueKey((i, leg?['footPath'])),
+            focus: leg,
+            inline: i != null,
+          ),
+        if (i != null)
+          Positioned(
+            right: 12,
+            top: 6,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.surface,
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                elevation: 3,
+              ),
+              icon: const Icon(Icons.map_outlined, size: 16),
+              label: const Text(
+                '顯示全程',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+              ),
+              onPressed: () => show(null),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget panel(int? i, double height, double available) {
+    final c = Theme.of(context).colorScheme;
+    return Material(
+      color: c.surface,
+      elevation: 8,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onVerticalDragUpdate: (d) => setState(
+              () => fraction = ((height - d.delta.dy) / available).clamp(
+                .30,
+                .80,
+              ),
+            ),
+            child: Center(
+              child: Container(
+                margin: const EdgeInsets.symmetric(vertical: 12),
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: c.outlineVariant,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: GestureDetector(
+              onHorizontalDragEnd: (d) {
+                final speed = d.primaryVelocity ?? 0;
+                if (speed < -150 && (i ?? -1) < steps.length - 1) {
+                  show((i ?? -1) + 1);
+                }
+                if (speed > 150 && i != null) show(i == 0 ? null : i - 1);
+              },
+              child: ListView(
+                key: ValueKey(i),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                children: [
+                  if (i == null) ...overview() else ...detail(i),
+                  if (!example && !(i != null && diagram(i))) ...[
+                    const _InfoStrip('乘車依站序連線，步行虛線僅供示意。'),
+                    if (steps.any((l) => l['footPath'] != null))
+                      const _Attribution(),
+                    TextButton(
+                      onPressed: () => _link(
+                        context,
+                        Uri.parse('https://maps.nlsc.gov.tw/'),
+                      ),
+                      child: const Text('圖資來源 · 內政部國土測繪中心'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final i = selected;
-    final leg = i == null ? null : steps[i];
-    final routes = steps.where((l) => _points(l).any(_located)).toList();
-    final missing = leg != null && !routes.contains(leg);
-    final colors = Theme.of(context).colorScheme;
+    final c = Theme.of(context).colorScheme;
+    final target = i == null
+        ? 380.0
+        : diagram(i)
+        ? 336.0
+        : steps[i]['mode'] == 'WALK'
+        ? 282.0
+        : 410.0;
     return Scaffold(
+      backgroundColor: c.surface,
       appBar: AppBar(
+        titleSpacing: 0,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(i == null ? '路線總覽' : '分步導引'),
+            Text(
+              i == null ? '路線總覽' : '分步導引',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
             Text(
               [
                 if (widget.demo) '示範',
@@ -254,7 +665,7 @@ class _RouteGuideState extends State<_RouteGuide> {
                 else
                   '${place(steps.first, true)} → ${place(steps.last, false)}',
               ].join(' · '),
-              style: const TextStyle(fontSize: 13),
+              style: const TextStyle(fontSize: 12),
               overflow: TextOverflow.ellipsis,
             ),
           ],
@@ -265,144 +676,70 @@ class _RouteGuideState extends State<_RouteGuide> {
           children: [
             Expanded(
               child: LayoutBuilder(
-                builder: (context, box) => Column(
-                  children: [
-                    Expanded(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (missing || routes.isEmpty)
-                            const Center(child: Text('此路段缺少座標，請參考下方資訊'))
-                          else
-                            _RouteMap(
-                              routes,
-                              key: ValueKey((i, leg?['footPath'])),
-                              focus: leg,
-                              inline: i != null,
-                            ),
-                          if (i != null)
-                            Positioned(
-                              right: 10,
-                              top: 8,
-                              child: FilledButton.tonalIcon(
-                                icon: const Icon(Icons.map_outlined),
-                                label: const Text('顯示全程'),
-                                onPressed: () => show(null),
-                              ),
-                            ),
-                        ],
+                builder: (context, box) {
+                  final height = fraction == null
+                      ? target.clamp(0.0, box.maxHeight * .66)
+                      : box.maxHeight * fraction!;
+                  return Stack(
+                    children: [
+                      Positioned.fill(bottom: height - 16, child: atlas(i)),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: height,
+                        child: panel(i, height, box.maxHeight),
                       ),
-                    ),
-                    SizedBox(
-                      height: box.maxHeight * fraction,
-                      child: Material(
-                        color: colors.surface,
-                        elevation: 8,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(22),
+                    ],
+                  );
+                },
+              ),
+            ),
+            Container(
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: c.outlineVariant)),
+              ),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              child: SizedBox(
+                height: 50,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (i != null) ...[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.chevron_left),
+                          onPressed: () => show(i == 0 ? null : i - 1),
+                          label: Text(i == 0 ? '回到總覽' : '上一步'),
                         ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          children: [
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onVerticalDragUpdate: (d) => setState(
-                                () => fraction =
-                                    (fraction - d.delta.dy / box.maxHeight)
-                                        .clamp(.30, .80),
-                              ),
-                              child: Center(
-                                child: Container(
-                                  margin: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
-                                  width: 42,
-                                  height: 4,
-                                  decoration: BoxDecoration(
-                                    color: colors.outlineVariant,
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: GestureDetector(
-                                onHorizontalDragEnd: (d) {
-                                  final speed = d.primaryVelocity ?? 0;
-                                  if (speed < -150 &&
-                                      (i ?? -1) < steps.length - 1) {
-                                    show((i ?? -1) + 1);
-                                  }
-                                  if (speed > 150 && i != null) {
-                                    show(i == 0 ? null : i - 1);
-                                  }
-                                },
-                                child: ListView(
-                                  key: ValueKey(i),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                  ),
-                                  children: [
-                                    if (i == null)
-                                      ...overview(context)
-                                    else
-                                      ...detail(context, i),
-                                    const _InfoStrip('乘車依站序連線，步行虛線僅供示意。'),
-                                    if (routes.any(
-                                      (l) => l['footPath'] != null,
-                                    ))
-                                      const _Attribution(),
-                                    TextButton(
-                                      onPressed: () => _link(
-                                        context,
-                                        Uri.parse('https://maps.nlsc.gov.tw/'),
-                                      ),
-                                      child: const Text('圖資來源 · 內政部國土測繪中心'),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.arrow_forward),
+                        onPressed: () => show(
+                          i == null
+                              ? 0
+                              : i == steps.length - 1
+                              ? null
+                              : i + 1,
+                        ),
+                        label: Text(
+                          i == null
+                              ? '開始分步導引'
+                              : i == steps.length - 1
+                              ? '回到總覽'
+                              : '下一步',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: Row(
-                children: [
-                  if (i != null) ...[
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => show(i == 0 ? null : i - 1),
-                        child: Text(i == 0 ? '回到總覽' : '上一步'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                  ],
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => show(
-                        i == null
-                            ? 0
-                            : i == steps.length - 1
-                            ? null
-                            : i + 1,
-                      ),
-                      child: Text(
-                        i == null
-                            ? '開始分步導引'
-                            : i == steps.length - 1
-                            ? '回到總覽'
-                            : '下一步',
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ),
           ],

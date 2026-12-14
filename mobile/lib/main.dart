@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 part 'places.dart';
 part 'guidance.dart';
 part 'route_guide.dart';
+part 'guide_diagram.dart';
 part 'walk.dart';
 part 'ride.dart';
 part 'lifts.dart';
@@ -1299,6 +1300,12 @@ class _BoardState extends State<_Board> {
           icon: const Icon(Icons.search),
           label: const Text('搜尋路線'),
         ),
+        if (owner.preview || owner.widget.query == previewQuery)
+          FilledButton.tonalIcon(
+            onPressed: () => _openRouteGuide(context, _guideExample(), true),
+            icon: const Icon(Icons.map_outlined),
+            label: const Text('分步地圖示範 · 七張 → 華山'),
+          ),
         Wrap(
           spacing: 8,
           children: [
