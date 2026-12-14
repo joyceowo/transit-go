@@ -199,6 +199,18 @@ var regionalLive = JsonDocument.Parse("""
 Check(OfficialTransit.ParseRegionalArrivals(regionalLive, "NTALRT", "K09", DateTimeOffset.Parse("2026-12-14T10:00:20+08:00"))
     .Single() is { Destination: "雙城", EtaSeconds: 100 },
     "regional live trains discard wrong stations and old source timestamps despite a fresh TDX timestamp");
+using var airportLive = JsonDocument.Parse("""
+    [{"StationID":"A1","TripHeadSign":"往機場第二航廈站","ServiceStatus":0,"EstimateTime":6,
+      "SrcUpdateTime":"2026-12-14T11:59:02+08:00","UpdateTime":"2026-12-14T11:59:10+08:00"},
+     {"StationID":"A1","TripHeadSign":"往機場第二航廈站","ServiceStatus":0,"EstimateTime":21,
+      "SrcUpdateTime":"2026-12-14T11:59:02+08:00","UpdateTime":"2026-12-14T11:59:10+08:00"},
+     {"StationID":"A1","TripHeadSign":"往老街溪站","ServiceStatus":0,"EstimateTime":2147483647,
+      "SrcUpdateTime":"2026-12-14T11:59:02+08:00","UpdateTime":"2026-12-14T11:59:10+08:00"}]
+    """);
+Check(OfficialTransit.ParseRegionalArrivals(airportLive.RootElement, "TYMC", "A1",
+    DateTimeOffset.Parse("2026-12-14T11:59:25+08:00")).Select(row => row.EtaSeconds)
+    .SequenceEqual(new int?[] { 337, 1237 }),
+    "airport LiveBoard converts minutes to seconds before subtracting source age");
 using var notices = JsonDocument.Parse("""
     {"Alerts":[{"AlertID":"0","Title":"正常營運"},
      {"AlertID":"1","Title":"已結束","EndTime":"2026-12-13T08:00:00+08:00"},

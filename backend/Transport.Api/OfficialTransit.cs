@@ -179,17 +179,24 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
     public static OfficialArrival[] ParseRegionalArrivals(JsonElement json, string system, string station, DateTimeOffset now) =>
         (from row in Items(json)
          let updated = Instant(row, "SrcUpdateTime") ?? Instant(row, "UpdateTime")
-         let estimate = Int(row, "EstimateTime")
+         let estimate = RegionalEstimateSeconds(system, Int(row, "EstimateTime"))
          let destination = Destination(row)
          where Text(row, "StationID") == station && destination.Length > 0
             && updated >= now.AddSeconds(-90) && updated <= now.AddSeconds(10)
-            && Int(row, "ServiceStatus") == 0 && estimate is >= 0 and <= 86400
+            && Int(row, "ServiceStatus") == 0 && estimate.HasValue
          let remaining = updated!.Value.AddSeconds(estimate!.Value) - now
          where remaining >= TimeSpan.FromSeconds(-15)
          orderby remaining
          select new OfficialArrival(RegionalService(system, Int(row, "TrainType")),
              destination, Math.Max(0, (int)Math.Ceiling(remaining.TotalSeconds)), updated.Value))
         .Distinct().ToArray();
+
+    // TYMC LiveBoard values change by one per minute and follow the published minute headways.
+    static int? RegionalEstimateSeconds(string system, int? value)
+    {
+        var secondsPerUnit = system == "TYMC" ? 60 : 1;
+        return value >= 0 && value <= 86400 / secondsPerUnit ? value * secondsPerUnit : null;
+    }
 
     public static OfficialDeparture[] ParseTrainSchedule(JsonElement json, string station) =>
         Sorted(from train in Items(Field(json, "TrainTimetables"))

@@ -12,6 +12,8 @@
 
 即時班次以營運方的 `SrcUpdateTime` 判定資料時效，欄位缺漏時使用 TDX 提供的 `UpdateTime`。只顯示 90 秒內、狀態正常且仍有效的 ETA。淡海與安坑可從 App 開啟營運方的即時頁面。[淡海官方即時動態](https://trainstatus.ntmetro.com.tw/roadmap/danhai.php) · [安坑官方即時動態](https://trainstatus.ntmetro.com.tw/roadmap/ankeng.php)
 
+機場捷運 `TYMC/LiveBoard` 的營運時段實測資料以分鐘遞減。後端只對 `TYMC` 將 `EstimateTime` 轉為秒，再扣除來源時間至查詢時間的經過秒數。兩條輕軌仍以秒處理。
+
 ## 2026-12-14 正式資料驗收
 
 | 查詢案例 | 首末班 | 單程全票 | 正式即時班次 |
@@ -31,3 +33,26 @@ Pixel 10 Pro 驗收使用 Android API 37.1、1280 × 2856 的模擬器與連接�
 | 淡海輕軌 | [首末班](../previews/regional-rail/NTDLRT-first-last.png) · [票價](../previews/regional-rail/NTDLRT-fare.png) · [即時班次](../previews/regional-rail/NTDLRT-live.png) |
 | 安坑輕軌 | [首末班](../previews/regional-rail/NTALRT-first-last.png) · [票價](../previews/regional-rail/NTALRT-fare.png) · [即時班次](../previews/regional-rail/NTALRT-live.png) |
 | 機場捷運 | [首末班](../previews/regional-rail/TYMC-first-last.png) · [票價](../previews/regional-rail/TYMC-fare.png) · [即時班次](../previews/regional-rail/TYMC-live.png) |
+
+## 2026-12-14 日間營運複驗
+
+臺灣時間 11:58 至 11:59 直接用正式 TDX 憑證查詢各系統的全線 `LiveBoard`。兩條輕軌在第二次查詢時的來源時間及抽驗倒數都相同，TDX 接收時間持續更新。
+
+| 系統 | 正式回應與來源時間 |
+| --- | --- |
+| 淡海輕軌 | 共 28 筆，最新來源仍為 2026-10-07 11:09:12。V01 紅樹林兩次均為往紅樹林 108、往崁頂 0，V09 與 V26 的來源也過期。 |
+| 安坑輕軌 | 共 18 筆，最新來源仍為 2026-10-07 11:09:13。K09 十四張兩次均為往雙城 0、往十四張 468，K06 與 K01 的來源也過期。 |
+| 機場捷運 | 首輪共 197 筆，最新來源為 2026-12-14 11:58:02。下一分鐘 11:59:02 發出的 A1 往第二航廈資料由 7、22、37 變為 6、21、36，間隔為 15 分鐘，顯示這個來源的值以分鐘計。 |
+
+[TDX 即時看板 API](https://tdx.transportdata.tw/api-service/swagger/basic/268fc230-2e04-471b-a728-a726167c1cfc#/Metro/MetroApi_LiveBoard_2103) · [新北捷運輕軌營運時間](https://www.ntmetro.com.tw/basic/?mode=detail&node=35) · [桃園捷運 A1 時刻](https://www.tymetro.com.tw/tymetro-new/tw/_pages/travel-guide/timetable.php)
+
+Pixel 10 Pro 使用版本 `12009` 連線到套用修正的本機 TDX 後端。以下皆為臺灣時間。
+
+| Pixel 驗收站 | 正式資料與畫面核對 | 截圖 |
+| --- | --- | --- |
+| 機捷 A1 台北車站 | 12:01 顯示往第二航廈約 4 分鐘、往老街溪約 11 分鐘。同一來源快照的後端回應為 225 秒、645 秒。 | [A1 倒數](../previews/regional-rail/daytime-TYMC-A1.png) |
+| 機捷 A13 機場第二航廈 | 12:02 顯示往台北車站約 2 分鐘、往老街溪約 13 分鐘。後端回應為 77 秒、737 秒。 | [A13 倒數](../previews/regional-rail/daytime-TYMC-A13.png) |
+| 淡海 V01 紅樹林 | 12:01 後端回傳空清單，Pixel 顯示沒有有效的即時班次。 | [V01 空狀態](../previews/regional-rail/daytime-NTDLRT-V01.png) |
+| 安坑 K09 十四張 | 12:02 後端回傳空清單，Pixel 顯示沒有有效的即時班次。 | [K09 空狀態](../previews/regional-rail/daytime-NTALRT-K09.png) |
+
+後端回歸測試通過，涵蓋機捷的分鐘轉秒、扣除來源延遲、排除超出範圍的值，以及過期來源不因 TDX 接收時間較新而通過。
