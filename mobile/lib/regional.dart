@@ -72,8 +72,9 @@ List<MetroLeg> regionalRoute(String a, String b) =>
     _route(a, b, {}, _regionalTrack, 4)?.$2 ?? [];
 
 class RegionalNetwork extends StatefulWidget {
-  const RegionalNetwork({super.key, required this.plan});
+  const RegionalNetwork({super.key, required this.plan, this.openOfficial});
   final void Function(int, int) plan;
+  final void Function(BuildContext, int, String, String)? openOfficial;
   @override
   State<RegionalNetwork> createState() => _RegionalNetworkState();
 }
@@ -203,6 +204,34 @@ class _RegionalNetworkState extends State<RegionalNetwork> {
                     '${leg.stops.first} → ${leg.stops.last} · ${leg.stops.length - 1} 站',
                   ),
                   children: [
+                    if (_regional.containsKey(leg.service) &&
+                        widget.openOfficial != null)
+                      ListTile(
+                        leading: const Icon(Icons.schedule),
+                        title: const Text('即時班次、首末班與票價'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          final line = _regional[leg.service]!;
+                          final fromCode = line
+                              .firstWhere(
+                                (stop) => _stopName(stop) == leg.stops.first,
+                              )
+                              .split(' ')
+                              .first;
+                          final toCode = line
+                              .firstWhere(
+                                (stop) => _stopName(stop) == leg.stops.last,
+                              )
+                              .split(' ')
+                              .first;
+                          final mode = switch (fromCode[0]) {
+                            'K' => 4,
+                            'A' => 5,
+                            _ => 3,
+                          };
+                          widget.openOfficial!(context, mode, fromCode, toCode);
+                        },
+                      ),
                     for (final (i, n) in leg.stops.indexed)
                       ListTile(
                         leading: Icon(

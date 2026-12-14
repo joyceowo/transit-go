@@ -391,6 +391,15 @@ class _GreenWayState extends State<GreenWay> {
             2 => NetworkPage(
               plan: plan,
               openOfficial: (context) => _openOfficialTransit(context, this),
+              openRegionalOfficial: (context, mode, from, to) =>
+                  _openOfficialTransit(
+                    context,
+                    this,
+                    mode: mode,
+                    selection: from,
+                    destination: to,
+                    view: _OfficialView.live,
+                  ),
             ),
             3 => _CommutePage(owner: this),
             _ => _Board(

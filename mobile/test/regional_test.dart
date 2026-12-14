@@ -62,6 +62,84 @@ void main() {
     expect(selected, (0, 2));
   });
 
+  testWidgets('大字模式可從跨系統站序開啟該段官方查詢', (t) async {
+    t.view.physicalSize = const Size(360, 800);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    (int, String, String)? selected;
+    await t.pumpWidget(
+      MaterialApp(
+        home: RegionalNetwork(
+          plan: (_, _) {},
+          openOfficial: (_, mode, from, to) => selected = (mode, from, to),
+        ),
+      ),
+    );
+    await t.tap(find.text('安坑輕軌'));
+    await t.pumpAndSettle();
+    final official = find.text('即時班次、首末班與票價');
+    await t.scrollUntilVisible(official, 200);
+    await t.tap(official);
+    expect(selected, (4, 'K01', 'K09'));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('大字及深色模式可切換五個主分頁', (t) async {
+    t.view.physicalSize = const Size(360, 800);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    final semantics = t.ensureSemantics();
+    try {
+      await t.pumpWidget(GreenWay(query: previewQuery));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('切換深淺色'));
+      await t.pumpAndSettle();
+      for (final (index, tab) in ['接力', '規劃', '即時', '路線', '我的'].indexed) {
+        final button = find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(tab),
+        );
+        expect(
+          find.bySemanticsLabel(
+            RegExp('$tab.*Tab ${index + 1} of 5', dotAll: true),
+          ),
+          findsOneWidget,
+        );
+        await t.tap(button);
+        await t.pumpAndSettle();
+        expect(
+          t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+          index,
+        );
+        expect(t.takeException(), isNull, reason: tab);
+      }
+      await t.tap(find.text('路線'));
+      await t.pumpAndSettle();
+      final entry = find.text('整合路網 · 捷運、輕軌與公車');
+      await t.scrollUntilVisible(entry, 250);
+      await t.tap(entry);
+      await t.pumpAndSettle();
+      await t.tap(find.text('機場捷運 · 普通車 A1–A9'));
+      await t.pumpAndSettle();
+      final live = find.text('即時班次、首末班與票價');
+      await t.scrollUntilVisible(live, 250);
+      await t.tap(live);
+      await t.pumpAndSettle();
+      expect(find.text('迄站 · 林口'), findsNothing);
+      await t.tap(find.text('票價'));
+      await t.pumpAndSettle();
+      expect(find.text('迄站 · 林口'), findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
   testWidgets('三個新增系統查詢官方首末班、即時班次與票價', (t) async {
     final paths = <String>[];
     await t.pumpWidget(

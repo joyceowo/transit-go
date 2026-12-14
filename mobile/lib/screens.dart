@@ -373,9 +373,15 @@ const _busLines = [
 ];
 
 class NetworkPage extends StatefulWidget {
-  const NetworkPage({super.key, required this.plan, this.openOfficial});
+  const NetworkPage({
+    super.key,
+    required this.plan,
+    this.openOfficial,
+    this.openRegionalOfficial,
+  });
   final void Function(int, int) plan;
   final void Function(BuildContext)? openOfficial;
+  final void Function(BuildContext, int, String, String)? openRegionalOfficial;
   @override
   State<NetworkPage> createState() => _NetworkPageState();
 }
@@ -417,7 +423,12 @@ class _NetworkPageState extends State<NetworkPage> {
           label: const Text('整合路網 · 捷運、輕軌與公車'),
           onPressed: () => Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => RegionalNetwork(plan: plan)),
+            MaterialPageRoute(
+              builder: (_) => RegionalNetwork(
+                plan: plan,
+                openOfficial: widget.openRegionalOfficial,
+              ),
+            ),
           ),
         ),
       if (section == 0 || section == 2 || section == 3)

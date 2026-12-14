@@ -12,6 +12,8 @@ void _openOfficialTransit(
   _GreenWayState owner, {
   int mode = 1,
   String? selection,
+  String? destination,
+  _OfficialView view = _OfficialView.schedule,
 }) => Navigator.push(
   context,
   MaterialPageRoute(
@@ -19,6 +21,8 @@ void _openOfficialTransit(
       owner: owner,
       initialMode: mode,
       selection: selection,
+      destination: destination,
+      initialView: view,
     ),
   ),
 );
@@ -28,10 +32,14 @@ class _OfficialTransitPage extends StatefulWidget {
     required this.owner,
     required this.initialMode,
     this.selection,
+    this.destination,
+    required this.initialView,
   });
   final _GreenWayState owner;
   final int initialMode;
   final String? selection;
+  final String? destination;
+  final _OfficialView initialView;
 
   @override
   State<_OfficialTransitPage> createState() => _OfficialTransitPageState();
@@ -40,10 +48,12 @@ class _OfficialTransitPage extends StatefulWidget {
 class _OfficialTransitPageState extends State<_OfficialTransitPage> {
   late int mode = widget.initialMode;
   late String from = widget.selection ?? _officialOrigins[mode];
-  late String to = from == _officialDestinations[mode]
-      ? _officialOrigins[mode]
-      : _officialDestinations[mode];
-  _OfficialView view = _OfficialView.schedule;
+  late String to =
+      widget.destination ??
+      (from == _officialDestinations[mode]
+          ? _officialOrigins[mode]
+          : _officialDestinations[mode]);
+  late _OfficialView view = widget.initialView;
   bool get fares => view == _OfficialView.fares;
   bool get live => view == _OfficialView.live;
   bool get firstLast => view == _OfficialView.firstLast;
@@ -73,12 +83,9 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
       (regional ? _regionalStationNames[id] : _BoardState.stations[mode][id]) ??
       id;
 
-  static const _regionalStationNames = {
-    'V01': '紅樹林',
-    'V26': '淡水漁人碼頭',
-    'K09': '十四張',
-    'K01': '雙城',
-    'A1': '台北車站',
+  static final _regionalStationNames = {
+    for (final line in _regional.values)
+      for (final stop in line) stop.split(' ').first: _stopName(stop),
     'A13': '機場第二航廈',
   };
 
