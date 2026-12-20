@@ -21,6 +21,11 @@ class TransferMonitor : Service() {
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!BuildConfig.TRANSIT_LIVE) {
+            android.util.Log.i("TransitTransfer", "monitor skipped offline")
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val version = ++generation
         main.removeCallbacksAndMessages(null)
         val payload = runCatching { JSONObject(intent?.getStringExtra("payload") ?: "") }.getOrNull()

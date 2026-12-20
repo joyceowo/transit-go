@@ -76,6 +76,12 @@ android {
         sourceSets.getByName("release").manifest.srcFile("src/x64/AndroidManifest.xml")
     }
 
+    val replayProbe = project.findProperty("target").toString().endsWith("replay_guard.dart")
+    if (replayProbe) {
+        require(!storeBuild && defines.filter { it.startsWith("DATA_MODE=") } == listOf("DATA_MODE=replay"))
+        sourceSets.getByName("debug").manifest.srcFile("src/replayGuard/AndroidManifest.xml")
+    }
+
     buildTypes {
         configureEach {
             if (!storeBuild || name != "release") {
@@ -83,6 +89,11 @@ android {
             }
         }
         debug {
+            if (replayProbe) {
+                applicationIdSuffix = ".replayguard"
+                manifestPlaceholders["transitApp"] = ".ReplayGuardApplication"
+                manifestPlaceholders["transitLabel"] = "Replay Guard"
+            }
             if (project.findProperty("target").toString().endsWith("widget_probe.dart")) {
                 applicationIdSuffix = ".widgetprobe"
                 manifestPlaceholders["transitApp"] = ".WidgetProbeApplication"

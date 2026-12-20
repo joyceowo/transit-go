@@ -45,7 +45,11 @@ class OfflineJob : JobService() {
     private var engine: FlutterEngine? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
-        if (!BuildConfig.TRANSIT_LIVE || !acquire()) return false
+        if (!BuildConfig.TRANSIT_LIVE) {
+            Log.i("TransitOffline", "job skipped offline")
+            return false
+        }
+        if (!acquire()) return false
         try {
             val worker = FlutterEngine(this, null, false)
             engine = worker
