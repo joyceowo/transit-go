@@ -79,6 +79,7 @@ public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoard
                     e.Failed = true;
                 }
             }
+            else if (e.Rows != null) live?.Hit(metro ? "Metro/LiveBoard" : "TRA/StationLiveBoard");
             if (e.Rows == null) throw new InvalidDataException();
             return (e.Rows.Where(r => id == "ALL" || r.StationId == id).ToArray(), e.Fetched, e.Failed);
         }

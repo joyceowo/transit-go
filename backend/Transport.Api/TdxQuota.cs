@@ -53,6 +53,27 @@ public sealed class TdxQuota
         public long Reset { get; set; }
         public int? Remaining { get; set; }
 
+        // Three consecutive busy UTC minutes trigger a shared five-minute pause.
+        public long Minute { get; set; } = -1;
+        public int Demand { get; set; }
+        public int BusyMinutes { get; set; }
+        public long PauseUntil { get; set; }
+
+        public void Observe(DateTimeOffset now, int threshold)
+        {
+            var current = now.ToUnixTimeSeconds() / 60;
+            if (Minute != current)
+            {
+                if (current != Minute + 1 || Demand < threshold) BusyMinutes = 0;
+                Demand = 0;
+                Minute = current;
+            }
+            Demand++;
+            if (Demand != threshold) return;
+            BusyMinutes++;
+            if (BusyMinutes >= 3) PauseUntil = now.AddMinutes(5).UtcTicks;
+        }
+
         public long Deadline(long now, int limit)
         {
             if (Reset > 0 && Reset <= now)
@@ -78,9 +99,22 @@ public sealed class TdxQuota
 
     // Only public feeds are shared. Routing responses can contain a passenger's
     // exact coordinates and must stay in the existing in-process Maas cache.
-    internal async Task<JsonElement> ReadPublic(string url, Func<Task<JsonElement>> fetch, CancellationToken ct)
+    internal static bool Shareable(string url)
     {
-        if (db == null || !url.StartsWith("api/basic/", StringComparison.Ordinal)) return await fetch();
+        var parts = url.Split('?', 2);
+        if (parts.Length == 2 && parts[1].Split('&').Any(field => field != "$format=JSON" &&
+            !System.Text.RegularExpressions.Regex.IsMatch(field, @"^\$select=[A-Za-z,]+$"))) return false;
+        // Accept only known public datasets and identifiers, never a general basic URL.
+        return System.Text.RegularExpressions.Regex.IsMatch(Uri.UnescapeDataString(parts[0]),
+            @"\Aapi/basic/(?:v2/Bus/(?:Route|StopOfRoute|EstimatedTimeOfArrival|Vehicle|RealTimeByFrequency|" +
+            @"Schedule|Shape|RouteFare|Alert)/City/(?:Taipei|NewTaipei)(?:/[\p{L}0-9_-]+)?|" +
+            @"v2/Rail/Metro/(?:Station|LiveBoard|Alert)/[A-Z]+|" +
+            @"v3/Rail/TRA/(?:Station|StationLiveBoard|Alert|DailyTrainTimetable/TrainDate/[0-9-]+))\z");
+    }
+
+    internal async Task<JsonElement> ReadPublic(string url, Func<Task<JsonElement>> fetch, Action hitCache, CancellationToken ct)
+    {
+        if (db == null || !Shareable(url)) return await fetch();
         if (!db.Multiplexer.IsConnected)
             throw new HttpRequestException("Shared cache offline", null, System.Net.HttpStatusCode.ServiceUnavailable);
         var ttl = url.Contains("/StopOfRoute/") || url.Contains("/Route/City/") || url.Contains("/Vehicle/City/")
@@ -97,14 +131,14 @@ public sealed class TdxQuota
             {
                 wait.Token.ThrowIfCancellationRequested();
                 var hit = await db.StringGetAsync(dataKey);
-                if (hit.HasValue) return JsonSerializer.Deserialize<JsonElement>((byte[])hit!);
+                if (hit.HasValue) { hitCache(); return JsonSerializer.Deserialize<JsonElement>((byte[])hit!); }
                 if (await db.LockTakeAsync(mutex, owner, TimeSpan.FromSeconds(90))) break;
                 await Task.Delay(Random.Shared.Next(50, 100), wait.Token);
             }
             try
             {
                 var hit = await db.StringGetAsync(dataKey);
-                if (hit.HasValue) return JsonSerializer.Deserialize<JsonElement>((byte[])hit!);
+                if (hit.HasValue) { hitCache(); return JsonSerializer.Deserialize<JsonElement>((byte[])hit!); }
                 var result = await fetch();
                 if (result.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
                 {

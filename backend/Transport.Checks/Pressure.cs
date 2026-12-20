@@ -17,15 +17,16 @@ internal static class Pressure
             nodes.Select(n => n.GetProperty("instance").GetString()).Distinct().Count() != 2)
             throw new InvalidOperationException("Expected two different load-test processes");
         Console.WriteLine("Load nodes: " + string.Join(", ", nodes.Select(n => n.GetProperty("host").GetString())));
-        async Task<int> Count()
+        async Task<int> Count(string prefix = "")
         {
-            var a = await client.GetFromJsonAsync<JsonElement>(Host(0) + "/usage");
-            var b = await client.GetFromJsonAsync<JsonElement>(Host(1) + "/usage");
+            var a = await client.GetFromJsonAsync<JsonElement>(Host(0) + prefix + "/usage");
+            var b = await client.GetFromJsonAsync<JsonElement>(Host(1) + prefix + "/usage");
             return a.GetProperty("requests").GetInt32() + b.GetProperty("requests").GetInt32();
         }
         async Task Wave(string label, int size, int parallel, Func<int,string> path, int expected, int upstream)
         {
-            var before = await Count();
+            var prefix = label == "local-only" ? "/local" : "";
+            var before = await Count(prefix);
             var latencies = new double[size];
             var codes = new int[size];
             var clock = Stopwatch.StartNew();
@@ -34,7 +35,7 @@ internal static class Pressure
                 {
                     var start = Stopwatch.GetTimestamp();
                     var route = path(i);
-                    using var response = await client.GetAsync(Host(i) + route, ct);
+                    using var response = await client.GetAsync(Host(i) + prefix + route, ct);
                     codes[i] = (int)response.StatusCode;
                     if (response.IsSuccessStatusCode)
                     {
@@ -51,12 +52,22 @@ internal static class Pressure
                     latencies[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
                 });
             clock.Stop();
-            var sent = await Count() - before;
+            var sent = await Count(prefix) - before;
             Array.Sort(latencies);
             double P(double p) => latencies[(int)Math.Ceiling(p*size)-1];
             Console.WriteLine($"{label} n={size} concurrency={parallel} p50={P(.50):F1} p95={P(.95):F1} p99={P(.99):F1} ms rps={size/clock.Elapsed.TotalSeconds:F0} upstream={sent} " +
                 string.Join(" ", codes.GroupBy(c => c).Select(g => $"HTTP{g.Key}={g.Count()}")));
-            if (sent != upstream || codes.Any(c => c != expected)) throw new Exception("Unexpected quota or status");
+            if ((upstream == -1 ? sent < 2 : sent != upstream) || codes.Any(c => c != expected)) throw new Exception("Unexpected quota or status");
+        }
+        if (mode == "p2")
+        {
+            await Wave("local-only", 100, 100, _ => "/probe/92", 200, -1);
+            await Wave("shared-cold", 100, 100, _ => "/probe/92", 200, 1);
+            await Wave("shared-warm", 100, 100, _ => "/probe/92", 200, 0);
+            await Wave("private", 2, 2, _ => "/private", 200, 2);
+            await Task.Delay(TimeSpan.FromSeconds(26));
+            await Wave("shared-expired", 100, 100, _ => "/probe/92", 200, 1);
+            return;
         }
         if (mode == "expiry")
         {

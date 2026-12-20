@@ -10,6 +10,26 @@ internal sealed class TdxAuthenticationException(HttpStatusCode status)
 public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider clock, ILogger<TdxFeed>? logger = null,
     TdxQuota? quota = null) : IFeed
 {
+    internal readonly TdxUsage Metrics = new();
+    readonly int threshold = Math.Max(1, config.GetValue<int?>("Tdx:BusyPerMinute") ??
+        (int)Math.Ceiling(Math.Max(1, config.GetValue("Tdx:RequestsPerMinute", 5)) * .8));
+
+    internal async Task<DateTimeOffset?> PauseUntil(CancellationToken ct)
+    {
+        await pacing.WaitAsync(ct);
+        try
+        {
+            return await budget.Run((window, _) =>
+            {
+                var now = clock.GetUtcNow() + window.ClockOffset;
+                return Task.FromResult<DateTimeOffset?>(window.PauseUntil > now.UtcTicks
+                    ? new DateTimeOffset(window.PauseUntil, TimeSpan.Zero) : null);
+            }, ct, clock == TimeProvider.System);
+        }
+        finally { pacing.Release(); }
+    }
+
+    internal void Hit(string endpoint) => Metrics.Add(endpoint, r => r with { Hits = r.Hits + 1 });
     readonly SemaphoreSlim gate = new(1);
     readonly SemaphoreSlim pacing = new(1);
     readonly TdxQuota budget = quota ?? new TdxQuota("local");
@@ -44,24 +64,35 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
         response.Headers.TryGetValues(name, out var values) && int.TryParse(values.FirstOrDefault(), out var n)
             ? n : null;
 
-    async Task<HttpResponseMessage> Send(HttpRequestMessage request, CancellationToken ct)
+    async Task<HttpResponseMessage> Send(HttpRequestMessage request, string endpoint, CancellationToken ct)
     {
         await pacing.WaitAsync(ct);
         try
         {
-            return await budget.Run((window, save) => SendReserved(request, window, save, ct), ct, clock == TimeProvider.System);
+            return await budget.Run((window, save) => SendReserved(request, endpoint, window, save, ct), ct, clock == TimeProvider.System);
         }
         finally { pacing.Release(); }
     }
 
-    async Task<HttpResponseMessage> SendReserved(HttpRequestMessage request, TdxQuota.Window window,
+    async Task<HttpResponseMessage> SendReserved(HttpRequestMessage request, string endpoint, TdxQuota.Window window,
         Func<Task> save, CancellationToken ct)
     {
         var now = clock.GetUtcNow() + window.ClockOffset;
         var grant = request.Method == HttpMethod.Post;
+        var operation = grant ? "auth" : endpoint;
+        if (!grant) window.Observe(now, threshold);
+        if (window.PauseUntil > now.UtcTicks && TdxUsage.Optional(endpoint))
+        {
+            Metrics.Add(endpoint, r => r with { Blocked = r.Blocked + 1 });
+            Interlocked.Increment(ref suppressed);
+            window.Record(now).Suppressed++;
+            await save();
+            throw new HttpRequestException("Optional refresh paused", null, HttpStatusCode.ServiceUnavailable);
+        }
         // The shared file/Redis lease covers the probe and its result.
         if (window.AuthUntil > now.UtcTicks || window.UnavailableUntil > now.UtcTicks)
         {
+            Metrics.Add(operation, r => r with { Blocked = r.Blocked + 1 });
             Interlocked.Increment(ref suppressed);
             window.Record(now).Suppressed++;
             await save();
@@ -79,6 +110,7 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
         Interlocked.Exchange(ref blockedUntilTicks, until - window.ClockOffset.Ticks);
         if (until > now.UtcTicks)
         {
+            Metrics.Add(operation, r => r with { Blocked = r.Blocked + 1 });
             Interlocked.Increment(ref suppressed);
             window.Record(now).Suppressed++;
             await save();
@@ -100,9 +132,22 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
         await save();
         if (!grant) Interlocked.Increment(ref dataRequests);
         HttpResponseMessage response;
-        try { response = await http.SendAsync(request, ct); }
-        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or TaskCanceledException)
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        void Measure(long bytes, bool error) => Metrics.Add(operation, r => r with
         {
+            Requests = r.Requests + (grant ? 0 : 1), Tokens = r.Tokens + (grant ? 1 : 0),
+            Bytes = r.Bytes + bytes, Errors = r.Errors + (error ? 1 : 0),
+            TotalMs = r.TotalMs + System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds
+        });
+        try
+        {
+            response = await http.SendAsync(request, ct);
+            Measure(response.Content.Headers.ContentLength ?? 0, !response.IsSuccessStatusCode);
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+        {
+            Measure(0, true);
+            if (ct.IsCancellationRequested) throw;
             now = clock.GetUtcNow() + window.ClockOffset;
             Backoff(now);
             await save();
@@ -160,7 +205,7 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
     string? token;
     DateTimeOffset renew;
 
-    async Task<string> Token(CancellationToken ct)
+    async Task<string> Token(string endpoint, CancellationToken ct)
     {
         await gate.WaitAsync(ct);
         try
@@ -173,7 +218,7 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
                 ["client_secret"] = config["Tdx:ClientSecret"]!
             });
             using var request = new HttpRequestMessage(HttpMethod.Post, "auth/realms/TDXConnect/protocol/openid-connect/token") { Content = body };
-            using var response = await Send(request, ct);
+            using var response = await Send(request, endpoint, ct);
             if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
                 logger?.LogWarning("TDX authentication failed. Check Tdx:ClientId and Tdx:ClientSecret.");
@@ -203,7 +248,8 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
         public Flight(TdxFeed feed, string url)
         {
             var token = Stop.Token;
-            Result = feed.budget.ReadPublic(url, () => feed.FetchJson(url, token), token);
+            Result = feed.budget.ReadPublic(url, () => feed.FetchJson(url, token),
+                () => feed.Hit(TdxUsage.Endpoint(url)), token);
         }
         public int Readers;
     }
@@ -211,7 +257,7 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
     internal async Task<JsonElement> Read(string url, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (!url.StartsWith("api/basic/", StringComparison.Ordinal)) return await FetchJson(url, ct);
+        if (!TdxQuota.Shareable(url)) return await FetchJson(url, ct);
         Flight flight;
         lock (pending)
         {
@@ -223,6 +269,7 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
             else
             {
                 flight = current;
+                Metrics.Add(TdxUsage.Endpoint(url), r => r with { Merged = r.Merged + 1 });
                 Interlocked.Increment(ref coalesced);
             }
             flight.Readers++;
@@ -246,12 +293,13 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
 
     async Task<JsonElement> FetchJson(string url, CancellationToken ct)
     {
+        var endpoint = TdxUsage.Endpoint(url);
         for (var attempt = 0; ; attempt++)
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            var value = await Token(ct);
+            var value = await Token(endpoint, ct);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", value);
-            using var response = await Send(req, ct);
+            using var response = await Send(req, endpoint, ct);
             if (response.StatusCode == HttpStatusCode.Unauthorized && attempt == 0)
             {
                 Interlocked.CompareExchange(ref token, null, value);

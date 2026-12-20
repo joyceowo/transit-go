@@ -36,6 +36,7 @@ public sealed class Boards(IFeed feed, IStops store, TimeProvider clock, ILogger
             item.Visits = visits;
             item.Loaded = clock.GetUtcNow();
         }
+        else (feed as TdxFeed)?.Hit("Bus/StopOfRoute");
         return item.Visits;
     }
 
@@ -81,6 +82,7 @@ public sealed class Boards(IFeed feed, IStops store, TimeProvider clock, ILogger
                             catch (RedisException) { log.LogWarning("Redis unavailable, using local snapshot"); }
                         }
                     }
+                    else (feed as TdxFeed)?.Hit("Bus/EstimatedTimeOfArrival");
                     item.Failed = false;
                 }
                 catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or
@@ -90,6 +92,7 @@ public sealed class Boards(IFeed feed, IStops store, TimeProvider clock, ILogger
                     log.LogWarning("Feed unavailable for {Route} ({Type})", route.Key, e.GetType().Name);
                 }
             }
+            else if (item.Times != null) (feed as TdxFeed)?.Hit("Bus/EstimatedTimeOfArrival");
             if (item.Visits == null || item.Times == null) throw new InvalidDataException("No snapshot available");
             return Project(route, item.Visits, item.Times, clock.GetUtcNow(), item.Failed, Source);
         }
@@ -140,6 +143,7 @@ public sealed class RefreshWorker(Boards boards, ILogger<RefreshWorker> logger) 
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        TdxUsage.Feature.Value = "background";
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
         while (await timer.WaitForNextTickAsync(ct))
             foreach (var route in boards.Active)

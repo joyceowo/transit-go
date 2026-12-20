@@ -1,15 +1,19 @@
 # Start dedicated loopback-only fixture processes, with no production upstream.
+param([switch]$P2)
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path $PSScriptRoot -Parent)
 $nodes = @()
 $old = @{}
 $container = $null
 $tag = 'p1-' + [guid]::NewGuid().ToString('N')
-foreach ($key in 'LOAD_REDIS','LOAD_NODE_A','LOAD_NODE_B','ASPNETCORE_URLS','Tdx__ClientId','Tdx__ClientSecret','TRANSIT_LIVE') {
+foreach ($key in 'DOTNET_ENVIRONMENT','ASPNETCORE_ENVIRONMENT','LOAD_DASHBOARD','LOAD_REDIS','LOAD_NODE_A','LOAD_NODE_B','ASPNETCORE_URLS','Tdx__ClientId','Tdx__ClientSecret','TRANSIT_LIVE') {
     $old[$key] = [Environment]::GetEnvironmentVariable($key,'Process')
     [Environment]::SetEnvironmentVariable($key,$null,'Process')
 }
 try {
+    $env:DOTNET_ENVIRONMENT = 'Testing'
+    $env:ASPNETCORE_ENVIRONMENT = 'Testing'
+    if ($P2) { $env:LOAD_DASHBOARD = [guid]::NewGuid().ToString('N') }
     $container = docker run --pull never -d --rm --name $tag -p 127.0.0.1::6379 redis:7-alpine
     if ($LASTEXITCODE -or $container -notmatch '^[a-f0-9]{64}$') { throw 'Local Redis image required' }
     $env:LOAD_REDIS = docker port $container 6379/tcp
@@ -28,8 +32,39 @@ try {
         if (!$endpoint) { throw 'No isolated node' }
         [Environment]::SetEnvironmentVariable("LOAD_NODE_$letter",$endpoint,'Process')
     }
-    dotnet $dll --pressure
+    if ($P2) {
+        dotnet $dll --pressure p2
+        if ($LASTEXITCODE) { throw 'Distributed checks failed' }
+        $auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("ops:$env:LOAD_DASHBOARD"))
+        $rows = foreach ($url in $env:LOAD_NODE_A,$env:LOAD_NODE_B) {
+            foreach ($headers in @{},@{Authorization='Basic invalid'}) {
+                $response = Invoke-WebRequest "$url/ops/tdx" -Headers $headers -SkipHttpErrorCheck
+                if ($response.StatusCode -ne 401) { throw 'Dashboard must reject missing or invalid credentials' }
+            }
+            $h = @{Authorization="Basic $auth"}
+            $page = Invoke-WebRequest "$url/ops/tdx" -Headers $h
+            if ($page.Content -notmatch 'TDX' -or $page.Headers.'Cache-Control' -notcontains 'no-store') {throw 'Invalid dashboard'}
+            $h["Accept"] = "application/json"
+            $report = Invoke-RestMethod "$url/ops/tdx" -Headers $h
+            if ($report.environment -ne 'Testing') { throw 'Wrong test environment' }
+            if (($report | ConvertTo-Json -Depth 5) -match '25\.123456|origin=|access_token') {throw 'Unsafe metrics'}
+            $report.rows
+        }
+        $eta = $rows | Where-Object endpoint -eq 'Bus/EstimatedTimeOfArrival'
+        $hits = ($eta | Measure-Object hits -Sum).Sum
+        $merged = ($eta | Measure-Object merged -Sum).Sum
+        if (($eta | Measure-Object requests -Sum).Sum -ne 2 -or $hits -lt 1 -or $merged -lt 1 -or
+            $hits+$merged -ne 298 -or ($eta | Measure-Object bytes -Sum).Sum -lt 1 -or
+            ($eta | Measure-Object totalMs -Sum).Sum -le 0 -or ($rows | Measure-Object tokens -Sum).Sum -ne 2 -or
+            ($eta | Where-Object feature -ne '/probe/{id:int}')) {throw 'Dashboard totals do not match the fixture'}
+        Write-Host "PASS protected dashboard, ETA hits=$hits merged=$merged, data=2 tokens=2 (fixtures)"
+    } else { dotnet $dll --pressure }
     if ($LASTEXITCODE) { throw 'Fixture pressure check failed' }
+    foreach ($url in $env:LOAD_NODE_A,$env:LOAD_NODE_B) {
+        $audit = Invoke-RestMethod "$url/load-audit"
+        if ($audit.data -ne 0 -or $audit.tokens -ne 0 -or $audit.unexpected -ne 0) { throw 'Unexpected TDX activity' }
+        Write-Host "PASS isolated node $(ConvertTo-Json $audit -Compress)"
+    }
 } finally {
     foreach ($node in $nodes) { if (!$node.HasExited) {Stop-Process -InputObject $node} }
     if ($container -match '^[a-f0-9]{64}$') { docker stop $container | Out-Null }

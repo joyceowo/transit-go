@@ -75,7 +75,10 @@ public sealed class Maas(IFeed feed, TimeProvider clock)
                 if (age < TimeSpan.FromMinutes(1) && (!entry.HadPlans || request == null) ||
                     age < TimeSpan.FromMinutes(5) && request != null && entry.HadPlans &&
                     Parse(entry.Payload, request, speed, now).Length > 0)
+                {
+                    tdx.Hit("routing");
                     return entry.Payload;
+                }
             }
             if (tdx.RetrySeconds > 0)
                 throw new HttpRequestException("MaaS deferred", null, System.Net.HttpStatusCode.TooManyRequests);

@@ -63,7 +63,11 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock, CircularLine
         try
         {
             if (cache.TryGetValue<CachedFeed<T>>(path, out var cached) && cached != null &&
-                (!refresh || clock.GetUtcNow() - cached.UpdatedAt < TimeSpan.FromMinutes(1))) return cached;
+                (!refresh || clock.GetUtcNow() - cached.UpdatedAt < TimeSpan.FromMinutes(1)))
+            {
+                (feed as TdxFeed)?.Hit(TdxUsage.Endpoint("api/basic/" + path));
+                return cached;
+            }
             if (feed is not TdxFeed tdx) throw new InvalidDataException("Official feed not configured");
             try
             {

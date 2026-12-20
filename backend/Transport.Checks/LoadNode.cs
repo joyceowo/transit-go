@@ -17,9 +17,20 @@ internal sealed class LoadNode : HttpMessageHandler
             "redis:6379,abortConnect=false,asyncTimeout=1200");
         var identity = new { fixture = "greenway-load-v1", instance = Guid.NewGuid(), host = Environment.MachineName };
         app.MapGet("/load-identity", () => identity);
-        using var client = new HttpClient(new LoadNode()) { BaseAddress = new Uri("https://fixture.invalid/") };
+        var audit = new TdxTraffic(false);
+        app.MapGet("/load-audit", () => audit.Snapshot);
+        var guard = audit.Handler("fixture");
+        guard.InnerHandler = new LoadNode();
+        using var client = new HttpClient(guard) { BaseAddress = new Uri("https://fixture.invalid/") };
         var feed = new TdxFeed(client, new ConfigurationBuilder().Build(), TimeProvider.System,
             quota: new TdxQuota("load-test", redis: mux.GetDatabase()));
+        TdxUsage.Map(app, feed, Environment.GetEnvironmentVariable("LOAD_DASHBOARD"));
+        var local = new TdxFeed(client, new ConfigurationBuilder().Build(), TimeProvider.System);
+        app.MapGet("/local/usage", () => local.Usage);
+        app.MapGet("/local/probe/{id:int}", (int id, CancellationToken ct) =>
+            local.Read($"api/basic/v2/Bus/EstimatedTimeOfArrival/City/Taipei/{id}", ct));
+        app.MapGet("/private", (CancellationToken ct) =>
+            feed.Read("api/maas/routing?origin=25.123456,121.123456&destination=25.234567,121.234567", ct));
         var rail = new RailBoards(feed, TimeProvider.System, NullLogger<RailBoards>.Instance);
         app.MapGet("/usage", () => feed.Usage);
         app.MapGet("/board/{system}/{id}", async (string system, string id, CancellationToken ct) =>
@@ -33,7 +44,7 @@ internal sealed class LoadNode : HttpMessageHandler
         // Bypass local snapshots to exercise the distributed cache and unavailable Redis.
         app.MapGet("/probe/{id:int}", async (int id, CancellationToken ct) =>
         {
-            try { return Results.Ok(await feed.Read($"api/basic/probe/{id}", ct)); }
+            try { return Results.Ok(await feed.Read($"api/basic/v2/Bus/EstimatedTimeOfArrival/City/Taipei/{id}", ct)); }
             catch (HttpRequestException e) { return Results.StatusCode((int?)e.StatusCode ?? 503); }
         });
         await app.RunAsync();
@@ -49,7 +60,8 @@ internal sealed class LoadNode : HttpMessageHandler
                 StationID = i % 2 == 0 ? "1000" : "1020", TrainNo = i.ToString(), UpdateTime = DateTimeOffset.UtcNow,
                 ScheduleDepartureTime = "10:05", DelayTime = 2, Platform = "1"
             }) };
-        else data = new { path = request.RequestUri.AbsolutePath };
+        else if (request.RequestUri.AbsolutePath == "/api/maas/routing") data = new { path = "/private" };
+        else data = new { path = "/probe/" + request.RequestUri.Segments.Last() };
         return new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = JsonContent.Create(data, options: new System.Text.Json.JsonSerializerOptions())

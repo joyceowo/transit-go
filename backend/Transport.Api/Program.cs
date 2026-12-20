@@ -104,6 +104,7 @@ app.Use(async (ctx, next) =>
         await Results.Problem(title: "交通資料暫時無法取得", statusCode: 503).ExecuteAsync(ctx);
     }
 });
+TdxUsage.Map(app, app.Services.GetRequiredService<IFeed>() as TdxFeed, config["Operations:DashboardPassword"]);
 if (app.Environment.IsDevelopment() && live)
     app.MapGet("/health/tdx-daily", (IFeed feed, CancellationToken ct) => ((TdxFeed)feed).Daily(ct));
 app.MapGet("/health", (Boards boards, IStops stops, IFeed feed) => new

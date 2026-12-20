@@ -14,6 +14,7 @@ internal static class QuotaCheck
         try
         {
             await Daily(directory.FullName);
+            await UsageProtection(directory.FullName);
             await SharedFailures(directory.FullName);
             await DataPermission(directory.FullName);
             await Exercise(id => new TdxQuota(id, directory.FullName));
@@ -34,6 +35,61 @@ internal static class QuotaCheck
     {
         public DateTimeOffset Now = new(2026, 12, 16, 0, 0, 0, TimeSpan.FromHours(8));
         public override DateTimeOffset GetUtcNow() => Now.ToUniversalTime();
+    }
+
+    static async Task UsageProtection(string path)
+    {
+        const string eta = "api/basic/v2/Bus/EstimatedTimeOfArrival/City/Taipei/307";
+        const string shape = "api/basic/v2/Bus/Shape/City/Taipei/307";
+        if (!TdxQuota.Shareable(eta.Replace("307", Uri.EscapeDataString("藍12"))) ||
+            !TdxQuota.Shareable(eta) || !TdxQuota.Shareable("api/basic/v3/Rail/TRA/StationLiveBoard?$format=JSON") ||
+            new[] { eta + "?lat=25.123456", eta + "?$format=JSON&lng=121.1", eta + "/25.123456",
+                eta + "?$filter=nearby", "api/maas/routing?origin=25.1,121.1", "api/basic/private" }.Any(TdxQuota.Shareable))
+            throw new Exception("Shared feed allowlist invalid");
+
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            { ["Tdx:BusyPerMinute"] = "2", ["Tdx:MinIntervalMilliseconds"] = "0" }).Build();
+        var clock = new DayClock();
+        var server = new Handler();
+        using var http = new HttpClient(server) { BaseAddress = new Uri("https://example.invalid/") };
+        TdxFeed Worker() => new(http, config, clock, quota: new TdxQuota("traffic", path));
+        var main = Worker();
+        var peer = Worker();
+        async Task Busy()
+        {
+            await main.Read(eta, default);
+            await main.Read(eta, default);
+            clock.Now = clock.Now.AddMinutes(1);
+        }
+        await Busy();
+        clock.Now = clock.Now.AddMinutes(1);
+        await Busy();
+        await Busy();
+        if (await peer.PauseUntil(default) != null) throw new Exception("Isolated burst triggered a pause");
+        await Busy();
+        var deadline = await peer.PauseUntil(default) ?? throw new Exception("Missing shared pause");
+        async Task Block(string url)
+        {
+            try { await peer.Read(url, default); throw new Exception("Optional request escaped pause"); }
+            catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.ServiceUnavailable) { }
+        }
+        await Block(shape);
+        TdxUsage.Feature.Value = "background";
+        try { await Block(eta); }
+        finally { TdxUsage.Feature.Value = null; }
+        if (server.Grants != 1 || server.Count != 8) throw new Exception("Pause must precede token acquisition");
+        await peer.Read(eta, default);
+        clock.Now = deadline;
+        await peer.Read(shape, default);
+        if (server.Count != 10 || await main.PauseUntil(default) != null) throw new Exception("Critical read or recovery failed");
+        server.Throttle = true;
+        try { await peer.Read(eta, default); throw new Exception("Missing simulated 429"); }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.TooManyRequests) { }
+        var rows = peer.Metrics.Snapshot();
+        if (rows.Sum(r => r.Blocked) != 2 || rows.Sum(r => r.Requests) != 3 || rows.Sum(r => r.Tokens) != 1 ||
+            rows.Sum(r => r.Errors) != 1 || rows.Sum(r => r.Bytes) == 0 || rows.All(r => r.Feature != "background"))
+            throw new Exception("Unexpected dashboard counters");
+        Console.WriteLine("PASS cache privacy, sustained load, shared optional pause, essential reads, recovery and metrics");
     }
 
     static async Task Daily(string path)
