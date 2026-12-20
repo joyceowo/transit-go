@@ -23,11 +23,22 @@ internal static class Pressure
             var b = await client.GetFromJsonAsync<JsonElement>(Host(1) + prefix + "/usage");
             return a.GetProperty("requests").GetInt32() + b.GetProperty("requests").GetInt32();
         }
+        async Task VerifyCold(int expected)
+        {
+            var counts = await Task.WhenAll(Enumerable.Range(0, 2).Select(i =>
+                client.GetFromJsonAsync<JsonElement>(Host(i) + "/load-counts")));
+            var grants = counts.Sum(c => c.GetProperty("grants").GetInt64());
+            var reads = counts.Sum(c => c.GetProperty("reads").GetInt64());
+            Console.WriteLine($"Fixture totals: grants={grants} reads={reads}");
+            if (grants != expected || reads != expected) throw new Exception("Unexpected fixture calls");
+        }
+        var overBudget = false;
         async Task Wave(string label, int size, int parallel, Func<int,string> path, int expected, int upstream)
         {
             var prefix = label == "local-only" ? "/local" : "";
             var before = await Count(prefix);
             var latencies = new double[size];
+            var received = new double[size];
             var codes = new int[size];
             var clock = Stopwatch.StartNew();
             await Parallel.ForEachAsync(Enumerable.Range(0,size), new ParallelOptions { MaxDegreeOfParallelism = parallel },
@@ -36,6 +47,7 @@ internal static class Pressure
                     var start = Stopwatch.GetTimestamp();
                     var route = path(i);
                     using var response = await client.GetAsync(Host(i) + prefix + route, ct);
+                    received[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
                     codes[i] = (int)response.StatusCode;
                     if (response.IsSuccessStatusCode)
                     {
@@ -53,10 +65,13 @@ internal static class Pressure
                 });
             clock.Stop();
             var sent = await Count(prefix) - before;
+            Array.Sort(received);
             Array.Sort(latencies);
             double P(double p) => latencies[(int)Math.Ceiling(p*size)-1];
-            Console.WriteLine($"{label} n={size} concurrency={parallel} p50={P(.50):F1} p95={P(.95):F1} p99={P(.99):F1} ms rps={size/clock.Elapsed.TotalSeconds:F0} upstream={sent} " +
+            Console.WriteLine($"{label} n={size} concurrency={parallel} p50={P(.50):F1} p95={P(.95):F1} p99={P(.99):F1} ms httpP95={received[(int)Math.Ceiling(.95*size)-1]:F1}ms rps={size/clock.Elapsed.TotalSeconds:F0} upstream={sent} " +
                 string.Join(" ", codes.GroupBy(c => c).Select(g => $"HTTP{g.Key}={g.Count()}")));
+            if (mode == "latency" && label is ("cold" or "warm") && P(.95) > 800)
+                overBudget = true;
             if ((upstream == -1 ? sent < 2 : sent != upstream) || codes.Any(c => c != expected)) throw new Exception("Unexpected quota or status");
         }
         if (mode == "p2")
@@ -92,10 +107,17 @@ internal static class Pressure
         }
         string Route(int i) => "/board/TRA/" + (i % 4 < 2 ? "1000" : "1020");
         int scale = mode == "high" ? 2 : 1;
+        await VerifyCold(0);
         await Wave("cold", 128*scale, 128*scale, Route, 200, 1);
+        await VerifyCold(1);
         await Wave("warm", 4000*scale, 128*scale, Route, 200, 0);
         await Wave("shared", 256*scale, 128*scale, i => "/probe/" + (i / 2 % 4), 200, 4);
         await Wave("exhausted", 16, 16, i => "/probe/" + (100+i), 429, 0);
         await Wave("cache-after-limit", 128, 64, i => "/probe/" + (i / 2 % 4), 200, 0);
+        if (overBudget)
+        {
+            Console.WriteLine("FAIL cold or warm P95 exceeded 800 ms");
+            Environment.ExitCode = 1;
+        }
     }
 }

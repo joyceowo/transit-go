@@ -219,15 +219,34 @@ public sealed class TdxQuota
         }
     }
 
-    async Task<T> RedisRun<T>(Func<Window, Func<Task>, Task<T>> action, CancellationToken ct, bool useServerTime)
+    // Exercise Redis leases, transactions and the quota codec before serving.
+    // Use a unique, short-lived key, never the account ledger or public feeds.
+    internal async Task PrepareAsync(CancellationToken ct)
     {
+        if (db == null) return;
+        var probe = $"greenway:tdx:quota:v1:{{probe-{Guid.NewGuid():N}}}";
+        await RedisRun(async (state, save) =>
+        {
+            state.Record(DateTimeOffset.UtcNow + state.ClockOffset);
+            await save();
+            var value = await db.StringGetAsync(probe);
+            if (!value.HasValue || Decode(value.ToString()).Days.Count != 1)
+                throw new IOException("Redis quota probe failed");
+            return true;
+        }, ct, true, probe);
+    }
+
+    async Task<T> RedisRun<T>(Func<Window, Func<Task>, Task<T>> action, CancellationToken ct, bool useServerTime,
+        string? probe = null)
+    {
+        var ledger = probe ?? key;
         var owner = Guid.NewGuid().ToString("N");
-        var mutex = key + ":lock";
+        var mutex = ledger + ":lock";
         while (!await db!.LockTakeAsync(mutex, owner, TimeSpan.FromSeconds(35)))
             await Task.Delay(80, ct);
         try
         {
-            var value = await db.StringGetAsync(key);
+            var value = await db.StringGetAsync(ledger);
             var state = value.HasValue ? Decode(value.ToString()) : new Window();
             if (useServerTime)
             {
@@ -239,7 +258,8 @@ public sealed class TdxQuota
             {
                 var transaction = db.CreateTransaction();
                 transaction.AddCondition(Condition.StringEqual(mutex, owner));
-                var write = transaction.StringSetAsync(key, JsonSerializer.Serialize(state), TimeSpan.FromDays(7));
+                var write = transaction.StringSetAsync(ledger, JsonSerializer.Serialize(state),
+                    probe == null ? TimeSpan.FromDays(7) : TimeSpan.FromSeconds(30));
                 if (!await transaction.ExecuteAsync() || !await write)
                     throw new IOException("Lost quota lease");
             }

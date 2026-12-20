@@ -10,6 +10,19 @@ internal sealed class TdxAuthenticationException(HttpStatusCode status)
 public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider clock, ILogger<TdxFeed>? logger = null,
     TdxQuota? quota = null) : IFeed
 {
+    internal async Task PrepareAsync(CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+        try { await budget.PrepareAsync(timeout.Token).WaitAsync(timeout.Token); }
+        catch (Exception e) when (!ct.IsCancellationRequested &&
+            e is StackExchange.Redis.RedisException or TimeoutException or IOException or OperationCanceledException)
+        {
+            // Preserve normal fail-closed behaviour while Redis is unavailable.
+            logger?.LogWarning("Redis quota initialization unavailable ({Type})", e.GetType().Name);
+        }
+    }
+
     internal readonly TdxUsage Metrics = new();
     readonly int threshold = Math.Max(1, config.GetValue<int?>("Tdx:BusyPerMinute") ??
         (int)Math.Ceiling(Math.Max(1, config.GetValue("Tdx:RequestsPerMinute", 5)) * .8));

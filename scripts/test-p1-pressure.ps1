@@ -1,5 +1,6 @@
 # Start dedicated loopback-only fixture processes, with no production upstream.
-param([switch]$P2)
+param([switch]$P2, [switch]$CheckLatency)
+if ($P2 -and $CheckLatency) { throw 'Latency check requires the standard cold and warm waves' }
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path $PSScriptRoot -Parent)
 $nodes = @()
@@ -58,13 +59,22 @@ try {
             ($eta | Measure-Object totalMs -Sum).Sum -le 0 -or ($rows | Measure-Object tokens -Sum).Sum -ne 2 -or
             ($eta | Where-Object feature -ne '/probe/{id:int}')) {throw 'Dashboard totals do not match the fixture'}
         Write-Host "PASS protected dashboard, ETA hits=$hits merged=$merged, data=2 tokens=2 (fixtures)"
+    } elseif ($CheckLatency) {
+        dotnet $dll --pressure latency
     } else { dotnet $dll --pressure }
-    if ($LASTEXITCODE) { throw 'Fixture pressure check failed' }
+    $pressureExit = $LASTEXITCODE
+    if (!$P2) {
+        foreach ($letter in 'A','B') {
+            Select-String -Path (Join-Path $env:TEMP "$tag-$letter.log") -Pattern '^(First board|Redis initialization)' |
+                ForEach-Object { Write-Host "$letter $($_.Line)" }
+        }
+    }
     foreach ($url in $env:LOAD_NODE_A,$env:LOAD_NODE_B) {
         $audit = Invoke-RestMethod "$url/load-audit"
         if ($audit.data -ne 0 -or $audit.tokens -ne 0 -or $audit.unexpected -ne 0) { throw 'Unexpected TDX activity' }
         Write-Host "PASS isolated node $(ConvertTo-Json $audit -Compress)"
     }
+    if ($pressureExit) { throw 'Fixture pressure check failed' }
 } finally {
     foreach ($node in $nodes) { if (!$node.HasExited) {Stop-Process -InputObject $node} }
     if ($container -match '^[a-f0-9]{64}$') { docker stop $container | Out-Null }

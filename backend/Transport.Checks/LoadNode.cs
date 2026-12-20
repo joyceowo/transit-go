@@ -24,18 +24,39 @@ internal sealed class LoadNode : HttpMessageHandler
         using var client = new HttpClient(guard) { BaseAddress = new Uri("https://fixture.invalid/") };
         var feed = new TdxFeed(client, new ConfigurationBuilder().Build(), TimeProvider.System,
             quota: new TdxQuota("load-test", redis: mux.GetDatabase()));
+        var startup = System.Diagnostics.Stopwatch.StartNew();
+        await feed.PrepareAsync(app.Lifetime.ApplicationStopping);
+        Console.WriteLine($"Redis initialization={startup.Elapsed.TotalMilliseconds:F1}ms");
         TdxUsage.Map(app, feed, Environment.GetEnvironmentVariable("LOAD_DASHBOARD"));
+        app.MapGet("/load-counts", () =>
+        {
+            var rows = feed.Metrics.Snapshot();
+            return new { grants = rows.Sum(m => m.Tokens), reads = rows.Sum(m => m.Requests) };
+        });
         var local = new TdxFeed(client, new ConfigurationBuilder().Build(), TimeProvider.System);
         app.MapGet("/local/usage", () => local.Usage);
         app.MapGet("/local/probe/{id:int}", (int id, CancellationToken ct) =>
             local.Read($"api/basic/v2/Bus/EstimatedTimeOfArrival/City/Taipei/{id}", ct));
         app.MapGet("/private", (CancellationToken ct) =>
             feed.Read("api/maas/routing?origin=25.123456,121.123456&destination=25.234567,121.234567", ct));
+        var firstBoard = 0L;
         var rail = new RailBoards(feed, TimeProvider.System, NullLogger<RailBoards>.Instance);
         app.MapGet("/usage", () => feed.Usage);
         app.MapGet("/board/{system}/{id}", async (string system, string id, CancellationToken ct) =>
         {
-            try { return Results.Ok(await rail.Get(system, id, ct)); }
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var first = Interlocked.CompareExchange(ref firstBoard, start, 0) == 0;
+            try
+            {
+                var result = await rail.Get(system, id, ct);
+                if (first)
+                {
+                    var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+                    var metrics = feed.Metrics.Snapshot();
+                    Console.WriteLine($"First board ready={elapsed.TotalMilliseconds:F1}ms simulatedHttp={metrics.Sum(m => m.TotalMs):F1}ms");
+                }
+                return result;
+            }
             catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.TooManyRequests)
             { return Results.StatusCode(429); }
             catch (Exception e) when (e is HttpRequestException or InvalidDataException or RedisException)

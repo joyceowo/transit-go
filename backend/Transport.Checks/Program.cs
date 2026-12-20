@@ -204,6 +204,7 @@ Check(handler.Grants == 4, "token endpoint 429 suppresses subsequent upstream ca
 clock.Add(31);
 await tdx.Times(route, default);
 Check(handler.Grants == 5, "TDX resumes after token Retry-After");
+await RailResponseCheck.Run();
 var sharedRail = new RailBoards(tdx, clock, NullLogger<RailBoards>.Instance);
 var stationReads = await Task.WhenAll(new[] { "1000", "1020", "ALL", "1000" }
     .Select(id => sharedRail.Snapshot("TRA", id, default)));

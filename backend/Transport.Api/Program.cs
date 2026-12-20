@@ -104,7 +104,9 @@ app.Use(async (ctx, next) =>
         await Results.Problem(title: "交通資料暫時無法取得", statusCode: 503).ExecuteAsync(ctx);
     }
 });
-TdxUsage.Map(app, app.Services.GetRequiredService<IFeed>() as TdxFeed, config["Operations:DashboardPassword"]);
+var liveFeed = app.Services.GetRequiredService<IFeed>() as TdxFeed;
+if (liveFeed != null) await liveFeed.PrepareAsync(app.Lifetime.ApplicationStopping);
+TdxUsage.Map(app, liveFeed, config["Operations:DashboardPassword"]);
 if (app.Environment.IsDevelopment() && live)
     app.MapGet("/health/tdx-daily", (IFeed feed, CancellationToken ct) => ((TdxFeed)feed).Daily(ct));
 app.MapGet("/health", (Boards boards, IStops stops, IFeed feed) => new
@@ -163,7 +165,7 @@ app.MapGet("/api/v1/rail/{system}/{station}", async (string system, string stati
     if (!RailBoards.Valid(system, station) && (!live || system is not ("TRTC" or "TRA") ||
         !OfficialTransit.IsStation(system, station) || !(await data.Stations(system, ct)).Any(s => s.Id == station)))
         return Results.NotFound();
-    return Results.Ok(await boards.Get(system, station, ct));
+    return await boards.Get(system, station, ct);
 });
 app.MapGet("/api/v1/stops/search", StopSearch.Get);
 app.MapPost("/api/v1/stops/board", NearbyBoard.Get);
