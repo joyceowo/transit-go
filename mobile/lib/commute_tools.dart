@@ -2,17 +2,41 @@ part of 'main.dart';
 
 String _clockText(int m) =>
     '${(m ~/ 60).toString().padLeft(2, "0")}:${(m % 60).toString().padLeft(2, "0")}';
-int _minute(TimeOfDay t) => t.hour * 60 + t.minute;
-Future<int?> _chooseTime(BuildContext context, int initial) async {
-  final time = await showTimePicker(
+Future<int?> _chooseTime(BuildContext context, int initial) {
+  var choice = initial;
+  return showModalBottomSheet<int>(
     context: context,
-    initialTime: TimeOfDay(hour: initial ~/ 60, minute: initial % 60),
-    builder: (ctx, child) => MediaQuery(
-      data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
-      child: child!,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('取消'),
+                ),
+                const Text('選擇時間'),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, choice),
+                  child: const Text('儲存'),
+                ),
+              ],
+            ),
+            CupertinoTimerPicker(
+              mode: CupertinoTimerPickerMode.hm,
+              initialTimerDuration: Duration(minutes: initial),
+              onTimerDurationChanged: (d) => choice = d.inMinutes,
+            ),
+          ],
+        ),
+      ),
     ),
   );
-  return time == null ? null : _minute(time);
 }
 
 // Post-midnight departures belong to the service day that began at 04:00.
@@ -236,6 +260,7 @@ class CommuteTools extends StatefulWidget {
 
 class _CommuteToolsState extends State<CommuteTools>
     with WidgetsBindingObserver {
+  bool monthly = false;
   bool? exact;
   bool notifications = true;
   bool awaitingSettings = false;
@@ -525,16 +550,52 @@ class _CommuteToolsState extends State<CommuteTools>
                   label: const Text('加入桌面小工具 · 顯示目標抵達時間'),
                 ),
             ],
+            if (widget.section == CommuteSection.pass)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('月票試算')),
+                    ButtonSegment(value: true, label: Text('本月累計')),
+                  ],
+                  selected: {monthly},
+                  onSelectionChanged: (v) => setState(() => monthly = v.first),
+                ),
+              ),
             if (widget.section == CommuteSection.pass &&
                 values.every((v) => v >= 0) &&
                 values[0] > 0 &&
                 values[2] <= 31)
-              _PageHero(
-                'NT\$ ${(values[1] * values[2] - values[0]).abs()}',
-                values[1] * values[2] >= values[0]
-                    ? '每月預估使用月票可省'
-                    : '每月預估單買車票可省',
-              ),
+              if (monthly)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '本月已搭乘 · ${values[3] >= values[0] ? "已回本" : "距回本還差 ${values[0] - values[3]} 元"}',
+                        ),
+                        Text(
+                          'NT\$ ${values[3]} / ${values[0]}',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: 12),
+                        LinearProgressIndicator(
+                          value: (values[3] / values[0]).clamp(0.0, 1.0),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                _PageHero(
+                  'NT\$ ${(values[1] * values[2] - values[0]).abs()}',
+                  values[1] * values[2] >= values[0]
+                      ? '每月預估使用月票可省'
+                      : '每月預估單買車票可省',
+                ),
             if (widget.section == null || widget.section == CommuteSection.pass)
               Card(
                 elevation: 0,
@@ -545,23 +606,31 @@ class _CommuteToolsState extends State<CommuteTools>
                   childrenPadding: const EdgeInsets.all(16),
                   children: [
                     for (int i = 0; i < 4; i++)
-                      TextField(
-                        controller: fares[i],
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(6),
-                        ],
-                        decoration: InputDecoration(
-                          labelText: ['月票價格', '每日來回車資', '每月往返天數', '已搭乘等值車資'][i],
+                      if (widget.section == null ||
+                          i == 0 ||
+                          (monthly ? i == 3 : i != 3))
+                        TextField(
+                          controller: fares[i],
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(6),
+                          ],
+                          decoration: InputDecoration(
+                            labelText: [
+                              '月票價格',
+                              '每日來回車資',
+                              '每月往返天數',
+                              '已搭乘等值車資',
+                            ][i],
+                          ),
+                          onChanged: (v) {
+                            setState(() {});
+                            if (v.isNotEmpty) {
+                              widget.prefs?.setInt('tpass$i', int.parse(v));
+                            }
+                          },
                         ),
-                        onChanged: (v) {
-                          setState(() {});
-                          if (v.isNotEmpty) {
-                            widget.prefs?.setInt('tpass$i', int.parse(v));
-                          }
-                        },
-                      ),
                     const SizedBox(height: 12),
                     _InfoStrip(
                       values.any((v) => v < 0) ||
@@ -581,6 +650,23 @@ class _CommuteToolsState extends State<CommuteTools>
               ),
             if (widget.section == null ||
                 widget.section == CommuteSection.schedule) ...[
+              if (widget.section == CommuteSection.schedule &&
+                  returnCountdown(widget.prefs, now) != null)
+                _InfoStrip(
+                  returnCountdown(widget.prefs, now)!,
+                  icon: Icons.nights_stay_outlined,
+                  status:
+                      entries.every(
+                        (e) =>
+                            serviceMinutes(
+                              e['last'],
+                              now.hour * 60 + now.minute,
+                            ) <
+                            0,
+                      )
+                      ? _TransitStatus.missed
+                      : _TransitStatus.tight,
+                ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('離線時刻表'),
@@ -688,23 +774,25 @@ class _CommuteToolsState extends State<CommuteTools>
                         0,
                   ),
                 ),
-              const Text('大臺北公車 · 官方站牌查詢'),
-              for (final bus in [
-                ('212夜', '舊莊 ↔ 青年公園', 'rid=16132'),
-                ('265夜', '土城 ↔ 行政院', 'gb=1&routeid=0100026540'),
-              ])
-                ListTile(
-                  leading: const Icon(Icons.nightlight, color: blue),
-                  title: Text(bus.$1),
-                  subtitle: Text(bus.$2),
-                  trailing: const Icon(Icons.open_in_new),
-                  onTap: () => _link(
-                    context,
-                    Uri.parse(
-                      'https://ebus.gov.taipei/EBus/VsSimpleMap?${bus.$3}',
+              if (liveEnabled) ...[
+                const Text('大臺北公車 · 官方站牌查詢'),
+                for (final bus in [
+                  ('212夜', '舊莊 ↔ 青年公園', 'rid=16132'),
+                  ('265夜', '土城 ↔ 行政院', 'gb=1&routeid=0100026540'),
+                ])
+                  ListTile(
+                    leading: const Icon(Icons.nightlight, color: blue),
+                    title: Text(bus.$1),
+                    subtitle: Text(bus.$2),
+                    trailing: const Icon(Icons.open_in_new),
+                    onTap: () => _link(
+                      context,
+                      Uri.parse(
+                        'https://ebus.gov.taipei/EBus/VsSimpleMap?${bus.$3}',
+                      ),
                     ),
                   ),
-                ),
+              ],
             ],
           ],
         ),

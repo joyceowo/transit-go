@@ -126,6 +126,7 @@ class MainActivity : FlutterActivity() {
                     result.success(queuedStop)
                     queuedStop = null
                 }
+                "relayWidget" -> result.success(WorkWidget.updateTrip(this, call.arguments as? Map<*, *>))
                 "workWidget", "pinWidget" -> result.success(WorkWidget.sync(this,call.arguments as? Int, call.method=="pinWidget"))
                 "pinStop" -> result.success(BuildConfig.TRANSIT_LIVE && StopWidget.pin(this, call.arguments as Map<*, *>))
                 "lastAlerts" -> result.success(LastServiceReceiver.schedule(this,
@@ -139,7 +140,8 @@ class MainActivity : FlutterActivity() {
                 "offlineAuto" -> result.success(OfflineJob.configure(this, call.argument<Boolean>("enabled") == true))
                 "commutes" -> result.success(CommuteReceiver.schedule(this, call.argument("pins")))
                 "journeyNotice" -> result.success(RideReceiver.notice(this,
-                    call.argument<String>("title") ?: "", call.argument<String>("body") ?: "", 721))
+                    call.argument<String>("title") ?: "", call.argument<String>("body") ?: "",
+                    if (call.argument<Boolean>("resumeRide") == true) 722 else 721))
                 "share" -> {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, call.argument<String>("text"))

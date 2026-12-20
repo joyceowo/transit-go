@@ -317,6 +317,8 @@ extension on _BoardState {
               ),
             ),
           ),
+          if (data?['fallback'] == true && data?['scenarioTitle'] is String)
+            _InfoStrip(data!['scenarioTitle'], status: _TransitStatus.missed),
           _StationHeader(
             key: data?['scenario'] == null
                 ? null

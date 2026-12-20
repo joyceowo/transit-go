@@ -399,7 +399,18 @@ Future<bool> _permissionGuide(
         context,
         MaterialPageRoute(
           builder: (ctx) => Scaffold(
-            appBar: AppBar(title: Text(location ? '定位授權' : '通知授權')),
+            appBar: AppBar(
+              title: Text(location ? '定位授權' : '通知授權'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text(
+                    '略過',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
             body: SafeArea(
               child: ListView(
                 padding: const EdgeInsets.all(16),

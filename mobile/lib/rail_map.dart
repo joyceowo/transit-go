@@ -232,47 +232,79 @@ class _NetworkMapState extends State<_NetworkMap> {
     String name,
   ) async {
     late final data = query('rail/${_officialSystems[mode]}/$code', null);
+    final lines = _regional.entries.where(
+      (e) => e.value.any((stop) => stop.startsWith('$code ')),
+    );
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       useSafeArea: true,
-      builder: (ctx) => SafeArea(
-        child: FutureBuilder<Json>(
-          future: data,
-          builder: (ctx, snap) {
-            final rows = (snap.data?['stops'] as List? ?? const [])
-                .whereType<Json>()
-                .where((r) => r['stationId'] == code);
-            return ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-              children: [
-                Text(
-                  '$name · $code',
-                  style: Theme.of(ctx).textTheme.titleLarge,
-                ),
-                if (snap.hasError)
-                  _InfoStrip('無法讀取班次 · ${snap.error}')
-                else if (!snap.hasData)
-                  const LinearProgressIndicator()
-                else if (rows.isEmpty)
-                  const _InfoStrip('離線資料沒有此站班次')
-                else ...[
-                  const _InfoStrip('示範班次 · 僅供操作預覽'),
-                  for (final row in rows)
-                    ListTile(
-                      leading: const Icon(Icons.tram),
-                      title: Text("往 ${row['destination']}"),
-                      trailing: Text(
-                        row['etaSeconds'] == null
-                            ? '未提供'
-                            : "${(row['etaSeconds'] / 60).ceil()} 分",
+      builder: (ctx) => FractionallySizedBox(
+        heightFactor: .84,
+        child: SafeArea(
+          child: FutureBuilder<Json>(
+            future: data,
+            builder: (ctx, snap) {
+              final rows = (snap.data?['stops'] as List? ?? const [])
+                  .whereType<Json>()
+                  .where((r) => r['stationId'] == code);
+              return ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                children: [
+                  Text(
+                    '${_lines[code[0]]?.$1} · $name · $code',
+                    style: Theme.of(ctx).textTheme.titleLarge,
+                  ),
+                  if (snap.hasError)
+                    _InfoStrip('無法讀取班次 · ${snap.error}')
+                  else if (!snap.hasData)
+                    const LinearProgressIndicator()
+                  else if (rows.isEmpty)
+                    const _InfoStrip('離線資料沒有此站班次')
+                  else ...[
+                    const _InfoStrip('示範班次 · 僅供操作預覽'),
+                    for (final row in rows)
+                      ListTile(
+                        leading: const Icon(Icons.tram),
+                        title: Text("往 ${row['destination']}"),
+                        trailing: Text(
+                          row['etaSeconds'] == null
+                              ? '未提供'
+                              : "${(row['etaSeconds'] / 60).ceil()} 分",
+                        ),
                       ),
-                    ),
+                  ],
+                  for (final line in lines) ...[
+                    _SectionBand(line.key),
+                    for (final stop in line.value)
+                      ListTile(
+                        selected: _stopName(stop) == name,
+                        selectedTileColor: Theme.of(
+                          ctx,
+                        ).colorScheme.primaryContainer,
+                        leading: CircleAvatar(
+                          radius: 15,
+                          backgroundColor: _lines[code[0]]!.$2,
+                          child: const Icon(
+                            Icons.train,
+                            size: 16,
+                            color: Colors.white,
+                          ),
+                        ),
+                        title: Text(_stopName(stop)),
+                        trailing: Text(stop.split(' ').first),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          select(_stopName(stop));
+                        },
+                      ),
+                  ],
                 ],
-              ],
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );

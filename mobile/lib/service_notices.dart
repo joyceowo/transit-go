@@ -157,17 +157,7 @@ class _OfficialNoticesState extends State<_OfficialNotices> {
                           if (affected.isNotEmpty) Text('影響範圍 · $affected'),
                           if (url?.scheme == 'https')
                             TextButton(
-                              onPressed: () async {
-                                final opened = await launchUrl(
-                                  url!,
-                                  mode: LaunchMode.externalApplication,
-                                );
-                                if (!opened && context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('無法開啟公告連結')),
-                                  );
-                                }
-                              },
+                              onPressed: () => _link(context, url!),
                               child: const Text('查看營運單位公告'),
                             ),
                         ],

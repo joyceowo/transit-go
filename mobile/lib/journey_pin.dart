@@ -16,8 +16,15 @@ Future<bool> _nativeJourney(String action, [Json? arguments]) async {
   }
 }
 
-Future<bool> _journeyNotice(String title, String body) =>
-    _nativeJourney('journeyNotice', {'title': title, 'body': body});
+Future<bool> _journeyNotice(
+  String title,
+  String body, {
+  bool resumeRide = false,
+}) => _nativeJourney('journeyNotice', {
+  'title': title,
+  'body': body,
+  if (resumeRide) 'resumeRide': true,
+});
 
 extension on _GreenWayState {
   Json? todayPin(String key) {

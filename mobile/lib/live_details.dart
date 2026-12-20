@@ -119,14 +119,13 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
   Json crowdSource(String key) =>
       data?[key] is Json ? data![key] as Json : data ?? {};
 
-  List<Json> crowdRows(String key) =>
-      freshDetails(crowdSource(key), appNow())
-          .where(
-            (row) => key == 'carriage'
-                ? (row['cars'] as List).any((level) => level != null)
-                : row['platformLevel'] != null,
-          )
-          .toList();
+  List<Json> crowdRows(String key) => freshDetails(crowdSource(key), appNow())
+      .where(
+        (row) => key == 'carriage'
+            ? (row['cars'] as List).any((level) => level != null)
+            : row['platformLevel'] != null,
+      )
+      .toList();
 
   void expire() {
     expiry?.cancel();
@@ -385,6 +384,9 @@ class _VehicleMap extends StatelessWidget {
   final List<Json> points;
   @override
   Widget build(BuildContext context) {
+    if (!liveEnabled && (Platform.isAndroid || Platform.isIOS)) {
+      return _OfflineDiagram(const [], vehicles: points);
+    }
     final xs = points.map((p) => (p['lng'] as num).toDouble()).toList()..sort();
     final ys = points.map((p) => (p['lat'] as num).toDouble()).toList()..sort();
     final bounds = LatLngBounds(

@@ -203,10 +203,7 @@ class _RegionalNetworkState extends State<RegionalNetwork> {
                 throw const FormatException();
               }
               alerts[system] = (data['rows'] as List).cast<Json>().toList();
-              alertClocks[system] = RailClosures.clockOffset(
-                data,
-                appNow(),
-              );
+              alertClocks[system] = RailClosures.clockOffset(data, appNow());
               if (system == 'NTMC' &&
                   alerts[system]!.any(
                     (row) =>
@@ -319,7 +316,17 @@ class _RegionalNetworkState extends State<RegionalNetwork> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('依站數與轉乘次數規劃，未計步行、候車及票價。請核對班次。'),
+          if (legs.isNotEmpty &&
+              legs.every((l) => _services.containsKey(l.service)) &&
+              from != to) ...[
+            _PageHero('$from → $to', '站間查詢 · 不含候車與步行'),
+            _Metrics([
+              ('站數', '$count 站'),
+              ('轉乘', '${legs.length - 1} 次'),
+              ('全票', '${metroFare(from, to)} 元'),
+            ]),
+          ] else
+            const Text('依站數與轉乘次數規劃，未計步行、候車及票價。請核對班次。'),
           Wrap(
             spacing: 6,
             children: [

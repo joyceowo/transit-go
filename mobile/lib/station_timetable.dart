@@ -70,6 +70,7 @@ class _StationTimetableState extends State<StationTimetable> {
   late List<Json> live = widget.snapshot;
   late DateTime received = widget.received ?? appNow();
   DateTime get wall => widget.wallClock?.call() ?? _wallNow();
+  bool demoSchedule = false;
   bool partial = false;
   final offlineDates = <String>{};
   DateTime? alertsRead;
@@ -101,6 +102,7 @@ class _StationTimetableState extends State<StationTimetable> {
   void reload({bool refresh = false}) {
     retry?.cancel();
     retry = null;
+    demoSchedule = false;
     offlineDates.clear();
     alertsRead = null;
     alertsUnknown = false;
@@ -141,12 +143,17 @@ class _StationTimetableState extends State<StationTimetable> {
             'official/$prefix/schedule?date=$when${bus ? "" : "&holiday=$holiday"}${train ? "&checkAlerts=true" : ""}',
             null,
           );
-          if (value['source'] != 'Tdx' ||
+          final demo =
+              !liveEnabled &&
+              value['source'] == 'Demo' &&
+              value['replaySchedule'] == true;
+          if ((!demo && value['source'] != 'Tdx') ||
               value['rows'] is! List ||
               value['fallback'] == true ||
               value['date'] != null && value['date'] != when) {
             throw const FormatException();
           }
+          if (demo && mounted && token == serial) demoSchedule = true;
           data = value;
         } on Exception {
           if (serial != token || !mounted) return [];
@@ -337,6 +344,28 @@ class _StationTimetableState extends State<StationTimetable> {
           final visible = selected
               .where((r) => !upcoming || until(r) >= now)
               .toList();
+          // Keep service details and disruption flags visible on mixed or exceptional boards.
+          final hours = <int, List<int>>{};
+          if (!bus &&
+              !train &&
+              !upcoming &&
+              direction != null &&
+              visible.map((r) => r['service']).toSet().length == 1 &&
+              visible.every(
+                (r) =>
+                    r['end'] == null &&
+                    r['minMinutes'] == null &&
+                    r['trainAlert'] == null &&
+                    !cancelled(r) &&
+                    _platform(r).isEmpty &&
+                    observation(r) == null,
+              )) {
+            for (final row in visible) {
+              final minute = row['minute'] as int;
+              (hours[minute ~/ 60] ??= []).add(minute);
+            }
+          }
+          final grouped = hours.entries.toList();
           final arrivals = live.where(
             (r) =>
                 fresh(r) &&
@@ -352,7 +381,7 @@ class _StationTimetableState extends State<StationTimetable> {
           );
           return ListView.builder(
             padding: const EdgeInsets.all(14),
-            itemCount: visible.length + 1,
+            itemCount: (grouped.isEmpty ? visible.length : grouped.length) + 1,
             itemBuilder: (ctx, i) {
               if (i == 0) {
                 return Column(
@@ -413,6 +442,7 @@ class _StationTimetableState extends State<StationTimetable> {
                     else if (rows.isEmpty)
                       const _InfoStrip('官方未提供本站當日發車時間，請查即時看板。')
                     else ...[
+                      if (demoSchedule) const _InfoStrip('示範班表 · 僅供操作預覽'),
                       if (offlineDates.isNotEmpty)
                         _InfoStrip(
                           '離線班表 · ${offlineDates.join("、")} · 請核對臨時異動',
@@ -451,6 +481,8 @@ class _StationTimetableState extends State<StationTimetable> {
                           ),
                         ],
                       ),
+                      if (grouped.isNotEmpty)
+                        Text('${visible.first['service']} · 表定發車分鐘'),
                       if (visible.isEmpty) const Text('目前查無後續班次'),
                       if (upcoming &&
                           !partial &&
@@ -462,6 +494,55 @@ class _StationTimetableState extends State<StationTimetable> {
                         widget.afterLast!(context),
                     ],
                   ],
+                );
+              }
+              if (grouped.isNotEmpty) {
+                final hour = grouped[i - 1];
+                final c = Theme.of(ctx).colorScheme;
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: c.outlineVariant)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 76,
+                          child: Text(
+                            "${serviceClock(hour.key * 60).split(':').first} 時",
+                            style: TextStyle(
+                              color: c.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Wrap(
+                            spacing: 12,
+                            runSpacing: 8,
+                            children: [
+                              for (final m in hour.value)
+                                Semantics(
+                                  label: serviceClock(m),
+                                  excludeSemantics: true,
+                                  child: Text(
+                                    (m % 60).toString().padLeft(2, '0'),
+                                    style: m == next?['minute']
+                                        ? TextStyle(
+                                            color: c.primary,
+                                            fontWeight: FontWeight.bold,
+                                          )
+                                        : null,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 );
               }
               final row = visible[i - 1];
@@ -613,6 +694,9 @@ class _NightServicesState extends State<_NightServices> {
               return const LinearProgressIndicator();
             }
             final data = snapshot.data;
+            if (!liveEnabled && data?['source'] == 'Demo') {
+              return const _InfoStrip('示範資料 · 夜間班次請從夜間公車選擇路線。');
+            }
             if (data == null || data['source'] != 'Tdx') {
               return const Text('暫時無法查詢，請稍後重試。');
             }
@@ -659,8 +743,7 @@ class _NightServicesState extends State<_NightServices> {
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () {
-                      if (appNow().difference(generated).inSeconds >=
-                          90) {
+                      if (appNow().difference(generated).inSeconds >= 90) {
                         refresh();
                         return;
                       }

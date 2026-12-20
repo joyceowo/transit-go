@@ -61,6 +61,7 @@ class _RouteGuideState extends State<_RouteGuide> {
   List<Json> get steps => widget.steps;
   int? selected;
   double? fraction;
+  bool liftRoute = false;
 
   void show(int? index) => setState(() {
     selected = index;
@@ -497,12 +498,30 @@ class _RouteGuideState extends State<_RouteGuide> {
     if (leg['mode'] != 'WALK') return ride(i);
     if (diagram(i)) return interchange(i);
     final duration = minutes(leg, leg);
+    final station = metroName(place(leg, true));
+    final exits = _exits[station] ?? [];
     return [
       heading(
         transfer(i) ? changeName(i) : title(i),
         duration == null ? null : '約 $duration 分鐘',
       ),
       minor('${time(leg)} → ${time(leg, true)} · ${description(i)}'),
+      if (exits.isNotEmpty) ...[
+        SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: false, label: Text('一般動線')),
+            ButtonSegment(value: true, label: Text('無障礙動線')),
+          ],
+          selected: {liftRoute},
+          onSelectionChanged: (v) => setState(() => liftRoute = v.first),
+        ),
+        if (liftRoute)
+          _InfoStrip(
+            '$station · 電梯或坡道出口 ${exits.join("、")}。運轉狀態請依現場標示確認。',
+            icon: Icons.accessible,
+          ),
+      ],
       const Divider(),
       Text('${place(leg, true)} → ${place(leg, false)}'),
       if (leg['transferOnly'] != true &&
@@ -670,7 +689,13 @@ class _RouteGuideState extends State<_RouteGuide> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              i == null ? '路線總覽' : '分步導引',
+              i == null
+                  ? '路線總覽'
+                  : steps[i]['mode'] == 'WALK' && !diagram(i)
+                  ? '步行至 ${place(steps[i], false)}'
+                  : '分步導引',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             Text(

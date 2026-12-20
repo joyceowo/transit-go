@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:flutter/cupertino.dart'
+    show CupertinoTimerPicker, CupertinoTimerPickerMode;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show FrameTiming;
@@ -16,6 +18,7 @@ part 'places.dart';
 part 'guidance.dart';
 part 'route_guide.dart';
 part 'guide_diagram.dart';
+part 'offline_diagram.dart';
 part 'walk.dart';
 part 'ride.dart';
 part 'lifts.dart';
@@ -327,6 +330,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
       activeRide = null;
     }
     if (activeRide == null) {
+      if (Platform.isAndroid) unawaited(_nativeJourney('relayWidget'));
       widget.prefs?.remove('activeRide');
       if (Platform.isAndroid || _iosRide) {
         _RideState.channel
@@ -354,6 +358,9 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
   void saveRide(Json? value) {
     final changed = (value == null) != (activeRide == null);
     activeRide = value;
+    if (Platform.isAndroid) {
+      unawaited(_nativeJourney("relayWidget", rideWidgetSnapshot(value)));
+    }
     if (value == null) {
       widget.prefs?.remove('activeRide');
     } else {
@@ -689,7 +696,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
       scrolledUnderElevation: tab == 4 ? 0 : null,
       titleSpacing: tab == 4 ? 16 : null,
       title: tab != 4
-          ? Text(['路線規劃', '即時看板', '整合路網', '我的行程'][tab])
+          ? Text(['路線規劃', '即時看板', '路線', '我的'][tab])
           : FittedBox(
               fit: BoxFit.scaleDown,
               child: _RelayBrand(
@@ -1552,6 +1559,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   ? '示範資料 · 僅供功能驗證'
                   : '雙北公車、北捷與臺鐵 · 每 30 秒更新班次',
             ),
+            if (stale) _InfoStrip('資料延遲 · 上次更新 ${_hm(receivedAt)}，下拉重新整理'),
             if (data?['fallback'] == true)
               const _InfoStrip('僅顯示部分路線或班次，請另查個別看板。'),
             if (rows.isEmpty) const _InfoStrip('附近暫無班次，請擴大範圍或更換地點。'),
@@ -1639,36 +1647,6 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
         : '${(eta / 60).ceil()} 分';
   }
 
-  Future<void> pickTime(String type) async {
-    if (type == 'now') {
-      timeMode = 'now';
-      planned = null;
-      load();
-      return;
-    }
-    final now = appNow().toUtc().add(const Duration(hours: 8));
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
-    );
-    if (!mounted || picked == null) return;
-    var at = DateTime.utc(
-      now.year,
-      now.month,
-      now.day,
-      picked.hour,
-      picked.minute,
-    );
-    if (!at.isAfter(now)) at = at.add(const Duration(days: 1));
-    planned = at.subtract(const Duration(hours: 8));
-    timeMode = type;
-    load();
-  }
-
   Future<void> chooseMode() async {
     final choice = await _chooseOption(context, '運具與偏好', _journeyModes, filter);
     if (!mounted || choice == null) return;
@@ -1696,13 +1674,70 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
   }
 
   Future<void> chooseTime() async {
-    const modes = ['now', 'depart', 'arrival'];
-    final choice = await _chooseOption(context, '時間設定', [
-      '現在出發',
-      '指定出發',
-      '最晚抵達',
-    ], modes.indexOf(timeMode));
-    if (mounted && choice != null) await pickTime(modes[choice]);
+    final wall = _wallNow();
+    final initial =
+        planned?.toUtc().add(const Duration(hours: 8)) ??
+        wall.add(const Duration(minutes: 15));
+    String mode = timeMode;
+    Duration picked = Duration(hours: initial.hour, minutes: initial.minute);
+    final result = await showModalBottomSheet<(String, Duration)>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) {
+          final tomorrow = picked.inMinutes <= wall.hour * 60 + wall.minute;
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('時間設定', style: Theme.of(ctx).textTheme.titleLarge),
+                  const SizedBox(height: 12),
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 'now', label: Text('現在')),
+                      ButtonSegment(value: 'depart', label: Text('出發')),
+                      ButtonSegment(value: 'arrival', label: Text('抵達')),
+                    ],
+                    selected: {mode},
+                    onSelectionChanged: (v) => update(() => mode = v.first),
+                  ),
+                  CupertinoTimerPicker(
+                    mode: CupertinoTimerPickerMode.hm,
+                    initialTimerDuration: picked,
+                    onTimerDurationChanged: (v) => update(() {
+                      picked = v;
+                      if (mode == 'now') mode = 'depart';
+                    }),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(ctx, (mode, picked)),
+                    child: Text(
+                      mode == 'now'
+                          ? '現在出發'
+                          : "${tomorrow ? '明天' : '今天'} ${_clockText(picked.inMinutes)} ${mode == 'arrival' ? '前抵達' : '出發'}",
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (!mounted || result == null) return;
+    timeMode = result.$1;
+    final now = _wallNow();
+    var target = DateTime.utc(now.year, now.month, now.day).add(result.$2);
+    if (!target.isAfter(now)) target = target.add(const Duration(days: 1));
+    planned = timeMode == 'now'
+        ? null
+        : target.subtract(const Duration(hours: 8));
+    await load();
   }
 
   Widget controls() {
@@ -2198,6 +2233,82 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       for (final row in rows)
         if (precaution[row['candidateId']] case final String reason) reason,
     };
+    final boardTools = <Widget>[
+      if (bus && mode != 2)
+        FilledButton.tonalIcon(
+          icon: Icon(mode == 0 ? Icons.map_outlined : Icons.groups_outlined),
+          label: Text(mode == 0 ? '公車車輛位置' : '月臺與車廂擁擠度'),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => LiveDetailPage(
+                query: widget.query,
+                path: boardPath,
+                direction: direction,
+                pattern: patterns.length > 1 ? selected : null,
+              ),
+            ),
+          ),
+        ),
+      if (bus &&
+          mode == 0 &&
+          !widget.owner.preview &&
+          selected != null &&
+          selected.isNotEmpty &&
+          patternStops.where(_located).length >= 2)
+        _BusMapButton(
+          key: ValueKey((boardPath, selected, direction)),
+          query: widget.query,
+          path: boardPath,
+          stops: patternStops,
+          pattern: selected,
+          direction: direction,
+          name: station.split('/').last,
+        ),
+      if (bus && mode != 0 && (result != null || !widget.owner.preview))
+        OutlinedButton.icon(
+          icon: const Icon(Icons.schedule),
+          label: Text(mode == 1 ? '月臺發車時刻表' : '臺鐵班次時刻'),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) =>
+                  result?['source'] != 'Demo' && !widget.owner.preview
+                  ? StationTimetable(
+                      prefs: widget.owner.preview
+                          ? null
+                          : widget.owner.widget.prefs,
+                      query: widget.query,
+                      system: mode == 1 ? 'TRTC' : 'TRA',
+                      station: station == 'ALL' ? 'BL12' : station,
+                      label: station == 'ALL' ? '臺北車站 · 板南線' : boardName,
+                      directories: widget.owner.directories,
+                      afterLast: widget.owner.afterLast,
+                      snapshot: rows,
+                      received: result == null ? appNow() : receivedAt,
+                    )
+                  : _DepartureList(
+                      title: boardName,
+                      rows: rows,
+                      demo: true,
+                      metro: mode == 1,
+                      receivedAt: receivedAt,
+                    ),
+            ),
+          ),
+        ),
+      if (bus && !widget.owner.preview && (mode != 1 || station != 'ALL'))
+        OutlinedButton.icon(
+          icon: const Icon(Icons.event_note),
+          label: const Text('官方全日班表與票價'),
+          onPressed: () => _openOfficialTransit(
+            context,
+            widget.owner,
+            mode: mode,
+            selection: station,
+          ),
+        ),
+    ];
     final content = PopScope(
       canPop: bus || !showingResults,
       onPopInvokedWithResult: (didPop, _) {
@@ -2400,82 +2511,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   pattern = v ?? '';
                 }),
               ),
-            if (bus && mode != 2)
-              FilledButton.tonalIcon(
-                icon: Icon(
-                  mode == 0 ? Icons.map_outlined : Icons.groups_outlined,
-                ),
-                label: Text(mode == 0 ? '公車車輛位置' : '月臺與車廂擁擠度'),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => LiveDetailPage(
-                      query: widget.query,
-                      path: boardPath,
-                      direction: direction,
-                      pattern: patterns.length > 1 ? selected : null,
-                    ),
-                  ),
-                ),
-              ),
-            if (bus &&
-                mode == 0 &&
-                !widget.owner.preview &&
-                selected != null &&
-                selected.isNotEmpty &&
-                patternStops.where(_located).length >= 2)
-              _BusMapButton(
-                key: ValueKey((boardPath, selected, direction)),
-                query: widget.query,
-                path: boardPath,
-                stops: patternStops,
-                pattern: selected,
-                direction: direction,
-                name: station.split('/').last,
-              ),
-            if (bus && mode != 0 && (result != null || !widget.owner.preview))
-              OutlinedButton.icon(
-                icon: const Icon(Icons.schedule),
-                label: Text(mode == 1 ? '月臺發車時刻表' : '臺鐵班次時刻'),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        result?['source'] != 'Demo' && !widget.owner.preview
-                        ? StationTimetable(
-                            prefs: widget.owner.preview
-                                ? null
-                                : widget.owner.widget.prefs,
-                            query: widget.query,
-                            system: mode == 1 ? 'TRTC' : 'TRA',
-                            station: station == 'ALL' ? 'BL12' : station,
-                            label: station == 'ALL' ? '臺北車站 · 板南線' : boardName,
-                            directories: widget.owner.directories,
-                            afterLast: widget.owner.afterLast,
-                            snapshot: rows,
-                            received: result == null ? appNow() : receivedAt,
-                          )
-                        : _DepartureList(
-                            title: boardName,
-                            rows: rows,
-                            demo: true,
-                            metro: mode == 1,
-                            receivedAt: receivedAt,
-                          ),
-                  ),
-                ),
-              ),
-            if (bus && !widget.owner.preview && (mode != 1 || station != 'ALL'))
-              OutlinedButton.icon(
-                icon: const Icon(Icons.event_note),
-                label: const Text('官方全日班表與票價'),
-                onPressed: () => _openOfficialTransit(
-                  context,
-                  widget.owner,
-                  mode: mode,
-                  selection: station,
-                ),
-              ),
+            if (mode == 0 || result == null) ...boardTools,
             if (bus && mode == 0 && result != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -2525,10 +2561,10 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   stale ||
                   result['fallback'] == true)
                 _InfoStrip(
-                  result['source'] == 'Demo'
-                      ? '示範資料 · 僅供功能驗證'
-                      : stale
+                  stale
                       ? '資料延遲 · 請下拉更新'
+                      : result['source'] == 'Demo'
+                      ? '示範資料 · 僅供功能驗證'
                       : result['cached'] == true ||
                             rows.any((r) => r['status'] == 'CACHED')
                       ? '快取資料 · ${taipei(result['fetched'] ?? receivedAt.toUtc().toIso8601String())} 取得'
@@ -2597,7 +2633,11 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                 if (rows.isNotEmpty && visibleRows.isEmpty)
                   const _InfoStrip('此方向目前沒有班次，請切換至全部。'),
               ],
-              for (final row in visibleRows)
+              if (bus && mode != 0) ...[
+                for (final row in visibleRows.take(2)) railRow(row),
+                ...boardTools,
+              ],
+              for (final row in visibleRows.skip(bus && mode != 0 ? 2 : 0))
                 !bus
                     ? Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 14),

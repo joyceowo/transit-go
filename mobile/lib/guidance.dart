@@ -48,6 +48,12 @@ List<Widget> _stopList(List<Json> stops) => [
 ];
 
 Future<void> _link(BuildContext context, Uri uri) async {
+  if (!liveEnabled || Platform.environment.containsKey('FLUTTER_TEST')) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('離線測試不開啟外部連結。')));
+    return;
+  }
   try {
     if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
   } catch (_) {}
@@ -270,6 +276,9 @@ class _RouteMapState extends State<_RouteMap> {
   Widget build(BuildContext context) {
     final routes = widget.routes;
     final visible = widget.focus == null ? routes : [widget.focus!];
+    if (!liveEnabled && (Platform.isAndroid || Platform.isIOS)) {
+      return _OfflineDiagram(visible);
+    }
     final extent = [
       ...visible.expand(_points).where(_located),
       ...visible.expand(_path),

@@ -312,10 +312,7 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
               if (live)
                 if (operatorLivePage case final String url)
                   TextButton.icon(
-                    onPressed: () => launchUrl(
-                      Uri.parse(url),
-                      mode: LaunchMode.externalApplication,
-                    ),
+                    onPressed: () => _link(context, Uri.parse(url)),
                     icon: const Icon(Icons.open_in_new, size: 16),
                     label: const Text('新北捷運即時動態'),
                   ),

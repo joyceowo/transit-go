@@ -104,7 +104,13 @@ void main() {
     await t.pumpAndSettle();
     await tap(t, find.text('規劃'));
     await tap(t, find.byTooltip('選擇終點'));
-    await tap(t, find.text('地圖選點'));
+    await tap(
+      t,
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('地圖選點'),
+      ),
+    );
     final map = t.widget<maps.MapLibreMap>(find.byType(maps.MapLibreMap));
     void move(double lat) {
       map.onCameraMove!(
@@ -144,7 +150,13 @@ void main() {
     await t.pumpAndSettle();
     await tap(t, find.text('規劃'));
     await tap(t, find.byTooltip('選擇終點'));
-    await tap(t, find.text('地圖選點'));
+    await tap(
+      t,
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('地圖選點'),
+      ),
+    );
     await t.enterText(find.byType(TextField), '臺北101');
     await t.pump();
     await tap(t, find.widgetWithText(ListTile, '台北101／世貿').last);
@@ -180,7 +192,13 @@ void main() {
     await tap(t, find.byTooltip('選擇起點'));
     await tap(t, find.text('目前位置'));
     expect(find.text('開啟設定'), findsOneWidget);
-    await tap(t, find.text('地圖選點'));
+    await tap(
+      t,
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('地圖選點'),
+      ),
+    );
     await t.enterText(find.byType(TextField), '101');
     await t.pump();
     await tap(t, find.byTooltip('搜尋地址'));
@@ -205,7 +223,13 @@ void main() {
     await tap(t, find.byTooltip('選擇起點'));
     await tap(t, find.text('目前位置'));
     expect(find.textContaining('未授權'), findsOneWidget);
-    await tap(t, find.text('台北101／世貿'));
+    await tap(
+      t,
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('台北101／世貿'),
+      ),
+    );
     expect(last, isNull);
     await tap(t, find.text('搜尋路線'));
     expect(last!['destination']['label'], '臺北車站');
@@ -643,7 +667,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('舊結果'), findsNothing);
     expect(find.textContaining('目前支援雙北周邊'), findsOneWidget);
-    await t.tap(find.byTooltip('返回'));
+    await t.tap(find.text('關閉'));
     await t.pumpAndSettle();
     expect(find.text('台北101／世貿'), findsWidgets);
   });

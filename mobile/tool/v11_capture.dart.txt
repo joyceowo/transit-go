@@ -1,0 +1,876 @@
+// Android Replay only. These helpers set up fixture states in actual App widgets.
+final captureRoot = GlobalKey();
+final output = Directory('${Directory.systemTemp.path}/v11');
+final fixture = replayCatalog['scenarios']['S07']['v11'] as Json;
+final epoch = DateTime.parse(fixture['clock']);
+int scene = 0;
+Future<void> settle([int ms = 360]) async {
+  await Future<void>.delayed(Duration(milliseconds: ms));
+  await WidgetsBinding.instance.endOfFrame;
+}
+
+Iterable<Element> tree(Element e) sync* {
+  yield e;
+  final kids = <Element>[];
+  e.visitChildren(kids.add);
+  for (final c in kids) {
+    yield* tree(c);
+  }
+}
+
+Iterable<Element> get elements => tree(captureRoot.currentContext! as Element);
+T state<T>() => elements
+    .whereType<StatefulElement>()
+    .map((e) => e.state)
+    .whereType<T>()
+    .last;
+_GreenWayState get owner => state<_GreenWayState>();
+_BoardState get board => state<_BoardState>();
+BuildContext get ctx => owner.navigator.currentState!.overlay!.context;
+void push(Widget w) =>
+    owner.navigator.currentState!.push(MaterialPageRoute(builder: (_) => w));
+void clock(int delta) {
+  replayClock = ReplayClock(epoch.add(Duration(minutes: delta)))
+    ..pause()
+    ..reset();
+}
+
+Future<Json> schedule(String path, Json? body) async {
+  if (!path.contains('/schedule?')) return previewQuery(path, body);
+  transitAudit.record(path);
+  if (path.startsWith('official/bus/'))
+    return {
+      'source': 'Demo',
+      'replaySchedule': true,
+      'rows': <Json>[
+        for (final t in fixture['nightDepartures'])
+          {'service': '212夜', 'time': t, 'destination': '往青年公園'},
+      ],
+    };
+  final train = path.contains('TRA/');
+  return {
+    'source': 'Demo',
+    'replaySchedule': true,
+    'rows': [
+      for (final (i, minute) in (fixture['departures'] as List).indexed)
+        {
+          'time': _clockText(minute),
+          'direction': i % 2,
+          'service': train ? '區間車 ${1142 + i}' : '淡水信義線',
+          'destination': train
+              ? (i.isEven ? '基隆' : '樹林')
+              : (i.isEven ? '淡水' : '象山'),
+        },
+    ],
+  };
+}
+
+Future<Json> query(String path, Json? body) async {
+  if (path == 'journey/realtime-board') {
+    transitAudit.record(path);
+    final result = await previewQuery(path, body);
+    if ([1, 103].contains(scene))
+      result['candidates'] = (result['candidates'] as List)
+          .where((r) => r['transferCount'] == 2)
+          .toList();
+    return result;
+  }
+  if (path.startsWith('official/directory/')) {
+    transitAudit.record(path);
+    return {
+      'source': 'Demo',
+      'updatedAt': appNow().toIso8601String(),
+      'rows': [
+        for (final id in fixture['bus'])
+          {
+            'id': id == '939' ? 'NewTaipei/939' : 'Taipei/$id',
+            'name': id,
+            'detail': _BoardState.stations.first.values.firstWhere(
+              (s) => s.startsWith(id),
+            ),
+          },
+      ],
+    };
+  }
+  if (path == 'bus/Taipei/212') {
+    transitAudit.record(path);
+    final b = await previewQuery(path, body);
+    return {
+      ...b,
+      'stops': [
+        for (final (i, name) in (fixture['nightStops'] as List).indexed)
+          <String, dynamic>{
+            'seq': i + 1,
+            'name': name,
+            'direction': 0,
+            'directionHint': '往 ${fixture['nightStops'].last}',
+            'etaSeconds': (i + 1) * 180,
+            'updatedAt': appNow().toIso8601String(),
+          },
+      ],
+    };
+  }
+  if (path.startsWith('stops/search')) {
+    transitAudit.record(path);
+    final bus = await previewQuery('bus/Taipei/307', null);
+    final term = Uri.parse(path).queryParameters['q'] ?? '';
+    final rows = <Json>[
+      for (final s in bus['stops'])
+        if (s['name'].toString().contains(term))
+          <String, dynamic>{
+            ...s,
+            'id': 'Taipei/307',
+            'name': '307',
+            'stopName': s['name'],
+            'directionHint': s['direction'] == 0 ? '往南京復興' : '往板橋車站',
+            'pattern': '307',
+          },
+    ];
+    return {'total': rows.length, 'rows': rows};
+  }
+  if (path.contains('/schedule?')) return schedule(path, body);
+  return transitData.query(path, body);
+}
+
+Future<void> app(int n) async {
+  scene = n;
+  clock(
+    n == 93
+        ? 905
+        : n == 94
+        ? 944
+        : n == 95
+        ? 965
+        : 0,
+  );
+  transitData = TransitData(DataMode.replay, n == 96 ? 'S13' : 'S07');
+  await transitData.load();
+  SharedPreferences.setMockInitialValues({
+    'dark': n >= 102 || n >= 93 && n <= 94,
+    'explainedLocation': true,
+    'workTime': 540,
+    'tpass3': n == 92 ? 1450 : 600,
+    if ([93, 94, 100].contains(n))
+      'myTimetable': [
+        jsonEncode({
+          ...fixture['night'] as Json,
+          'date': epoch.toIso8601String().split('T').first,
+        }),
+      ],
+  });
+  final pref = await SharedPreferences.getInstance();
+  runApp(
+    RepaintBoundary(
+      key: captureRoot,
+      child: GreenWay(
+        key: UniqueKey(),
+        prefs: pref,
+        query: n == 96 ? api : query,
+        previewFirst: n == 88,
+        locate: () async =>
+            n == 26 ? throw LocationIssue.disabled : _BoardState.hubs.first,
+      ),
+    ),
+  );
+  await settle(150);
+  if (n != 9 && n != 96) {
+    owner.shortcuts.addAll({
+      '住家': _BoardState.hubs[0],
+      '公司': _BoardState.hubs[1],
+    });
+  }
+}
+
+Future<void> tab(int i) async {
+  owner.selectTab(i);
+  await settle(170);
+}
+
+Future<void> expand(String text) async {
+  final el = elements.lastWhere(
+    (e) => e.widget is Text && (e.widget as Text).data == text,
+  );
+  await Scrollable.ensureVisible(el, alignment: .08);
+  await settle(80);
+  final box = el.findRenderObject() as RenderBox;
+  final pt = box.localToGlobal(box.size.center(Offset.zero));
+  WidgetsBinding.instance.handlePointerEvent(
+    PointerDownEvent(position: pt, pointer: scene),
+  );
+  WidgetsBinding.instance.handlePointerEvent(
+    PointerUpEvent(position: pt, pointer: scene),
+  );
+  await settle();
+}
+
+Future<void> show(int n) async {
+  await app(n);
+  final k =
+      const {
+        102: 50,
+        103: 1,
+        104: 27,
+        105: 67,
+        106: 30,
+        107: 47,
+        108: 55,
+        109: 41,
+        110: 14,
+        111: 3,
+        112: 63,
+        113: 69,
+        114: 73,
+        115: 97,
+        116: 5,
+      }[n] ??
+      n;
+  if (k == 1) {
+    await tab(4);
+    await settle(1500);
+    return;
+  }
+  if ([9, 96].contains(k)) return;
+  if (k == 6) {
+    _relayHelp(ctx);
+    return;
+  }
+  if (k == 7 || k == 8) {
+    _permissionGuide(ctx, location: k == 7);
+    return;
+  }
+  if ([
+    2,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+  ].contains(k)) {
+    await tab(0);
+    final b = board;
+    if (k == 2) return;
+    if ([10, 11, 26].contains(k)) {
+      _pickPlace(
+        b.context,
+        owner,
+        k == 11 ? '選擇目的地' : '選擇起點',
+        k == 11 ? b.destination : b.origin,
+      );
+      if (k == 11) {
+        await settle();
+        final p = state<_PlacePickerState>();
+        p.input.text = '台北';
+        p.setState(() {});
+      }
+      if (k == 26) {
+        await settle();
+        await state<_PlacePickerState>().lookup(true);
+      }
+      return;
+    }
+    if (k == 12) {
+      b.chooseTime();
+      return;
+    }
+    if (k == 22) {
+      await tab(4);
+      await expand('返程');
+      return;
+    }
+    owner.journeySort =
+        const {15: 'EASIEST', 16: 'LEAST_WALK', 17: 'CHEAPEST'}[k] ?? 'FASTEST';
+    b.filter = k == 20 || k == 24
+        ? 1
+        : k == 21 || k == 23
+        ? 2
+        : 0;
+    if ([18, 19, 24].contains(k)) {
+      b.timeMode = k == 19 ? 'arrival' : 'depart';
+      b.planned = epoch.add(
+        Duration(
+          minutes: k == 19
+              ? 45
+              : k == 24
+              ? 935
+              : 25,
+        ),
+      );
+    }
+    b.showingResults = true;
+    await b.load();
+    await settle(160);
+    if (k == 13) b.resultPreferences();
+    if (k == 23)
+      b.setState(
+        () => b.data = {
+          ...b.data!,
+          'excluded': {'BUS': '公車'},
+        },
+      );
+    if (k == 24) b.setState(() => b.data = {...b.data!, 'candidates': []});
+    if (k == 25) b.setState(() => b.stale = true);
+    if (k < 27) return;
+    final all = (b.data!['candidates'] as List).cast<Json>();
+    final r = all.firstWhere(
+      (r) => k == 28
+          ? r['waypoints'] != null
+          : k == 32
+          ? r['transferCount'] == 0 && r['legs'] != null
+          : r['transferCount'] == 2,
+    );
+    if (k == 32) owner.togglePair(pairKey(b.origin, b.destination));
+    b.showJourney(r);
+    await settle();
+    final d = state<_JourneyDetailState>();
+    if (k == 29) d.compareTrips();
+    if (k == 30) d.previewDelay();
+    if (k == 31) d.pin();
+    return;
+  }
+  if (k >= 33 && k <= 61) {
+    await tab(0);
+    final all =
+        ((await previewQuery(
+                  'journey/realtime-board',
+                  board.journeyRequest(),
+                ))['candidates']
+                as List)
+            .cast<Json>();
+    final legs =
+        (all.firstWhere((r) => r['transferCount'] == 2)['legs'] as List)
+            .cast<Json>();
+    if (k <= 40) {
+      _openRouteGuide(ctx, k <= 35 ? _guideExample() : legs, true);
+      await settle();
+      final g = state<_RouteGuideState>();
+      if (k != 33 && k != 36) {
+        g.show(const {34: 1, 35: 2, 37: 0, 38: 2, 39: 6, 40: 6, 59: 6}[k]);
+        if (k == 40) {
+          g.liftRoute = true;
+          g.fraction = .80;
+        }
+      }
+      if (k == 36) g.setState(() => g.fraction = .30);
+      return;
+    }
+    final notice = k >= 51 && k <= 53;
+    if (notice)
+      clock(
+        k == 51
+            ? 11
+            : k == 52
+            ? 17
+            : 10,
+      );
+    if (k == 45 || notice) {
+      owner.saveRide({
+        'legs': legs,
+        'part': 0,
+        'onboard': true,
+        'walking': false,
+        'index': k == 51 ? 2 : 1,
+        if (k == 52) 'confirmedMiss': true,
+        if (k == 53) 'transferInterrupted': true,
+        'token': 'demo-$k',
+        'source': '時間推算',
+        'warned': false,
+        'notifications': false,
+        'gps': false,
+        'boarded': epoch.add(const Duration(minutes: 6)).toIso8601String(),
+        'demo': true,
+      });
+    }
+    if (k == 42)
+      legs[3]['depart'] = epoch
+          .add(const Duration(minutes: 17))
+          .toIso8601String();
+    legs[1]['waypoints'] = [
+      for (final (i, name) in (fixture['stops'] as List).indexed)
+        {'name': name, 'lat': 25.046 + i * .001, 'lng': 121.517 + i * .02},
+    ];
+    if (notice) {
+      final row = fixture['notices'][k - 51];
+      await _journeyNotice(row[0], row[1], resumeRide: true);
+      return;
+    }
+    if (k == 44) {
+      legs[1].remove('depart');
+      legs[1].remove('arrive');
+      legs[1].remove('minutes');
+    }
+    if (k == 50) legs.removeRange(2, legs.length);
+    final delta =
+        const {
+          42: 1,
+          43: 8,
+          44: 9,
+          45: 10,
+          46: 11,
+          47: 16,
+          48: 10,
+          49: 12,
+          50: 12,
+          54: 13,
+          55: 15,
+          56: 17,
+          57: 20,
+          58: 14,
+          59: 39,
+          60: 41,
+          61: 52,
+        }[k] ??
+        0;
+    clock(delta);
+    owner.openRide(
+      legs: legs,
+      tripKey: pairKey(board.origin, board.destination),
+      goal: epoch.add(const Duration(minutes: 45)),
+      demo: true,
+    );
+    await settle();
+    final r = state<_RideState>();
+    r.foreground = false;
+    r.setState(() {
+      r.walking = k == 59;
+      r.part = k >= 59
+          ? 2
+          : k >= 54
+          ? 1
+          : 0;
+      r.token = 'v11-$n';
+      if (k >= 43 && k <= 50) {
+        r.onboard = true;
+        r.index = k >= 46 ? 2 : 1;
+        r.source = k == 44 ? '手動' : '時間推算';
+        r.boarded = epoch.add(const Duration(minutes: 6));
+        r.warned = [46, 49, 50].contains(k);
+      }
+      if (k == 48 || k == 58) r.transferError = '資料中斷，暫依表定班次估算';
+      if (k == 56 || k == 57) r.confirmedMiss = true;
+      if (k >= 60) {
+        r.done = true;
+        r.completedAt = appNow();
+      }
+    });
+    return;
+  }
+  if ([3, 62, 66, 83].contains(k)) {
+    await tab(1);
+    final b = board;
+    await b.load();
+    b.setState(() {
+      b.nearbyMode = k == 66
+          ? 1
+          : k == 62
+          ? 0
+          : null;
+      if (k == 83) b.stale = true;
+    });
+    return;
+  }
+  if ([4, 70, 71, 72, 78, 79, 80, 81, 82].contains(k)) {
+    await tab(2);
+    final ns = state<_NetworkPageState>();
+    if (k == 78 || k == 79) {
+      ns.setState(() => ns.section = k == 78 ? 1 : 2);
+      await settle();
+      if (k == 79)
+        state<_RailAtlasState>().select(
+          railLines.keys.firstWhere((l) => _lineId(l) == 'BL'),
+        );
+      return;
+    }
+    final map = state<_NetworkMapState>();
+    if (k >= 70 && k <= 72) {
+      final code = const {70: 'V01', 71: 'A1', 72: 'K09'}[k]!;
+      final name = _codes.keys.firstWhere(
+        (s) => _codes[s]!.split(RegExp(r'\s*/\s*')).contains(code),
+      );
+      map.select(name);
+      await settle(100);
+      map.previewRail(query, const {70: 3, 71: 5, 72: 4}[k]!, code, name);
+      return;
+    }
+    if (k >= 80) {
+      if (k == 80) {
+        map.select('台北車站');
+        return;
+      }
+      map.assign('台北車站', true);
+      if (k != 80) map.assign('市政府', false);
+      if (k == 82) map.details();
+    }
+    return;
+  }
+  if ([63, 64, 67, 73, 95].contains(k)) {
+    final mode = k == 73
+        ? 2
+        : k == 67
+        ? 1
+        : 0;
+    final code = mode == 1
+        ? 'BL12'
+        : mode == 2
+        ? '1000'
+        : k == 95
+        ? 'Taipei/212'
+        : 'Taipei/307';
+    owner.openStop(
+      jsonEncode({
+        'route': code,
+        'mode': mode,
+        'direction': k == 64 ? 1 : 0,
+        if (k == 95) 'label': '夜間公車 212',
+      }),
+    );
+    return;
+  }
+  if (k == 65 || k == 68) {
+    push(
+      LiveDetailPage(
+        query: query,
+        path: k == 65 ? 'bus/Taipei/307' : 'rail/TRTC/BL12',
+        direction: 0,
+      ),
+    );
+    return;
+  }
+  if ([69, 74, 75, 100].contains(k)) {
+    final train = k != 69;
+    if (k == 100) {
+      final date = _ymd(operatingDay(_wallNow()));
+      final sample = await schedule(
+        'official/rail/TRA/0960/schedule?date=$date',
+        null,
+      );
+      await saveSchedule(
+        owner.widget.prefs!,
+        _scheduleKey('TRA', '0960', date, false),
+        {
+          'date': date,
+          'label': '汐止',
+          'holiday': false,
+          'rows': sample['rows'],
+          'savedAt': appNow().toIso8601String(),
+        },
+      );
+    }
+    push(
+      StationTimetable(
+        prefs: owner.widget.prefs,
+        query: k == 100
+            ? (_, _) async => throw const FormatException('離線')
+            : schedule,
+        system: train ? 'TRA' : 'TRTC',
+        station: k == 100
+            ? '0960'
+            : train
+            ? '1000'
+            : 'R10',
+        label: k == 100
+            ? '汐止'
+            : train
+            ? '臺北'
+            : '台北車站 · 淡水信義線',
+      ),
+    );
+    await settle();
+    final st = state<_StationTimetableState>();
+    st.setState(() {
+      if (train) {
+        st.direction = k == 75 ? '北上' : '南下';
+      } else {
+        st.direction = '往 淡水';
+        st.upcoming = false;
+      }
+    });
+    return;
+  }
+  if (k == 76 || k == 77) {
+    push(_StopSearch(query));
+    await settle();
+    {
+      final ss = state<_StopSearchState>();
+      ss.input.text = k == 76 ? '臺北' : '查無此站';
+      await ss.search();
+    }
+    return;
+  }
+  await tab(3);
+  final page = elements.map((e) => e.widget).whereType<_CommutePage>().first;
+  if ([84, 91, 92, 93, 94, 101].contains(k)) {
+    push(
+      CommuteTools(
+        prefs: owner.widget.prefs,
+        nightServices: owner.nightServices,
+        section: k == 84 || k == 101
+            ? CommuteSection.time
+            : k <= 92
+            ? CommuteSection.pass
+            : CommuteSection.schedule,
+      ),
+    );
+    if (k == 92) {
+      await settle();
+      await expand('本月累計');
+    }
+    if (k == 84) {
+      await settle();
+      _chooseTime(ctx, 540);
+    }
+    if (k == 101) {
+      await settle();
+      final data = await previewQuery('journey/realtime-board', {
+        'origin': owner.origin,
+        'destination': owner.destination,
+        'modes': ['BUS', 'METRO', 'TRA'],
+      });
+      final relay = (data['candidates'] as List).firstWhere(
+        (r) => r['transferCount'] == 2,
+      );
+      await _nativeJourney(
+        'relayWidget',
+        rideWidgetSnapshot({
+          'legs': relay['legs'],
+          'part': 0,
+          'onboard': true,
+          'demo': true,
+          'savedAt': appNow().toIso8601String(),
+        }),
+      );
+      await state<_CommuteToolsState>().widgetAction('pinWidget');
+    }
+    return;
+  }
+  if (k == 85) {
+    _editPlaceName(ctx, owner.destination);
+    return;
+  }
+  if (k == 86 || k == 87) {
+    _pickPlace(
+      ctx,
+      owner,
+      k == 86 ? '設定常用起點' : '設定常用終點',
+      k == 86 ? owner.origin : owner.destination,
+    );
+    return;
+  }
+  if (k == 88) push(_ServiceNotices(owner: owner));
+  if (k == 89 || k == 90) {
+    if (k == 89) owner.togglePair(pairKey(owner.origin, owner.destination));
+    page._openPersonal(ctx, '我的收藏', favorites: true);
+  }
+  if (k == 97 || k == 98) {
+    page._openPersonal(ctx, '偏好設定');
+    if (k == 98) {
+      await settle();
+      await expand('步行速度');
+    }
+  }
+  if (k == 99) await expand('離線資料管理');
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (!kDebugMode ||
+      liveEnabled ||
+      transitData.mode != DataMode.replay ||
+      !Platform.isAndroid) {
+    throw StateError('Android Debug Replay only');
+  }
+  output.createSync(recursive: true);
+  File('${output.path}/checks').writeAsStringSync('');
+  final errors = File('${output.path}/errors.log')..writeAsStringSync('');
+  FlutterError.onError = (error) {
+    errors.writeAsStringSync('$scene $error\n', mode: FileMode.append);
+    FlutterError.presentError(error);
+  };
+  final list = File('${output.path}/list');
+  final ids = list.existsSync()
+      ? list.readAsStringSync().trim().split(',').map(int.parse)
+      : [
+          for (int i = 1; i <= 116; i++)
+            if (![51, 52, 53, 101].contains(i)) i,
+        ];
+  for (final n in ids) {
+    try {
+      if (n >= 201 && n <= 220) {
+        await checkFlow(n - 200);
+        continue;
+      }
+      await show(n);
+      await settle(465);
+      for (
+        int i = 0;
+        i < 6 && WidgetsBinding.instance.transientCallbackCount > 0;
+        i++
+      ) {
+        await settle(80);
+      }
+      if (n >= 51 && n <= 53 || n == 101) continue;
+      final boundary =
+          captureRoot.currentContext!.findRenderObject()
+              as RenderRepaintBoundary;
+      final img = await boundary.toImage(pixelRatio: 1);
+      final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+      img.dispose();
+      File(
+        '${output.path}/$n.png',
+      ).writeAsBytesSync(bytes!.buffer.asUint8List());
+      File('${output.path}/$n.txt').writeAsStringSync(
+        elements
+            .map((e) => e.widget)
+            .whereType<Text>()
+            .map((t) => t.data ?? t.textSpan?.toPlainText())
+            .join(' '),
+      );
+      debugPrint('V11 captured $n');
+    } catch (e, st) {
+      errors.writeAsStringSync('$n $e $st\n', mode: FileMode.append);
+    }
+  }
+  File(
+    '${output.path}/done',
+  ).writeAsStringSync(jsonEncode(transitAudit.report));
+  debugPrint('V11 done');
+}
+
+// IDs 201–220 trigger checks only. 208 is performed by the Android notification panel.
+Future<void> checkFlow(int id) async {
+  const starts = [
+    1,
+    7,
+    2,
+    27,
+    34,
+    39,
+    43,
+    51,
+    57,
+    60,
+    3,
+    63,
+    67,
+    73,
+    4,
+    5,
+    5,
+    91,
+    94,
+    97,
+  ];
+  await show(starts[id - 1]);
+  await settle(620);
+  bool has(String s) => elements.any(
+    (e) =>
+        e.widget is Text &&
+        ((e.widget as Text).data ?? '').contains(s) &&
+        ModalRoute.of(e)?.isCurrent == true,
+  );
+  void require(bool ok, String action) {
+    if (!ok) throw StateError('Flow $id failed at $action');
+  }
+
+  switch (id) {
+    case 1:
+      await expand('返程');
+      require(owner.relayReturningHome, '返程');
+    case 2:
+      await expand('略過');
+      require(!has('定位授權'), '略過');
+    case 3:
+      await expand('搜尋路線');
+      require(board.showingResults && board.data != null, '搜尋路線');
+      await expand('最少步行');
+      require(owner.journeySort == 'LEAST_WALK', '最少步行');
+    case 4:
+      await expand('其他路線');
+      require(has('選擇路線'), '比較行程');
+    case 5:
+      await expand('下一步');
+      require(state<_RouteGuideState>().selected == 2, '站內轉乘');
+    case 6:
+      await expand('無障礙動線');
+      require(state<_RouteGuideState>().liftRoute, '無障礙動線');
+    case 7:
+      await expand('下一站');
+      require(state<_RideState>().index == 2, '下一站');
+    case 8:
+      throw StateError('Use Android notification panel');
+    case 9:
+      final r = state<_RideState>();
+      final original = r.leg['name'];
+      final title = elements
+          .map((e) => e.widget)
+          .whereType<Text>()
+          .map((e) => e.data ?? '')
+          .firstWhere((s) => s.startsWith('改搭 '));
+      await expand(title);
+      require(
+        r.leg['name'] != original && !r.confirmedMiss && r.part == 1,
+        '套用替代方案',
+      );
+    case 10:
+      await expand('返回首頁');
+      require(owner.tab == 4 && !has('接力完成'), '返回首頁');
+    case 11:
+      await expand('捷運');
+      require(board.nearbyMode == 1, '捷運篩選');
+    case 12:
+      await expand('返程');
+      require(board.direction == 1, '返程站序');
+    case 13:
+      await expand('月臺與車廂擁擠度');
+      require(has('月臺擁擠度'), '月臺擁擠度');
+    case 14:
+      await expand('南下');
+      require(board.trainDirection == '南下', '南下');
+      await expand('北上');
+      require(board.trainDirection == '北上', '北上');
+    case 15:
+      await expand('票價');
+      require(state<_NetworkPageState>().section == 3, '票價');
+    case 16:
+      await expand('設定目標抵達時間');
+      await expand('目標抵達時間');
+      require(has('選擇時間'), '設定時間');
+      await expand('取消');
+      require(!has('選擇時間'), '取消');
+    case 17:
+      await expand('我的收藏');
+      require(has('在路線規劃點選星號'), '收藏空狀態');
+    case 18:
+      await expand('本月累計');
+      require(state<_CommuteToolsState>().monthly, '本月累計');
+    case 19:
+      require(!has('大臺北公車 · 官方站牌查詢'), '離線不顯示外部查詢');
+      await expand('212夜');
+      await settle();
+      require(state<_StationTimetableState>().station == 'Taipei/212夜', '夜間公車');
+    case 20:
+      await expand('步行速度');
+      require(has('慢速') && has('快速'), '步行速度');
+  }
+  File(
+    '${output.path}/checks',
+  ).writeAsStringSync('$id PASS\n', mode: FileMode.append);
+  debugPrint('V11 PASS flow $id');
+}

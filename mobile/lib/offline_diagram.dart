@@ -1,0 +1,165 @@
+part of 'main.dart';
+
+// Plot supplied coordinates without fetching map tiles. This is not street routing.
+class _OfflineDiagram extends StatelessWidget {
+  const _OfflineDiagram(this.legs, {this.vehicles = const []});
+  final List<Json> legs, vehicles;
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      InteractiveViewer(
+        maxScale: 6,
+        child: CustomPaint(
+          painter: _OfflinePainter(
+            Theme.of(context).colorScheme,
+            legs,
+            vehicles,
+          ),
+        ),
+      ),
+      Positioned(
+        left: 10,
+        top: 10,
+        child: Material(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 9),
+            child: Text(
+              vehicles.isEmpty ? '離線示意 · 非道路導航' : '車輛位置示意',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _OfflinePainter extends CustomPainter {
+  _OfflinePainter(this.colors, this.legs, this.vehicles);
+  final ColorScheme colors;
+  final List<Json> legs, vehicles;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pts = [...vehicles, ...legs.expand(_path)].where(_located).toList();
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawColor(colors.surfaceContainer, BlendMode.src);
+    final brush = Paint()
+      ..color = colors.outlineVariant
+      ..strokeWidth = 1;
+    for (double i = 0; i < size.width; i += 32) {
+      canvas.drawLine(Offset(i, 0), Offset(i, size.height), brush);
+    }
+    for (double i = 0; i < size.height; i += 32) {
+      canvas.drawLine(Offset(0, i), Offset(size.width, i), brush);
+    }
+    if (pts.isEmpty) {
+      canvas.restore();
+      return;
+    }
+    Offset geo(Json p) => Offset(
+      (p['lng'] as num).toDouble() * .91,
+      -(p['lat'] as num).toDouble(),
+    );
+    final xs = pts.map((p) => geo(p).dx).toList()..sort(),
+        ys = pts.map((p) => geo(p).dy).toList()..sort();
+    final rect = Rect.fromLTRB(xs.first, ys.first, xs.last, ys.last);
+    final x =
+        (size.width - 86).clamp(1.0, double.infinity) /
+        rect.width.clamp(.00001, double.infinity);
+    final y =
+        (size.height - 144).clamp(1.0, double.infinity) /
+        rect.height.clamp(.00001, double.infinity);
+    Offset pos(Json p) =>
+        size.center(Offset.zero) + (geo(p) - rect.center) * (x < y ? x : y);
+    final used = <Rect>[];
+    void mark(Json p, String label) {
+      final at = pos(p);
+      canvas.drawCircle(at, 8, brush..color = colors.primary);
+      canvas.drawCircle(at, 4, brush..color = colors.surface);
+      final t = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: TextStyle(
+            fontFamily: 'Roboto',
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+            color: colors.onSurface,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: size.width * .65);
+      for (final dy in [14.0, -14 - t.height, 40.0, -40 - t.height]) {
+        final anchor = Offset(
+          (at.dx - t.width / 2).clamp(
+            5.0,
+            (size.width - t.width - 5).clamp(5.0, double.infinity),
+          ),
+          at.dy + dy,
+        );
+        final box = (anchor & t.size).inflate(3);
+        if (box.top < 0 || box.bottom > size.height || used.any(box.overlaps)) {
+          continue;
+        }
+        used.add(box);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(box, const Radius.circular(5)),
+          brush..color = colors.surface,
+        );
+        t.paint(canvas, anchor);
+        break;
+      }
+      t.dispose();
+    }
+
+    for (final l in legs) {
+      final path = _path(l).where(_located).map(pos).toList();
+      brush
+        ..color = l['mode'] == 'WALK' ? colors.primary : _lineInk(l)
+        ..strokeWidth = 5
+        ..strokeCap = StrokeCap.round;
+      for (int i = 1; i < path.length; i++) {
+        final a = path[i - 1], b = path[i];
+        if (l['mode'] == 'WALK' && l['footPath'] == null) {
+          final d = (a - b).distance;
+          for (double j = 0; j < d; j += 12) {
+            canvas.drawLine(
+              Offset.lerp(a, b, j / d)!,
+              Offset.lerp(a, b, ((j + 5) / d).clamp(0, 1))!,
+              brush,
+            );
+          }
+        } else {
+          canvas.drawLine(a, b, brush);
+        }
+      }
+    }
+    if (vehicles.isNotEmpty) {
+      for (final p in pts) {
+        mark(p, p['plate'] ?? '公車');
+      }
+    } else {
+      mark(pts.first, _name(pts.first, '起點'));
+      mark(pts.last, _name(pts.last, '終點'));
+      for (final leg in legs.skip(1)) {
+        final start = _path(leg).where(_located).firstOrNull;
+        if (start != null &&
+            pos(start) != pos(pts.first) &&
+            pos(start) != pos(pts.last) &&
+            !used.any((b) => b.contains(pos(start)))) {
+          canvas.drawCircle(pos(start), 4, brush..color = colors.primary);
+        }
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_OfflinePainter old) =>
+      old.colors != colors || old.legs != legs || old.vehicles != vehicles;
+}

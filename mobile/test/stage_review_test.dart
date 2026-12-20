@@ -40,7 +40,12 @@ void main() {
 
     await tap(find.text('規劃'));
     await tap(find.byTooltip('選擇終點'));
-    await tap(find.text('地圖選點'));
+    await tap(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('地圖選點'),
+      ),
+    );
     await t.enterText(find.byType(TextField), '公園');
     await t.pump();
     await tap(find.byTooltip('搜尋地址'));

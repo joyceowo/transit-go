@@ -53,7 +53,8 @@ class JourneyCard extends StatelessWidget {
     final hints = preferLifts ? exitSuggestions(legs) : <String>[];
     final changes = row['transferCount'] as int;
     final theme = Theme.of(context);
-    final fare = row['price'] == null ? '票價未提供' : "NT\$ ${row['price']}";
+    final price = row['price'] ?? row['fare']?['amount'];
+    final fare = price == null ? '票價未提供' : 'NT\$ $price';
     final summary = "${taipei(row['departure'])} → ${taipei(row['arrival'])}";
     return Card(
       elevation: 0,
@@ -62,13 +63,13 @@ class JourneyCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: onDetails,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Icon(Icons.route, color: theme.colorScheme.primary),
+                  Icon(Icons.route, size: 18, color: theme.colorScheme.primary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -84,7 +85,12 @@ class JourneyCard extends StatelessWidget {
                 spacing: 16,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(summary, style: theme.textTheme.titleLarge),
+                  Text(
+                    summary,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                   Text("${row['totalDurationMinutes']} 分鐘"),
                 ],
               ),
@@ -98,7 +104,7 @@ class JourneyCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: leg['mode'] == 'BUS'
                             ? const Color(0xff3f565c)
-                            : const Color(0xff1763cf),
+                            : _lineInk(leg),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       padding: const EdgeInsets.symmetric(
@@ -106,7 +112,7 @@ class JourneyCard extends StatelessWidget {
                         vertical: 4,
                       ),
                       child: Text(
-                        '${leg['mode'] == 'BUS' ? '公車' : '軌道'} · ${leg['name']}',
+                        _service(leg),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 12,

@@ -219,10 +219,14 @@ Future<Json?> _pickPlace(
   _GreenWayState owner,
   String title,
   Json initial,
-) => Navigator.push<Json>(
-  context,
-  MaterialPageRoute(
-    builder: (_) => _PlacePicker(owner: owner, title: title, initial: initial),
+) => showModalBottomSheet<Json>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  clipBehavior: Clip.antiAlias,
+  builder: (_) => FractionallySizedBox(
+    heightFactor: .88,
+    child: _PlacePicker(owner: owner, title: title, initial: initial),
   ),
 );
 
@@ -437,7 +441,16 @@ class _PlacePickerState extends State<_PlacePicker> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        title: Text(widget.title),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('關閉', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -641,7 +654,8 @@ class _PickMapState extends State<_PickMap> {
           ),
         ),
         TextButton(
-          onPressed: () => launchUrl(Uri.parse('https://maps.nlsc.gov.tw/')),
+          onPressed: () =>
+              _link(context, Uri.parse('https://maps.nlsc.gov.tw/')),
           child: const Text('圖資來源 · 內政部國土測繪中心'),
         ),
         ListTile(

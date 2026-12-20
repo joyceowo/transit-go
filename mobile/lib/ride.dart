@@ -148,6 +148,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       starting = false,
       gps = false;
   bool get stopReminder => widget.reminders?['stop'] != false;
+  int? dismissedAt;
   bool missedSent = false;
   late bool watch = widget.reminders?['missed'] ?? true;
   bool monitoring = false;
@@ -182,6 +183,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       'speed': widget.speed,
       'originalArrival': originalArrival,
       'confirmedMiss': confirmedMiss,
+      if (transferError != null) 'transferInterrupted': true,
       'watch': watch,
       'transferWalkConfirmed': transferWalkConfirmed,
       'transferStartPoint': transferStartPoint,
@@ -238,6 +240,9 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       gps = saved['gps'];
       boarded = DateTime.tryParse(saved['boarded'] ?? '');
       confirmedMiss = saved['confirmedMiss'] == true;
+      if (saved['transferInterrupted'] == true) {
+        transferError = '即時資料中斷，暫依表定班次估算';
+      }
       watch = saved['watch'] ?? watch;
       transferWalkConfirmed = saved['transferWalkConfirmed'] == true;
       transferStartPoint = saved['transferStartPoint'] as Json?;
@@ -680,11 +685,11 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       return;
     }
     final generation = transferVersion;
+    final wasInterrupted = transferError != null;
     final keepOptions = !force && alternatives.any((plan) => canUse(plan, now));
     setState(() {
       checkingTransfer = true;
       lastTransferCheck = now;
-      transferError = null;
     });
     try {
       final response = await widget.query('journey/transfer', {
@@ -724,13 +729,20 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
           alternativesChecked =
               DateTime.tryParse(response['checkedAt'] ?? '') ?? appNow();
         }
+        transferError = null;
         transferResponse = response;
         if (!monitoring &&
             !missedSent &&
             widget.reminders?['missed'] == true &&
             response['assessment']['status'] == 'MISSED') {
           missedSent = true;
-          unawaited(_journeyNotice('轉乘接不上', "趕不上 ${next['name']}，請查看替代方案。"));
+          unawaited(
+            _journeyNotice(
+              '轉乘接不上',
+              "趕不上 ${next['name']}，請查看替代方案。",
+              resumeRide: true,
+            ),
+          );
         }
       });
     } catch (_) {
@@ -740,6 +752,9 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     } finally {
       if (mounted && generation == transferVersion) {
         setState(() => checkingTransfer = false);
+        if (wasInterrupted != (transferError != null)) {
+          persist();
+        }
       }
     }
   }
@@ -759,6 +774,41 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     unawaited(checkTransfer());
   }
 
+  // Only the offline three-leg example has a recorded follow-up train.
+  List<Json> demoConnections(Json next) {
+    if (liveEnabled ||
+        !widget.demo ||
+        next['name'] != '區間車 1142' ||
+        rides.length != 3 ||
+        !identical(next, rides[1]) ||
+        legs.any(
+          (l) => _time(l['depart']) == null || _time(l['arrive']) == null,
+        )) {
+      return [];
+    }
+    final base = _Plan({
+      'legs': legs,
+      'totalDurationMinutes':
+          _time(
+            legs.last['arrive'],
+          )?.difference(_time(legs.first['depart']) ?? appNow()).inMinutes ??
+          0,
+      'arrival': legs.last['arrive'],
+    });
+    final cut = legs.indexOf(rides.first) + 1;
+    return [
+      for (final plan in _previewNeighbors(base))
+        if (plan.row['demoChangeIndex'] == 1 &&
+            plan.rides[1]['name'] != '區間車 1128')
+          {
+            'routeTitle': plan.rides[1]['name'],
+            'legs': plan.legs.skip(cut).toList(),
+            'departure': plan.rides[1]['depart'],
+            'arrival': plan.row['arrival'],
+          },
+    ];
+  }
+
   List<Widget> transferWidgets(Json next) {
     final now = appNow();
     final buffer = timeBuffer(next, now);
@@ -774,7 +824,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
         ended || suspended || confirmedMiss || (buffer != null && buffer < 60);
     final status = missed
         ? _TransitStatus.missed
-        : buffer == null
+        : transferError != null || buffer == null
         ? _TransitStatus.unknown
         : buffer < 120
         ? _TransitStatus.tight
@@ -789,8 +839,11 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       _ => 'TDX',
     };
     final precaution = transferResponse?['precaution'] as String?;
+    final choices = widget.demo && missed
+        ? demoConnections(next)
+        : alternatives;
     final visible = missed || precaution != null
-        ? alternatives.where((plan) => canUse(plan, now)).toList()
+        ? choices.where((plan) => canUse(plan, now)).toList()
         : <Json>[];
     final message = switch (transferResponse?['alternativesStatus']) {
       'RATE_LIMITED' => 'TDX 查詢暫時受限，稍後會重試。',
@@ -807,6 +860,8 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
             ? '官方標示原班次停駛或取消停靠 · ${next['name']}'
             : missed
             ? '趕不上原班次 · ${next['name']}'
+            : transferError != null
+            ? '下一段 ${next['name']} · 依表定估算'
             : '下一段 ${next['name']} · ${buffer == null
                   ? '暫無足夠時刻'
                   : buffer < 120
@@ -845,8 +900,9 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
         )
       else if (!widget.demo && !suspended)
         const Text('依表定班次及目前行程進度估算'),
-      if (widget.demo && missed) const _InfoStrip('示範模式 · 切換至線上模式可查正式改接方案。'),
-      if (!widget.demo) ...[
+      if (widget.demo && missed && visible.isEmpty)
+        const _InfoStrip('目前沒有可用的示範改接班次。'),
+      if (!widget.demo || visible.isNotEmpty) ...[
         if (checkingTransfer) const LinearProgressIndicator(),
         if (transferError != null) Text(transferError!),
         if (precaution != null) _InfoStrip(precaution),
@@ -855,7 +911,9 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
           if (visible.isEmpty)
             Text(checkingTransfer ? '查詢 TDX 接續路線中…' : message)
           else
-            const _InfoStrip('TDX MaaS 表定方案 · 各乘車段列出停駛核對結果。'),
+            _InfoStrip(
+              widget.demo ? '示範改接方案 · 確認後才更換' : 'TDX MaaS 表定方案 · 各乘車段列出停駛核對結果。',
+            ),
           if ((transferResponse?['excludedSuspended'] as int? ?? 0) > 0)
             Text('已排除 ${transferResponse!['excludedSuspended']} 個含停駛或取消停靠的方案'),
           for (final plan in visible)
@@ -892,44 +950,45 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
               ),
             ),
         ],
-        Wrap(
-          spacing: 8,
-          children: [
-            TextButton.icon(
-              onPressed: checkingTransfer
-                  ? null
-                  : () => checkTransfer(force: true),
-              icon: const Icon(Icons.refresh),
-              label: const Text('更新轉乘'),
-            ),
-            if (!onboard && !confirmedMiss)
-              TextButton(
-                onPressed: () {
-                  setState(() {
-                    resetTransfer();
-                    confirmedMiss = true;
-                  });
-                  persist();
-                  unawaited(checkTransfer(force: true));
-                },
-                child: const Text('已錯過這班'),
+        if (!widget.demo)
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                onPressed: checkingTransfer
+                    ? null
+                    : () => checkTransfer(force: true),
+                icon: const Icon(Icons.refresh),
+                label: const Text('更新轉乘'),
               ),
-            if (!onboard && transferWalk(next) > 0)
-              TextButton(
-                onPressed: () {
-                  final missedByUser = confirmedMiss;
-                  setState(() {
-                    resetTransfer();
-                    confirmedMiss = missedByUser;
-                    transferWalkConfirmed = true;
-                  });
-                  persist();
-                  unawaited(checkTransfer(force: true));
-                },
-                child: const Text('已到上車處'),
-              ),
-          ],
-        ),
+              if (!onboard && !confirmedMiss)
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      resetTransfer();
+                      confirmedMiss = true;
+                    });
+                    persist();
+                    unawaited(checkTransfer(force: true));
+                  },
+                  child: const Text('已錯過這班'),
+                ),
+              if (!onboard && transferWalk(next) > 0)
+                TextButton(
+                  onPressed: () {
+                    final missedByUser = confirmedMiss;
+                    setState(() {
+                      resetTransfer();
+                      confirmedMiss = missedByUser;
+                      transferWalkConfirmed = true;
+                    });
+                    persist();
+                    unawaited(checkTransfer(force: true));
+                  },
+                  child: const Text('已到上車處'),
+                ),
+            ],
+          ),
       ],
     ];
   }
@@ -1317,6 +1376,14 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
         : followingDeparture.difference(firstArrival).inSeconds -
               transferWalk(rides[1]);
     final next = connection;
+    final option = next != null && !onboard && confirmedMiss
+        ? (widget.demo ? demoConnections(next) : alternatives)
+              .where((p) => canUse(p, appNow()))
+              .firstOrNull
+        : null;
+    final missedConnection =
+        next != null &&
+        (confirmedMiss || (timeBuffer(next, appNow()) ?? 120) < 60);
     final missedWhileWaiting =
         next != null &&
         !onboard &&
@@ -1339,7 +1406,12 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       trailing: const Icon(Icons.chevron_right),
       onTap: () => _showSegment(context, l, widget.demo),
     );
+    final scheduledStart = _time(legs.first['depart']);
+    final elapsed = scheduledStart == null
+        ? null
+        : completedAt?.difference(scheduledStart).inMinutes;
     final metrics = _Metrics([
+      if (elapsed != null && elapsed >= 0) ('自表定出發', '$elapsed 分'),
       ('乘車段數', '${rides.length} 段'),
       ('轉乘', '${rides.length - 1} 次'),
     ]);
@@ -1355,7 +1427,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
           if ((done ? completedAt : _time(legs.last['arrive'])) case final at?)
             IconButton(
               tooltip: '分享抵達時間',
-              onPressed: !done && (confirmedMiss || missedWhileWaiting)
+              onPressed: !done && (missedConnection || transferError != null)
                   ? null
                   : () => _shareArrival(
                       context,
@@ -1377,30 +1449,75 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
         ],
         title: Text(
           done
-              ? '抵達目的地'
+              ? '接力完成'
               : walking
               ? '最後一段路'
               : onboard
               ? '乘車進度'
               : part > 0
               ? '轉乘通知'
+              : rides.length > 1
+              ? '接力導引'
               : '乘車提醒',
         ),
       ),
-      bottomNavigationBar: done ? null : rideActions(atEnd, after.firstOrNull),
+      bottomNavigationBar: done
+          ? null
+          : option != null
+          ? SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: FilledButton(
+                  onPressed: () => chooseAlternative(option),
+                  child: Text(
+                    '改搭 ${_hm(_time(option['departure']))} ${option['routeTitle']}',
+                  ),
+                ),
+              ),
+            )
+          : missedWhileWaiting && confirmedMiss
+          ? SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: FilledButton.tonalIcon(
+                  onPressed: widget.demo
+                      ? () => Navigator.of(context).maybePop()
+                      : () => checkTransfer(force: true),
+                  icon: const Icon(Icons.refresh),
+                  label: Text(widget.demo ? '返回行程' : '更新轉乘'),
+                ),
+              ),
+            )
+          : rideActions(atEnd, after.firstOrNull),
       body: SafeArea(
         bottom: done,
         child: ListView(
           key: ValueKey((part, onboard, walking, done)),
           padding: const EdgeInsets.all(14),
           children: [
-            if (onboard && !done && warned && !atEnd)
+            if (!done && rides.length > 1)
+              _LegProgress(
+                rides.length,
+                missedConnection && onboard ? part + 1 : part,
+                missedConnection,
+              ),
+            if (transferError != null &&
+                widget.demo &&
+                !done &&
+                alternatives.isEmpty)
+              _InfoStrip(transferError!),
+            if (onboard && !done && warned && !atEnd && dismissedAt != part)
               Card(
                 color: _TransitStatus.tight.background(theme.brightness),
                 child: ListTile(
                   leading: const Icon(Icons.notifications_active),
                   title: Text(title),
                   subtitle: Text(message),
+                  trailing: IconButton(
+                    tooltip: '收起提醒',
+                    onPressed: () => setState(() => dismissedAt = part),
+                    icon: const Icon(Icons.close),
+                  ),
                 ),
               ),
             if (widget.restored != null && !done)
@@ -1427,7 +1544,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                   status: _TransitStatus.tight,
                 ),
                 _InfoStrip(
-                  "${taipei(completedAt!.toIso8601String())} 抵達 · 比目標晚 $lateness 分鐘",
+                  "${_hm(completedAt)} 抵達 · 比目標晚 $lateness 分鐘",
                   icon: Icons.flag,
                 ),
                 const SizedBox(height: 16),
@@ -1569,6 +1686,21 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                         : "${taipei(departure.toIso8601String())} · ${_name(stops.first, '上車站')}",
                   ),
                 for (final l in before) walkTile(l),
+                if (!missedWhileWaiting && rides.length > 1)
+                  _JourneyPanel([
+                    for (final (j, ride) in rides.indexed)
+                      if (j >= part)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: CircleAvatar(
+                            radius: 14,
+                            child: Text('${j + 1}'),
+                          ),
+                          title: Text(ride['name']),
+                          subtitle: Text(ride['from'] ?? ''),
+                          trailing: Text(_hm(_time(ride['depart']))),
+                        ),
+                  ]),
                 if (part > 0)
                   Text("請前往 ${_name(stops.first, '轉乘站')}，確認上車後開始下一段。"),
                 if (canWatch)
@@ -1690,4 +1822,78 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+class _LegProgress extends StatelessWidget {
+  const _LegProgress(this.total, this.current, this.failed);
+  final int total, current;
+  final bool failed;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Semantics(
+      label: '第 ${current + 1} 段，共 $total 段',
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Row(
+          children: [
+            for (int i = 0; i <= total; i++) ...[
+              if (i > 0)
+                Expanded(
+                  child: Container(
+                    height: 4,
+                    color: i <= current ? c.primary : c.outlineVariant,
+                  ),
+                ),
+              CircleAvatar(
+                radius: 13,
+                backgroundColor: i == current && failed
+                    ? c.error
+                    : i <= current
+                    ? c.primary
+                    : c.surfaceContainerHighest,
+                foregroundColor: i == current && failed
+                    ? c.onError
+                    : i <= current
+                    ? c.onPrimary
+                    : c.onSurfaceVariant,
+                child: i == total
+                    ? const Icon(Icons.outlined_flag, size: 16)
+                    : i < current
+                    ? const Icon(Icons.check, size: 16)
+                    : i == current && failed
+                    ? const Icon(Icons.close, size: 16)
+                    : Text('${i + 1}', style: const TextStyle(fontSize: 12)),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Json? rideWidgetSnapshot(Json? value) {
+  if (value == null || value['legs'] is! List) return null;
+  final legs = (value['legs'] as List).whereType<Json>().toList();
+  final services = legs.where(_rideLeg).toList();
+  if (services.isEmpty) return null;
+  final part = (value['part'] as int? ?? 0).clamp(0, services.length - 1);
+  final at = _time(legs.last['arrive']);
+  final arrival = value['confirmedMiss'] == true
+      ? '需重新規劃'
+      : at == null
+      ? '抵達時間待確認'
+      : '預計 ${_hm(at)} 抵達';
+  return {
+    'trip': arrival,
+    'caption':
+        "${value['demo'] == true ? '示範' : '搭搭虎'} · ${_hm(_time(value['savedAt']))} 行程快照",
+    'steps': value['walking'] == true
+        ? '最後一段步行'
+        : [
+            for (final (i, leg) in services.indexed.skip(part).take(3))
+              "${i + 1}   ${_service(leg)}   ${i == part && value['onboard'] == true ? '乘車中' : _hm(_time(leg['depart']))}",
+          ].join('\n'),
+  };
 }
