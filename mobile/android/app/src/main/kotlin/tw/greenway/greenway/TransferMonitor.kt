@@ -57,6 +57,7 @@ class TransferMonitor : Service() {
     }
 
     private fun poll(p: JSONObject, version: Int) {
+        if (!BuildConfig.TRANSIT_LIVE) { stopSelf(); return }
         if (generation != version) return
         if (!valid(p)) { stopSelf(); return }
         val now = System.currentTimeMillis()

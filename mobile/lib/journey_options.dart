@@ -54,7 +54,7 @@ class _Plan {
       .fold(0, (s, l) => s + transferWalkSeconds(l));
   int? margin(int i) {
     final at = i == 0 ? start : _time(rides[i - 1]['arrive'])!;
-    final now = DateTime.now().toUtc();
+    final now = appNow().toUtc();
     final ready = i == 0 && rides.first['asOfNow'] == true || at.isBefore(now)
         ? now
         : at;
@@ -284,7 +284,7 @@ class _ChoiceListState extends State<_ChoiceList> {
               changed(p)['to'] == old['to'] &&
               (_time(
                     changed(p)['depart'],
-                  )?.isAfter(_time(old['depart']) ?? DateTime.now()) ??
+                  )?.isAfter(_time(old['depart']) ?? appNow()) ??
                   false),
         )
         .firstOrNull;

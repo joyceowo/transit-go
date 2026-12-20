@@ -262,7 +262,7 @@ extension _RelayTimes on _BoardState {
         final cursor = last.depart
             .subtract(Duration(minutes: last.walk))
             .add(const Duration(minutes: 1));
-        final earliest = DateTime.now().toUtc().add(const Duration(minutes: 1));
+        final earliest = appNow().toUtc().add(const Duration(minutes: 1));
         final next = await widget.query('journey/realtime-board', {
           ...request,
           if (buses.every((b) => (rows[b.index]['transferCount'] ?? 0) == 0))
@@ -286,12 +286,12 @@ extension _RelayTimes on _BoardState {
             .toList();
         if (added.isEmpty) break;
         for (final bus in added) {
-          rows.add({...extra[bus.index], '_laterAt': DateTime.now()});
+          rows.add({...extra[bus.index], '_laterAt': appNow()});
         }
         buses = _busOptions(rows, receivedAt);
         updateRelay(() {
           data = {...data!, 'candidates': List<Json>.of(rows)};
-          recommendBus(rows, buses, DateTime.now());
+          recommendBus(rows, buses, appNow());
         });
       }
     } catch (_) {
@@ -357,7 +357,12 @@ extension _RelayTimes on _BoardState {
     }
   }
 
-  Widget departurePanel(List<_BusOption> buses, bool demo, DateTime now) {
+  Widget departurePanel(
+    List<_BusOption> buses,
+    bool demo,
+    DateTime now,
+    bool stale,
+  ) {
     final colors = Theme.of(context).colorScheme;
     final groups = <String, List<_BusOption>>{};
     final current = buses.where((b) => b.index == relayCandidate).firstOrNull;

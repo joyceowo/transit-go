@@ -59,7 +59,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
     setState(() {
       plan = updated;
       if (updated.rides.any((r) => r['live'] == true)) {
-        received = DateTime.now();
+        received = appNow();
         liveFailed = false;
       }
     });
@@ -76,7 +76,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
   bool get direct => plan.rides.length == 1;
   bool get stale =>
       !widget.demo &&
-      (DateTime.now().difference(received).inSeconds >= 90 ||
+      (appNow().difference(received).inSeconds >= 90 ||
           _expiredBoard(plan.row['catchability']));
   DateTime? get deadline {
     final at = _time(widget.request['arrival']);
@@ -129,7 +129,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
       ..remove('arrival')
       ..remove('depart');
     if (time != null &&
-        time.isAfter(DateTime.now().add(const Duration(seconds: 10)))) {
+        time.isAfter(appNow().add(const Duration(seconds: 10)))) {
       body['depart'] = time.toUtc().toIso8601String();
     }
     if (from != null) body['origin'] = requestPoint(from, '轉乘點');
@@ -137,7 +137,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
     if ((result['source'] == 'Demo') != widget.demo) {
       throw const FormatException();
     }
-    final stamp = _time(result['generatedAt']) ?? DateTime.now().toUtc();
+    final stamp = _time(result['generatedAt']) ?? appNow().toUtc();
     onResponse?.call(result);
     final rows = [
       for (final row in (result['candidates'] as List).whereType<Json>())
@@ -369,7 +369,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
       alerted = false;
       alternatives = [];
       liveFailed = false;
-      received = DateTime.now();
+      received = appNow();
     });
     if (scroll.hasClients) scroll.jumpTo(0);
     if (plan.issue >= 0) {
@@ -1296,7 +1296,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
                             !stale &&
                             (i == 0 || leg['live'] == true))
                           Text(
-                            '● ${(start.difference(DateTime.now()).inSeconds / 60).ceil().clamp(0, 9999)} 分後進站${leg['lowFloor'] == true ? ' · 低地板' : ''}',
+                            '● ${(start.difference(appNow()).inSeconds / 60).ceil().clamp(0, 9999)} 分後進站${leg['lowFloor'] == true ? ' · 低地板' : ''}',
                             style: TextStyle(
                               color: colors.primary,
                               fontWeight: FontWeight.bold,
@@ -1448,7 +1448,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
         if (last) const Icon(Icons.outlined_flag),
         if (first &&
             at != null &&
-            at.difference(DateTime.now()).inMinutes.abs() < 2)
+            at.difference(appNow()).inMinutes.abs() < 2)
           Text('現在', style: TextStyle(color: colors.primary)),
         if (exit)
           OutlinedButton.icon(

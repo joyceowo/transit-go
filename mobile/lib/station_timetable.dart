@@ -1,7 +1,7 @@
 part of 'main.dart';
 
 // Store Taiwan wall-clock components in UTC so device timezone/DST never shift a service date.
-DateTime _wallNow() => DateTime.now().toUtc().add(const Duration(hours: 8));
+DateTime _wallNow() => appNow().toUtc().add(const Duration(hours: 8));
 DateTime operatingDay(DateTime wall) {
   final shifted = wall.subtract(const Duration(hours: 4));
   return DateTime.utc(shifted.year, shifted.month, shifted.day);
@@ -68,7 +68,7 @@ class _StationTimetableState extends State<StationTimetable> {
   late Future<List<Json>> pending;
   late Timer timer;
   late List<Json> live = widget.snapshot;
-  late DateTime received = widget.received ?? DateTime.now();
+  late DateTime received = widget.received ?? appNow();
   DateTime get wall => widget.wallClock?.call() ?? _wallNow();
   bool partial = false;
   final offlineDates = <String>{};
@@ -76,7 +76,7 @@ class _StationTimetableState extends State<StationTimetable> {
   bool alertsUnknown = false;
   bool get expiredAlerts =>
       alertsRead != null &&
-      DateTime.now().difference(alertsRead!) >= const Duration(minutes: 2);
+      appNow().difference(alertsRead!) >= const Duration(minutes: 2);
   Timer? retry;
   int serial = 0;
   @override
@@ -120,7 +120,7 @@ class _StationTimetableState extends State<StationTimetable> {
       if (mounted && serial == token && data['source'] == 'Tdx') {
         setState(() {
           live = (data['stops'] as List).cast<Json>();
-          received = DateTime.now();
+          received = appNow();
         });
       }
     } catch (_) {
@@ -172,7 +172,7 @@ class _StationTimetableState extends State<StationTimetable> {
             !offlineDates.contains(when);
         if (train) {
           if (verified) {
-            alertsRead ??= DateTime.now();
+            alertsRead ??= appNow();
           } else {
             alertsUnknown = true;
           }
@@ -241,8 +241,8 @@ class _StationTimetableState extends State<StationTimetable> {
     return r['stationId'] == station &&
         time != null &&
         r['status'] != 'STALE' &&
-        DateTime.now().difference(time).inSeconds < 90 &&
-        !time.isAfter(DateTime.now().add(const Duration(seconds: 15)));
+        appNow().difference(time).inSeconds < 90 &&
+        !time.isAfter(appNow().add(const Duration(seconds: 15)));
   }
 
   Json? observation(Json row) {
@@ -348,7 +348,7 @@ class _StationTimetableState extends State<StationTimetable> {
                 (direction == null || group(r) == direction) &&
                 received
                     .add(Duration(seconds: r['etaSeconds']))
-                    .isAfter(DateTime.now()),
+                    .isAfter(appNow()),
           );
           return ListView.builder(
             padding: const EdgeInsets.all(14),
@@ -618,7 +618,7 @@ class _NightServicesState extends State<_NightServices> {
             }
             final generated = _time(data['generatedAt']);
             if (generated == null ||
-                DateTime.now().difference(generated).inSeconds >= 90) {
+                appNow().difference(generated).inSeconds >= 90) {
               return const Text('方案已逾時，請重新查詢。');
             }
             final plans =
@@ -659,7 +659,7 @@ class _NightServicesState extends State<_NightServices> {
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () {
-                      if (DateTime.now().difference(generated).inSeconds >=
+                      if (appNow().difference(generated).inSeconds >=
                           90) {
                         refresh();
                         return;

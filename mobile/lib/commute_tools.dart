@@ -456,7 +456,7 @@ class _CommuteToolsState extends State<CommuteTools>
       'title': title,
       'first': first,
       'last': last,
-      'date': DateTime.now().toIso8601String().substring(0, 10),
+      'date': appNow().toIso8601String().substring(0, 10),
     };
     if (row == null) {
       entries.add(data);
@@ -482,7 +482,7 @@ class _CommuteToolsState extends State<CommuteTools>
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now().toUtc().add(const Duration(hours: 8));
+    final now = appNow().toUtc().add(const Duration(hours: 8));
     final values = fares.map((c) => int.tryParse(c.text) ?? -1).toList();
     return Scaffold(
       appBar: AppBar(title: Text(widget.section?.label ?? '通勤工具')),

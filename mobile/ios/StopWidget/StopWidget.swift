@@ -1,6 +1,17 @@
 import SwiftUI
 import WidgetKit
 
+private var transitLive: Bool {
+  let flags = Bundle.main.object(forInfoDictionaryKey: "TransitMode") as? String ?? ""
+  let modes = flags.split(separator: ",").compactMap { flag -> String? in
+    guard let bytes = Data(base64Encoded: String(flag)),
+          let value = String(data: bytes, encoding: .utf8),
+          value.hasPrefix("DATA_MODE=") else { return nil }
+    return value
+  }
+  return modes == ["DATA_MODE=live"]
+}
+
 struct StopEntry: TimelineEntry {
   let date: Date
   let title: String
@@ -18,8 +29,10 @@ struct StopProvider: TimelineProvider {
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<StopEntry>) -> Void) {
-    let group = UserDefaults(suiteName: "group.tw.greenway.greenway")
-    guard let stop = group?.dictionary(forKey: "selection"),
+    guard transitLive,
+          let name = Bundle.main.object(forInfoDictionaryKey: "TransitGroup") as? String,
+          let group = UserDefaults(suiteName: name),
+          let stop = group.dictionary(forKey: "selection"),
           let title = stop["title"] as? String, let path = stop["url"] as? String,
           let url = URL(string: path), url.scheme == "https" || (url.scheme == "http" && url.host == "localhost")
     else {
@@ -27,7 +40,7 @@ struct StopProvider: TimelineProvider {
       return
     }
     func publish(_ text: String, _ stamp: String = "", after: TimeInterval = 1800) {
-      if group?.dictionary(forKey: "selection")?["stop"] as? String != stop["stop"] as? String {
+      if group.dictionary(forKey: "selection")?["stop"] as? String != stop["stop"] as? String {
         completion(Timeline(entries: [placeholder(in: context)], policy: .atEnd))
         return
       }

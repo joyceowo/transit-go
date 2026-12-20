@@ -73,7 +73,7 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
   Query get query => widget.owner.widget.query;
   String get system => _officialSystems[mode];
   DateTime get today {
-    final taiwan = DateTime.now().toUtc().add(const Duration(hours: 8));
+    final taiwan = appNow().toUtc().add(const Duration(hours: 8));
     return DateTime(taiwan.year, taiwan.month, taiwan.day);
   }
 
@@ -385,7 +385,7 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
                 'label': '${_officialModes[mode]} · ${name(from)}',
                 'date': dateText,
                 'holiday': holiday,
-                'savedAt': DateTime.now().toUtc().toIso8601String(),
+                'savedAt': appNow().toUtc().toIso8601String(),
                 'rows': rows,
               });
               if (mounted) {

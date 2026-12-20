@@ -41,6 +41,7 @@ part 'official_transit.dart';
 part 'downloads.dart';
 part 'transit_directory.dart';
 part 'preview.dart';
+part 'transit_data.dart';
 part 'relay_home.dart';
 part 'journey_ui.dart';
 part 'journey_detail.dart';
@@ -71,6 +72,21 @@ Future<void> main(List<String> args) async {
     }
 
     WidgetsBinding.instance.addTimingsCallback(firstFrame);
+  }
+  if (transitData.mode == DataMode.replay) {
+    try {
+      final spec = await transitData.load();
+      replayClock = ReplayClock(
+        DateTime.parse(spec['start'] ?? '2026-12-17T08:00:00+08:00'),
+      );
+    } on FormatException catch (error) {
+      runApp(
+        MaterialApp(
+          home: Scaffold(body: Center(child: Text(error.message))),
+        ),
+      );
+      return;
+    }
   }
   final prefs = SharedPreferences.getInstance();
   if (Platform.isAndroid && args.contains('emptyPreferences')) {
@@ -160,11 +176,13 @@ String? _busServiceLabel(Object? status) => switch (status) {
   _ => null,
 };
 
-Future<Json> api(String path, Json? body) async {
+Future<Json> _liveApi(String path, Json? body) async {
+  transitAudit.beforeNetwork(path);
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
   try {
     final uri = Uri.parse('$_apiBase/api/v1/$path');
     final req = await client.openUrl(body == null ? 'GET' : 'POST', uri);
+    req.followRedirects = false;
     if (body != null) {
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode(body)));
@@ -252,6 +270,18 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
   @override
   void initState() {
     super.initState();
+    if ((widget.query == api ? transitData.scenario : null)
+        case final Json spec) {
+      relayReturningHome = spec['home'] == true;
+      if (spec['fresh'] == true) {
+        shortcuts.clear();
+      } else if (shortcuts.isEmpty) {
+        shortcuts.addAll({
+          '住家': _BoardState.hubs[0],
+          '公司': _BoardState.hubs[1],
+        });
+      }
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) restorePlaceNames();
     });
@@ -279,7 +309,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
     }
     final raw = widget.prefs?.getString('activeRide');
     if (raw == null) return;
-    activeRide = decodeRide(raw, DateTime.now());
+    activeRide = decodeRide(raw, appNow());
     if (!preview &&
         widget.query != previewQuery &&
         activeRide?['demo'] == true) {
@@ -994,7 +1024,7 @@ class _BoardState extends State<_Board> {
               widget.bus ? null : journeyRequest(),
             );
       if (!mounted || id != version) return;
-      final received = DateTime.now();
+      final received = appNow();
       final result = {...response};
       if (result['retryAfterSeconds'] case final int seconds) {
         retryAfter(seconds);
@@ -1030,8 +1060,8 @@ class _BoardState extends State<_Board> {
         if (!mounted) return;
         setState(
           () => stale =
-              t.tick >= 18 ||
-              DateTime.now().difference(received).inSeconds >= 90,
+              (replayClock == null && t.tick >= 18) ||
+              appNow().difference(received).inSeconds >= 90,
         );
         if (stale) t.cancel();
       });
@@ -1383,7 +1413,7 @@ class _BoardState extends State<_Board> {
     if (stale ||
         row['status'] == 'STALE' ||
         updated == null ||
-        DateTime.now().difference(updated).inSeconds >= 90) {
+        appNow().difference(updated).inSeconds >= 90) {
       return '資料延遲';
     }
     if (_busServiceLabel(row['status']) case final String label) return label;
@@ -1407,7 +1437,7 @@ class _BoardState extends State<_Board> {
       load();
       return;
     }
-    final now = DateTime.now().toUtc().add(const Duration(hours: 8));
+    final now = appNow().toUtc().add(const Duration(hours: 8));
     final picked = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
@@ -1677,7 +1707,7 @@ class _BoardState extends State<_Board> {
     final expired =
         stale ||
         row['status'] == 'STALE' ||
-        (updated != null && DateTime.now().difference(updated).inSeconds > 90);
+        (updated != null && appNow().difference(updated).inSeconds > 90);
     final int? eta = row['etaSeconds'];
     final text = expired
         ? '資料延遲'
@@ -1697,7 +1727,8 @@ class _BoardState extends State<_Board> {
         title: Text(row['name']),
         subtitle: Text('${row['seq']} · ${row['directionHint']}'),
         onTap:
-            !(Platform.isAndroid || _iosRide) ||
+            data?['cached'] == true ||
+                !(Platform.isAndroid || _iosRide) ||
                 widget.owner.preview ||
                 data?['source'] != 'Tdx'
             ? null
@@ -1771,7 +1802,7 @@ class _BoardState extends State<_Board> {
         stale ||
         row['status'] == 'STALE' ||
         updated == null ||
-        DateTime.now().difference(updated).inSeconds > 90;
+        appNow().difference(updated).inSeconds > 90;
     final int? eta = row['etaSeconds'], delay = row['delayMinutes'];
     final String platform = row['platform'] ?? '';
     final scheduled = row['scheduled'] as String?;
@@ -2151,9 +2182,7 @@ class _BoardState extends State<_Board> {
                             directories: widget.owner.directories,
                             afterLast: widget.owner.afterLast,
                             snapshot: rows,
-                            received: result == null
-                                ? DateTime.now()
-                                : receivedAt,
+                            received: result == null ? appNow() : receivedAt,
                           )
                         : _DepartureList(
                             title: boardName,

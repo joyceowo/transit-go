@@ -46,6 +46,7 @@ if (args is ["--tdx-live", var baseUrl])
     return;
 }
 if (args.Contains("--infrastructure")) await Infrastructure.Check();
+await OfflineCheck.Run();
 await QuotaCheck.Run(args.Contains("--redis-quota"));
 await BusPlanningCheck.Run();
 var request = new JourneyRequest(new(25.01924, 121.43325), new(25.0339, 121.5645),

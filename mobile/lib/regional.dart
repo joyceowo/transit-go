@@ -154,7 +154,7 @@ class _RegionalNetworkState extends State<RegionalNetwork> {
   RailClosures restrictions() {
     final result = RailClosures();
     for (final entry in alerts.entries) {
-      final now = DateTime.now().add(alertClocks[entry.key] ?? Duration.zero);
+      final now = appNow().add(alertClocks[entry.key] ?? Duration.zero);
       for (final row in entry.value) {
         result.add(entry.key, row, now);
       }
@@ -205,7 +205,7 @@ class _RegionalNetworkState extends State<RegionalNetwork> {
               alerts[system] = (data['rows'] as List).cast<Json>().toList();
               alertClocks[system] = RailClosures.clockOffset(
                 data,
-                DateTime.now(),
+                appNow(),
               );
               if (system == 'NTMC' &&
                   alerts[system]!.any(
@@ -228,7 +228,7 @@ class _RegionalNetworkState extends State<RegionalNetwork> {
           (n, s) => n + (alerts[s]?.length ?? 0),
         );
         alertStatus =
-            '${taipei(DateTime.now().toUtc().toIso8601String())} · 公告 $count 則 · 依有效公告檢查路線'
+            '${taipei(appNow().toUtc().toIso8601String())} · 公告 $count 則 · 依有效公告檢查路線'
             '${unknown.isEmpty ? "" : "\n${unknown.join("、")} 狀態未知，保留上次限制"}';
       }
     } finally {

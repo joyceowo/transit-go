@@ -118,6 +118,10 @@ class StopWidget : AppWidgetProvider() {
         fun show(text: String, stamp: String = "") {
             render(context, ids, stop, text, stamp, raw)
         }
+        if (!BuildConfig.TRANSIT_LIVE) {
+            record("offline")
+            return show("離線測試")
+        }
         val wait = settings.getLong("next", 0) - System.currentTimeMillis()
         if (wait in 1..3600000L) {
             record("cooldown")

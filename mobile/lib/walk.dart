@@ -58,6 +58,7 @@ Json parseFootRoute(Json result, Json a, Json b) {
 
 DateTime? _lastFootRequest;
 Future<Json> _routeWalk(Json a, Json b) async {
+  if (!liveEnabled) throw const FormatException('離線模式無步行路徑服務');
   final now = DateTime.now();
   if (_lastFootRequest != null &&
       now.difference(_lastFootRequest!).inMilliseconds < 1100) {

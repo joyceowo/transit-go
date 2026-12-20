@@ -111,7 +111,7 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
 
   List<Json> get rows => freshDetails(
     data ?? {},
-    DateTime.now(),
+    appNow(),
     direction: bus ? widget.direction : null,
     pattern: widget.pattern,
   );
@@ -120,7 +120,7 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
       data?[key] is Json ? data![key] as Json : data ?? {};
 
   List<Json> crowdRows(String key) =>
-      freshDetails(crowdSource(key), DateTime.now())
+      freshDetails(crowdSource(key), appNow())
           .where(
             (row) => key == 'carriage'
                 ? (row['cars'] as List).any((level) => level != null)
@@ -137,7 +137,7 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
       ..sort();
     if (times.isEmpty) return;
     expiry = Timer(
-      times.first.add(const Duration(seconds: 91)).difference(DateTime.now()),
+      times.first.add(const Duration(seconds: 91)).difference(appNow()),
       () {
         if (mounted) setState(expire);
       },
@@ -438,7 +438,7 @@ class _DepartureListState extends State<_DepartureList> {
     super.initState();
     timer = Timer.periodic(const Duration(seconds: 5), (t) {
       setState(() {});
-      if (DateTime.now().difference(widget.receivedAt).inSeconds >= 90) {
+      if (appNow().difference(widget.receivedAt).inSeconds >= 90) {
         t.cancel();
       }
     });
@@ -528,7 +528,7 @@ class _DepartureListState extends State<_DepartureList> {
     return timestamp != null &&
             eta is int &&
             row['status'] != 'STALE' &&
-            DateTime.now().difference(timestamp).inSeconds < 90
+            appNow().difference(timestamp).inSeconds < 90
         ? taipei(
             widget.receivedAt.add(Duration(seconds: eta)).toIso8601String(),
           )

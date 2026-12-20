@@ -20,7 +20,7 @@ extension on _JourneyDetailState {
         final ride = original.rides[i];
         final depart = _time(ride['scheduledDepart'] ?? ride['depart']);
         final arrival = _time(ride['scheduledArrive'] ?? ride['arrive']);
-        final now = DateTime.now().toUtc();
+        final now = appNow().toUtc();
         if (depart == null ||
             arrival == null ||
             depart.isAfter(now.add(const Duration(minutes: 18)))) {
@@ -69,8 +69,8 @@ extension on _JourneyDetailState {
           continue;
         }
         final assessment = response['assessment'] as Json;
-        final checked = _time(response['checkedAt']) ?? DateTime.now().toUtc();
-        if (DateTime.now().difference(checked).inSeconds > 90) continue;
+        final checked = _time(response['checkedAt']) ?? appNow().toUtc();
+        if (appNow().difference(checked).inSeconds > 90) continue;
         final basis = assessment['basis'];
         final suspended = basis == 'TDX_SUSPENDED';
         if (suspended && response['suspensionDetail'] is String) {

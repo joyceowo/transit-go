@@ -6,7 +6,7 @@ Future<Json> previewQuery(String path, Json? body) async {
       ? DateTime.parse(
           body!['depart'],
         ).toUtc().subtract(const Duration(minutes: 1))
-      : DateTime.now().toUtc();
+      : appNow().toUtc();
   String at(int minutes) =>
       now.add(Duration(minutes: minutes)).toIso8601String();
   if (path == 'stops/board' && body != null) {

@@ -127,7 +127,7 @@ class MainActivity : FlutterActivity() {
                     queuedStop = null
                 }
                 "workWidget", "pinWidget" -> result.success(WorkWidget.sync(this,call.arguments as? Int, call.method=="pinWidget"))
-                "pinStop" -> result.success(StopWidget.pin(this, call.arguments as Map<*, *>))
+                "pinStop" -> result.success(BuildConfig.TRANSIT_LIVE && StopWidget.pin(this, call.arguments as Map<*, *>))
                 "lastAlerts" -> result.success(LastServiceReceiver.schedule(this,
                     call.argument("rows"), cushion = call.argument("cushion"),
                     minutes = call.argument("minutes")))

@@ -174,6 +174,10 @@ Future<void> _prepareLocation() async {
 }
 
 Future<Json> locateOnce() async {
+  if (transitData.scenario?['denied'] == true) throw LocationIssue.denied;
+  if (transitData.scenario != null || transitData.mode == DataMode.mock) {
+    return {..._BoardState.hubs.first, 'label': '模擬位置'};
+  }
   await _prepareLocation();
   if (!await Geolocator.isLocationServiceEnabled()) {
     throw LocationIssue.disabled;

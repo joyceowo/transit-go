@@ -3,11 +3,33 @@ using Npgsql;
 using StackExchange.Redis;
 using System.Net;
 
+// Only an explicit CLI switch (or deployment opt-in) can enable the real upstream.
+var requested = args.Contains("--Provider=Tdx") ||
+    (Environment.GetEnvironmentVariable("TRANSIT_LIVE") == "1" &&
+     Environment.GetEnvironmentVariable("Provider") == "Tdx");
+if (args.Contains("--Provider=Demo") ||
+    Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") is "Test" or "Testing" ||
+    Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") is "Test" or "Testing")
+    requested = false;
+if (!requested)
+{
+    Environment.SetEnvironmentVariable("Tdx__ClientId", null);
+    Environment.SetEnvironmentVariable("Tdx__ClientSecret", null);
+}
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 var services = builder.Services;
 builder.Logging.AddFilter("System.Net.Http.HttpClient.tdx", LogLevel.Warning);
-var live = config["Provider"] switch { null or "Tdx" => true, "Demo" => false, _ => throw new InvalidOperationException("Unknown Provider") };
+var live = requested && config["Provider"] == "Tdx" &&
+    !builder.Environment.IsEnvironment("Test") && !builder.Environment.IsEnvironment("Testing");
+if (live && builder.Environment.IsDevelopment())
+{
+    var id = typeof(Program).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(a => a.Key == "LiveSecretsId").Value!;
+    config.AddUserSecrets(id).AddEnvironmentVariables().AddCommandLine(args);
+}
+var traffic = new TdxTraffic(live);
+services.ConfigureHttpClientDefaults(client => client.AddHttpMessageHandler(() => traffic.Handler(client.Name)));
 services.AddSingleton(TimeProvider.System);
 if (live)
 {
@@ -87,6 +109,7 @@ if (app.Environment.IsDevelopment() && live)
 app.MapGet("/health", (Boards boards, IStops stops, IFeed feed) => new
 {
     provider = boards.Source,
+    outbound = traffic.Snapshot,
     usage = app.Environment.IsDevelopment() && feed is TdxFeed tdx ? tdx.Usage : null,
     storage = stops is PostgisStops ? "PostGIS" : "Memory",
     cache = redis == null ? "Memory" : "Redis",

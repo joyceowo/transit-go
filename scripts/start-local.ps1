@@ -7,6 +7,7 @@ param(
     [switch]$ConfigOnly
 )
 $ErrorActionPreference = 'Stop'
+if ($ImportStops -and !$Tdx) { throw 'Station import requires -Tdx.' }
 if ($Demo -and ($Tdx -or $ImportStops)) { throw 'Demo cannot be combined with Tdx or ImportStops.' }
 Push-Location (Split-Path $PSScriptRoot -Parent)
 $previous = @{}
@@ -54,12 +55,12 @@ try {
     Confirm-Exit 'Integration checks'
     if ($ImportStops) {
         $env:Provider = 'Tdx'
-        dotnet run --project backend/Transport.Api --launch-profile http -- --ImportStops=true
+        dotnet run --project backend/Transport.Api --launch-profile http -- --Provider=Tdx --ImportStops=true
         Confirm-Exit 'TDX station import'
     }
     if (-not $CheckOnly) {
-        $env:Provider = if ($Demo) { 'Demo' } else { 'Tdx' }
-        dotnet run --project backend/Transport.Api --launch-profile http
+        $provider = if ($Tdx) { 'Tdx' } else { 'Demo' }
+        dotnet run --project backend/Transport.Api --launch-profile http -- --Provider=$provider
         Confirm-Exit 'Transport API'
     }
 } finally {

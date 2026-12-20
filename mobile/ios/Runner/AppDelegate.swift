@@ -3,6 +3,17 @@ import UIKit
 import UserNotifications
 import WidgetKit
 
+private var transitLive: Bool {
+  let flags = Bundle.main.object(forInfoDictionaryKey: "TransitMode") as? String ?? ""
+  let modes = flags.split(separator: ",").compactMap { flag -> String? in
+    guard let bytes = Data(base64Encoded: String(flag)),
+          let value = String(data: bytes, encoding: .utf8),
+          value.hasPrefix("DATA_MODE=") else { return nil }
+    return value
+  }
+  return modes == ["DATA_MODE=live"]
+}
+
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let center = UNUserNotificationCenter.current()
@@ -12,7 +23,8 @@ import WidgetKit
   private var ready = false
   private var pendingStop: String?
   private var group: UserDefaults? {
-    let name = "group.tw.greenway.greenway"
+    guard transitLive,
+          let name = Bundle.main.object(forInfoDictionaryKey: "TransitGroup") as? String else { return nil }
     guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name) != nil else { return nil }
     return UserDefaults(suiteName: name)
   }

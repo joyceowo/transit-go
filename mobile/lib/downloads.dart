@@ -260,7 +260,7 @@ Future<void> refreshOffline() async {
   var result = 'disabled';
   try {
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(_autoKey) == true) {
+    if (liveEnabled && prefs.getBool(_autoKey) == true) {
       final report = await downloadPack(
         prefs,
         api,

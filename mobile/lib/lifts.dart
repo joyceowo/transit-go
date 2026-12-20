@@ -94,6 +94,7 @@ LiftReport liftReport(
 }
 
 Future<String> _liftGet(Uri uri) async {
+  if (!liveEnabled) throw const FormatException('離線模式無即時電梯資料');
   final c = HttpClient()..connectionTimeout = const Duration(seconds: 6);
   try {
     final res = await (await c.getUrl(

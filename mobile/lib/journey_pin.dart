@@ -23,7 +23,7 @@ extension on _GreenWayState {
   Json? todayPin(String key) {
     final pin = pins[key];
     if (pin == null) return null;
-    final day = DateTime.now().toUtc().add(const Duration(hours: 8)).weekday;
+    final day = appNow().toUtc().add(const Duration(hours: 8)).weekday;
     return (pin['days'] as List).contains(day)
         ? pin
         : {'missed': false, 'stop': false};
@@ -229,7 +229,7 @@ Future<bool> _pinSheet(
                           'key': key,
                           'id':
                               old?['id'] ??
-                              DateTime.now().microsecondsSinceEpoch.toString(),
+                              appNow().microsecondsSinceEpoch.toString(),
                           'minute': minute,
                           'days': days.toList()..sort(),
                           ...flags,

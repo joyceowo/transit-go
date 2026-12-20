@@ -156,7 +156,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     if (done || token.isEmpty) return;
     widget.save({
       'version': 1,
-      'savedAt': DateTime.now().toUtc().toIso8601String(),
+      'savedAt': appNow().toUtc().toIso8601String(),
       'legs': [
         for (final l in legs) Map<String, dynamic>.of(l)..remove('footPath'),
       ],
@@ -184,7 +184,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
 
   DateTime? completedAt;
   void finish() {
-    completedAt = DateTime.now().toUtc();
+    completedAt = appNow().toUtc();
     stopGps();
     timer?.cancel();
     call('cancel');
@@ -215,7 +215,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       : '即將抵達 $target，請準備下車。';
   List<int> get offsets => rideOffsets(leg);
   int get elapsed =>
-      boarded == null ? 0 : DateTime.now().difference(boarded!).inSeconds;
+      boarded == null ? 0 : appNow().difference(boarded!).inSeconds;
   @override
   void initState() {
     super.initState();
@@ -326,7 +326,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                   !onboard ||
                   key != token ||
                   !gps ||
-                  DateTime.now().difference(p.timestamp).inSeconds > 30) {
+                  appNow().difference(p.timestamp).inSeconds > 30) {
                 return;
               }
               final i = nearestRideStop(
@@ -375,7 +375,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     }
     final enabled = request && await call('enable');
     if (!mounted) return;
-    final now = DateTime.now();
+    final now = appNow();
     token = now.microsecondsSinceEpoch.toString();
     final times = offsets;
     final scheduled = enabled && await schedule(now);
@@ -436,7 +436,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       index = next;
       source = by;
       if (by != '時間推算' && offsets.isNotEmpty) {
-        boarded = DateTime.now().subtract(Duration(seconds: offsets[index]));
+        boarded = appNow().subtract(Duration(seconds: offsets[index]));
         unawaited(startWatch());
         if (notifications && !warned && index < stops.length - 2) {
           unawaited(schedule(boarded!));
@@ -466,7 +466,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     return remainingToTransfer(
       scheduled,
       transferResponse,
-      DateTime.now(),
+      appNow(),
       onboard: onboard,
     );
   }
@@ -553,6 +553,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       : null;
 
   Future<void> startWatch() async {
+    if (!liveEnabled) return;
     if (!onboard || !canWatch || !watch || !notifications || boarded == null) {
       return;
     }
@@ -562,7 +563,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     if (service == null || origin == null) return;
     final end = boarded!.add(Duration(seconds: offsets.last));
     final deadline = end.add(const Duration(minutes: 15));
-    if (deadline.isBefore(DateTime.now()) || offsets.last > 10800) return;
+    if (deadline.isBefore(appNow()) || offsets.last > 10800) return;
     final key = token;
     final ok = await call('watchTransfer', {
       'payload': jsonEncode({
@@ -643,7 +644,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     final next = connection;
     if (next == null || widget.demo || !foreground || checkingTransfer) return;
     final ready = secondsToAlight;
-    final now = DateTime.now();
+    final now = appNow();
     if (ready == null || (!force && ready > 600)) return;
     final departure = DateTime.tryParse(next['depart'] ?? '');
     final origin = transferOrigin();
@@ -715,7 +716,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
               transferResponse?['excludedSuspended'];
         } else {
           alternativesChecked =
-              DateTime.tryParse(response['checkedAt'] ?? '') ?? DateTime.now();
+              DateTime.tryParse(response['checkedAt'] ?? '') ?? appNow();
         }
         transferResponse = response;
         if (!monitoring &&
@@ -738,7 +739,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
   }
 
   void chooseAlternative(Json plan) {
-    if (onboard || !canUse(plan, DateTime.now())) return;
+    if (onboard || !canUse(plan, appNow())) return;
     final next = (plan['legs'] as List).cast<Json>();
     final completed = legs.indexOf(rides[part - 1]);
     final origin = transferOrigin();
@@ -753,7 +754,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
   }
 
   List<Widget> transferWidgets(Json next) {
-    final now = DateTime.now();
+    final now = appNow();
     final buffer = timeBuffer(next, now);
     final suspended =
         transferResponse?['assessment']?['basis'] == 'TDX_SUSPENDED' &&
@@ -1286,7 +1287,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     final departure = DateTime.tryParse(leg['depart'] ?? '');
     final boardingMinutes = departure == null
         ? null
-        : (departure.difference(DateTime.now()).inSeconds / 60).ceil().clamp(
+        : (departure.difference(appNow()).inSeconds / 60).ceil().clamp(
             0,
             1440,
           );
@@ -1305,7 +1306,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     final missedWhileWaiting =
         next != null &&
         !onboard &&
-        (confirmedMiss || (timeBuffer(next, DateTime.now()) ?? 120) < 60);
+        (confirmedMiss || (timeBuffer(next, appNow()) ?? 120) < 60);
     final after = legs
         .skip(legs.indexOf(leg) + 1)
         .takeWhile((l) => !_rideLeg(l))

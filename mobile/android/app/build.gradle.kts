@@ -13,11 +13,15 @@ plugins {
 // is explicit and must never fall back to the debug keystore.
 val storeBuild = providers.gradleProperty("transitStore").orNull == "true"
 
-android {
-    if (storeBuild) {
-        val defines = providers.gradleProperty("dart-defines").orNull.orEmpty()
+val defines = providers.gradleProperty("dart-defines").orNull.orEmpty()
             .split(",").filter { it.isNotBlank() }
             .map { String(Base64.getDecoder().decode(it), Charsets.UTF_8) }
+val transitLive = defines.filter { it.startsWith("DATA_MODE=") } == listOf("DATA_MODE=live")
+
+android {
+    buildFeatures { buildConfig = true }
+    if (storeBuild) {
+        require(transitLive) { "Store build requires --dart-define=DATA_MODE=live" }
         val api = defines.lastOrNull { it.startsWith("API_BASE=") }?.substringAfter("=")
         val uri = api?.let { URI(it) }
         require(uri?.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null) {
@@ -54,6 +58,8 @@ android {
 
     defaultConfig {
         applicationId = "tw.greenway.greenway"
+        buildConfigField("boolean", "TRANSIT_LIVE", transitLive.toString())
+
         manifestPlaceholders["transitApp"] = ".TransitApplication"
         manifestPlaceholders["transitLabel"] = "搭搭虎"
         // You can update the following values to match your application needs.
@@ -71,6 +77,11 @@ android {
     }
 
     buildTypes {
+        configureEach {
+            if (!storeBuild || name != "release") {
+                applicationIdSuffix = if (transitLive || "DATA_MODE=cacheOnly" in defines) ".devlive" else ".dev"
+            }
+        }
         debug {
             if (project.findProperty("target").toString().endsWith("widget_probe.dart")) {
                 applicationIdSuffix = ".widgetprobe"

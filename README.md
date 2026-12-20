@@ -45,7 +45,7 @@
 
 開啟「順搭」，從「規劃」搜尋路線，點「捷運示範線」後選「路線總覽」或「出口與電梯」。時間軸上的步行段可看步行地圖，乘車段可展開站序。搜尋結果往下滑到「直達公車 · 站序示範」可查看逐站詳情。示範資料不可用於搭乘，底圖需連網。
 
-這次安裝 x86_64 AOT release，沿用本機開發簽章，尚不可上架。右上角雲朵可切換到已啟動的 API，預設連線位址為模擬器的 10.0.2.2:5146。正式行程的步行導航按鈕會將該段座標交給 Google 地圖。一般建置仍預設線上模式。重建本次模擬器版本可執行以下指令。
+這次安裝 x86_64 AOT release，沿用本機開發簽章，尚不可上架。右上角雲朵可切換到已啟動的 API，預設連線位址為模擬器的 10.0.2.2:5146。正式行程的步行導航按鈕會將該段座標交給 Google 地圖。一般建置現已預設離線 Replay。重建本次模擬器版本可執行以下指令。
 
 ~~~powershell
 cd mobile
@@ -66,7 +66,7 @@ flutter build apk --release --split-per-abi --target-platform android-x64 --dart
 
 ## 在本機試跑
 
-第一個終端機啟動 API，預設為 Demo 模式，無須憑證或容器。
+修改 UI 直接在 mobile 執行 `flutter run`，預設重播 S01，不需 API 或憑證。資料模式與零連線驗收見[離線開發手冊](docs/offline-development.md)。如需單獨測試本機 Demo 後端，可執行下列指令。
 
 ~~~powershell
 dotnet restore GreenWay.sln
@@ -82,7 +82,7 @@ flutter devices
 flutter run
 ~~~
 
-手機提供路線規劃、即時看板、路網圖和我的通勤。正式查詢需啟動 API。未啟動後端時，等畫面出現連線提示後點「離線預覽 · 使用模擬資料」，即可瀏覽五個分頁與行程詳情。點頂部雲朵圖示可回到線上模式。預覽資料不可作搭乘依據。
+手機預設離線重播，僅明確指定 Live 才會向交通後端查詢。示範資料不可作搭乘依據。
 
 | 試用情境 | 建議操作 |
 |---|---|
@@ -94,7 +94,7 @@ flutter run
 
 時間選單使用臺北時區，已過的鐘點視為隔日。路網圖只繪製主要站點示意。Demo API 提供示範候選和站序，指定時間及真實規劃需 Tdx。
 
-- Android 模擬器預設連到 http://10.0.2.2:5146 。Android 的明文 HTTP 僅在 debug 設定開放。
+- Live 模式的 Android 模擬器預設連到 http://10.0.2.2:5146 。Android 的明文 HTTP 僅在 debug 設定開放。
 - Android USB 偵錯實機可在電腦執行 `adb reverse tcp:5146 tcp:5146`，再於 mobile 執行 `flutter run --dart-define=API_BASE=http://127.0.0.1:5146`。
 - iOS 需 macOS 與 Xcode。使用裝置可存取的 HTTPS 網址設定 API_BASE。網址不含 /api/v1。勿將開發伺服器直接對外公開。
 
@@ -115,11 +115,10 @@ Flutter 的即時看板可查雙北公車、北捷與臺鐵。北捷預設列出
 ~~~powershell
 dotnet user-secrets set Tdx:ClientId "<client-id>" --project backend/Transport.Api
 dotnet user-secrets set Tdx:ClientSecret "<client-secret>" --project backend/Transport.Api
-$env:Provider = "Tdx"
-dotnet run --project backend/Transport.Api --launch-profile http
+dotnet run --project backend/Transport.Api --launch-profile http -- --Provider=Tdx
 ~~~
 
-手機端可執行 `flutter run --dart-define=BUS_FIRST=true` 直接開啟看板。記憶體模式先查詢路線才會載入站點，PostGIS 可直接使用已匯入的站點。下列請求會使用 TDX 額度。
+手機端可執行 `flutter run --dart-define=DATA_MODE=live --dart-define=BUS_FIRST=true` 直接開啟看板。記憶體模式先查詢路線才會載入站點，PostGIS 可直接使用已匯入的站點。下列請求會使用 TDX 額度。
 
 ~~~powershell
 $base = "http://localhost:5146/api/v1"

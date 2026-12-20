@@ -116,7 +116,7 @@ class _OfficialNoticesState extends State<_OfficialNotices> {
                     final starts = DateTime.tryParse(
                       row['startsAt']?.toString() ?? '',
                     );
-                    final pending = starts?.isAfter(DateTime.now()) == true;
+                    final pending = starts?.isAfter(appNow()) == true;
                     final times = [
                       if (starts != null) '起 ${timestamp(row['startsAt'])}',
                       if (row['endsAt'] != null)

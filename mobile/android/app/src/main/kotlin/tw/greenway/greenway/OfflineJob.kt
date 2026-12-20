@@ -29,7 +29,7 @@ class OfflineJob : JobService() {
 
         fun configure(c: Context, enabled: Boolean): Boolean {
             val scheduler = c.getSystemService(JobScheduler::class.java)
-            if (!enabled) {
+            if (!enabled || !BuildConfig.TRANSIT_LIVE) {
                 scheduler.cancel(ID)
                 return true
             }
@@ -45,7 +45,7 @@ class OfflineJob : JobService() {
     private var engine: FlutterEngine? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
-        if (!acquire()) return false
+        if (!BuildConfig.TRANSIT_LIVE || !acquire()) return false
         try {
             val worker = FlutterEngine(this, null, false)
             engine = worker

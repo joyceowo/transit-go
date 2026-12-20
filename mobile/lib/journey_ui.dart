@@ -91,7 +91,7 @@ class _CaptainPanel extends StatelessWidget {
 bool _expiredBoard(Json? info) {
   final updated = _time(info?['updatedAt']);
   return info?['status'] == 'STALE' ||
-      (updated != null && DateTime.now().difference(updated).inSeconds >= 90);
+      (updated != null && appNow().difference(updated).inSeconds >= 90);
 }
 
 class _LiveBusCard extends StatelessWidget {
