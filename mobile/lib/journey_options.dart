@@ -436,6 +436,17 @@ class _ChoiceListState extends State<_ChoiceList> {
                       );
                     },
                   ),
+                if (widget.recovery && selected?.end != null)
+                  TextButton.icon(
+                    onPressed: () => _shareArrival(
+                      context,
+                      selected!.end!,
+                      widget.deadline,
+                      demo: widget.plan.row['demo'] == true,
+                    ),
+                    icon: const Icon(Icons.ios_share),
+                    label: Text('分享抵達時間 · ${selected!.arrival}'),
+                  ),
                 if (widget.recovery && widget.plan.row['demo'] == true)
                   Padding(
                     padding: const EdgeInsets.all(16),

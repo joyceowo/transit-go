@@ -151,13 +151,17 @@ class NetworkPage extends StatefulWidget {
     required this.plan,
     this.directories,
     this.openBusRoute,
+    this.openRail,
     this.openOfficial,
+    this.railPreview,
     this.openRegionalOfficial,
   });
   final void Function(int, int) plan;
   final TransitDirectories? directories;
   final ValueChanged<Json>? openBusRoute;
+  final void Function(int, String, String)? openRail;
   final void Function(BuildContext)? openOfficial;
+  final Query? railPreview;
   final void Function(BuildContext, int, String, String)? openRegionalOfficial;
   @override
   State<NetworkPage> createState() => _NetworkPageState();
@@ -292,54 +296,66 @@ class _NetworkPageState extends State<NetworkPage> {
         ],
       );
     }
+    if (section != 1) {
+      return SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: sections,
+            ),
+            if (section == 2)
+              Expanded(child: _RailAtlas(widget))
+            else
+              Expanded(child: _NetworkMap(widget, section == 3)),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  if (section == 0)
+                    TextButton(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => _RailAtlas(widget)),
+                      ),
+                      child: const Text('各線完整站序'),
+                    ),
+                  TextButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => RegionalNetwork(
+                          query: widget.directories?.query,
+                          plan: plan,
+                          openOfficial: widget.openRegionalOfficial,
+                        ),
+                      ),
+                    ),
+                    child: const Text('整合路網 · 捷運、輕軌與公車'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const MetroPlanner()),
+                    ),
+                    child: const Text('捷運選站與無障礙改道'),
+                  ),
+                  if (widget.openOfficial != null)
+                    TextButton(
+                      onPressed: () => widget.openOfficial!(context),
+                      child: const Text('官方班表與票價'),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
         sections,
-        const SizedBox(height: 8),
-        if (section == 0 || section == 2)
-          OutlinedButton.icon(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => _RailAtlas(widget)),
-            ),
-            icon: const Icon(Icons.linear_scale),
-            label: const Text('各線完整站序'),
-          ),
-        if (section == 0) ...[
-          const _NetworkDiagram(),
-          const _InfoStrip('雙指可放大，點車站查詢起訖與票價。路網圖標示主要車站與轉乘點。'),
-        ],
-        if (section == 0 || section == 2)
-          FilledButton.icon(
-            icon: const Icon(Icons.alt_route),
-            label: const Text('整合路網 · 捷運、輕軌與公車'),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => RegionalNetwork(
-                  query: widget.directories?.query,
-                  plan: plan,
-                  openOfficial: widget.openRegionalOfficial,
-                ),
-              ),
-            ),
-          ),
-        if (section == 0 || section == 2 || section == 3)
-          FilledButton.tonalIcon(
-            icon: const Icon(Icons.accessible),
-            label: const Text('捷運選站與無障礙改道'),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const MetroPlanner()),
-            ),
-          ),
-        if ((section == 2 || section == 3) && widget.openOfficial != null)
-          OutlinedButton.icon(
-            icon: const Icon(Icons.event_note),
-            label: const Text('官方班表與票價'),
-            onPressed: () => widget.openOfficial!(context),
-          ),
         if (section == 1) ...[
           TextField(
             onChanged: (v) => setState(() => busQuery = v.trim()),
@@ -456,11 +472,11 @@ class _CommutePage extends StatelessWidget {
       _PageHero(
         switch (owner.widget.prefs?.getInt('workTime')) {
           final int t => _clockText(t),
-          _ => '設定上班時間',
+          _ => '設定抵達時間',
         },
-        "${owner.shortcuts['住家']?['label'] ?? '住家'} → ${owner.shortcuts['公司']?['label'] ?? '公司'} · 上班通勤",
+        "${owner.shortcuts['住家']?['label'] ?? '常用起點'} → ${owner.shortcuts['公司']?['label'] ?? '常用終點'} · 目標抵達",
       ),
-      const _SectionBand('通勤'),
+      const _SectionBand('常用行程'),
       const SizedBox(height: 16),
       Card(
         child: Padding(
@@ -525,11 +541,10 @@ class _CommutePage extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => _openPersonal(context, '偏好設定'),
             ),
-            ListTile(
+            ExpansionTile(
               leading: const _ModeIcon(Icons.download_outlined),
               title: const Text('離線資料管理'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _open(context, '離線資料', [
+              children: [
                 const _SectionBand('此裝置上的資料'),
                 if (owner.widget.prefs case final SharedPreferences prefs)
                   ListTile(
@@ -575,7 +590,7 @@ class _CommutePage extends StatelessWidget {
                     ),
                   ),
                 ),
-              ]),
+              ],
             ),
             const Divider(height: 1),
             const _PrivacyTile(),
@@ -642,26 +657,41 @@ class _CommutePage extends StatelessWidget {
                           const SizedBox(height: 16),
                           const _SectionBand('接力設定'),
                           Card(
-                            child: ListTile(
+                            child: ExpansionTile(
                               leading: const _ModeIcon(Icons.directions_walk),
                               title: const Text('步行速度'),
                               subtitle: Text(
                                 '${[60, 75, 90][owner.speed]} 公尺／分',
                               ),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () async {
-                                final speed = await Navigator.push<int>(
-                                  ctx,
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        _WalkSpeed(initial: owner.speed),
-                                  ),
-                                );
-                                if (ctx.mounted && speed != null) {
-                                  owner.chooseSpeed(speed);
-                                  update(() {});
-                                }
-                              },
+                              childrenPadding: const EdgeInsets.fromLTRB(
+                                12,
+                                0,
+                                12,
+                                12,
+                              ),
+                              children: [
+                                Wrap(
+                                  spacing: 6,
+                                  children: [
+                                    for (final (i, name) in [
+                                      '慢速 60',
+                                      '一般 75',
+                                      '快速 90',
+                                    ].indexed)
+                                      ChoiceChip(
+                                        label: Text(name),
+                                        selected: owner.speed == i,
+                                        onSelected: (_) {
+                                          owner.chooseSpeed(i);
+                                          update(() {});
+                                        },
+                                      ),
+                                  ],
+                                ),
+                                Text(
+                                  '步行 300 公尺約需 ${(300 / [60, 75, 90][owner.speed]).ceil()} 分鐘，已套用至後續規劃。',
+                                ),
+                              ],
                             ),
                           ),
                           const _SectionBand('顯示'),
@@ -794,7 +824,7 @@ class _RelayHome extends StatelessWidget {
       final selected = await _pickPlace(
         context,
         owner,
-        '設定$name',
+        '設定${_endpointLabel(name)}',
         point ?? owner.origin,
       );
       if (!context.mounted || selected == null) return;
@@ -820,8 +850,8 @@ class _RelayHome extends StatelessWidget {
       children: [
         _ReturnNotice(owner),
         _StationHeader(
-          title: '你每天怎麼通勤？',
-          detail: '填入住家和公司，搭搭虎會找出每一段都接得上的搭法。',
+          title: '你常去哪裡？',
+          detail: '設定起點與終點，快速出發。',
           below: Stack(
             children: [
               ColoredBox(
@@ -837,7 +867,7 @@ class _RelayHome extends StatelessWidget {
                     children: [
                       _ShortcutSettings(owner: owner, compact: true),
                       if (shortcuts['住家'] != null && shortcuts['公司'] != null)
-                        const Text('住家與公司相同，請選擇不同地點。'),
+                        const Text('起點與終點相同，請選擇不同地點。'),
                       const SizedBox(height: 10),
                       FilledButton.icon(
                         icon: const Icon(Icons.alt_route),
@@ -894,51 +924,4 @@ void _relayHelp(BuildContext context) {
         ),
       ),
   ]);
-}
-
-class _WalkSpeed extends StatefulWidget {
-  const _WalkSpeed({required this.initial});
-  final int initial;
-  @override
-  State<_WalkSpeed> createState() => _WalkSpeedState();
-}
-
-class _WalkSpeedState extends State<_WalkSpeed> {
-  late int speed = widget.initial;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('步行速度')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _PageHero('${[60, 75, 90][speed]} 公尺／分', '步行時間會影響轉乘緩衝與趕車估算'),
-          const _SectionBand('選擇步行速度'),
-          SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 0, label: Text('慢速 60')),
-              ButtonSegment(value: 1, label: Text('一般 75')),
-              ButtonSegment(value: 2, label: Text('快速 90')),
-            ],
-            selected: {speed},
-            onSelectionChanged: (v) => setState(() => speed = v.first),
-          ),
-          const SizedBox(height: 12),
-          _InfoStrip(
-            '步行 300 公尺約需 ${(300 / [60, 75, 90][speed]).ceil()} 分鐘。',
-            icon: Icons.directions_walk,
-          ),
-        ],
-      ),
-    ),
-    bottomNavigationBar: SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: FilledButton(
-          onPressed: () => Navigator.pop(context, speed),
-          child: const Text('儲存'),
-        ),
-      ),
-    ),
-  );
 }

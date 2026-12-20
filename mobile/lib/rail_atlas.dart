@@ -29,21 +29,7 @@ class _RailAtlasState extends State<_RailAtlas> {
     super.dispose();
   }
 
-  Color color(String service) {
-    if (service.startsWith('淡海')) return const Color(0xffb42c74);
-    if (service.startsWith('機場')) return const Color(0xff8549aa);
-    if (service.startsWith('安坑')) return const Color(0xff967533);
-    if (service.startsWith('臺鐵')) return const Color(0xff376089);
-    final first = service.split('-').first;
-    return switch (first) {
-      '淡水' || '北投' => const Color(0xffda2146),
-      '松山' || '七張' => const Color(0xff008659),
-      '動物園' => const Color(0xffad7332),
-      '南港展覽館' => const Color(0xff0070bd),
-      '南勢角' => const Color(0xffdb8213),
-      _ => const Color(0xffc1a200),
-    };
-  }
+  Color color(String service) => _lines[_lineId(service)]!.$2;
 
   void pick(String station) {
     final start = origin;
@@ -349,7 +335,6 @@ class _AllStationsState extends State<_AllStations> {
                         builder: (context, _) => CustomPaint(
                           size: size,
                           painter: _RailPainter(
-                            widget.color,
                             Theme.of(context).colorScheme,
                             widget.origin,
                             selected,
@@ -384,112 +369,4 @@ class _AllStationsState extends State<_AllStations> {
       ),
     ),
   );
-}
-
-class _RailPainter extends CustomPainter {
-  _RailPainter(this.color, this.scheme, this.origin, this.selected, this.zoom);
-  final Color Function(String) color;
-  final ColorScheme scheme;
-  final String? origin, selected;
-  final double zoom;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final points = {for (final n in railLayout.keys) n: _railPoint(size, n)};
-    final pen = Paint()..strokeCap = StrokeCap.round;
-    final labels = <String>{
-      ?selected,
-      ?origin,
-      '台北車站',
-      '板橋',
-      '淡水',
-      '南港展覽館',
-      '老街溪',
-      '新店',
-      '雙城',
-      '蘆洲',
-      '樹林',
-    };
-    final width = 2.6 / zoom.clamp(1, 3);
-    for (final line in railLines.entries) {
-      pen.color = color(line.key);
-      pen.strokeWidth = width;
-      for (var i = 1; i < line.value.length; i++) {
-        canvas.drawLine(
-          points[line.value[i - 1]]!,
-          points[line.value[i]]!,
-          pen,
-        );
-      }
-      labels.addAll([line.value.first, line.value.last]);
-    }
-    final occupied = <Rect>[];
-    for (final e in points.entries) {
-      final active = e.key == origin || e.key == selected;
-      final interchange = _codes[e.key]!.contains('/');
-      final radius =
-          (active
-              ? 7.0
-              : interchange
-              ? 4.0
-              : 3.0) /
-          zoom.clamp(1, 3);
-      canvas.drawCircle(
-        e.value,
-        radius,
-        pen..color = active ? scheme.primary : scheme.onSurface,
-      );
-      canvas.drawCircle(
-        e.value,
-        radius * .62,
-        pen..color = active ? scheme.tertiaryContainer : scheme.surface,
-      );
-      occupied.add(Rect.fromCircle(center: e.value, radius: radius));
-      if (interchange) labels.add(e.key);
-    }
-    if (zoom >= 1.5) labels.addAll(points.keys);
-    for (final name in labels) {
-      final point = points[name]!;
-      final label = TextPainter(
-        textDirection: TextDirection.ltr,
-        text: TextSpan(
-          text: name,
-          style: TextStyle(
-            color: scheme.onSurface,
-            fontSize: 12 / zoom,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      )..layout();
-      final gap = 5 / zoom.clamp(1, 3);
-      for (final delta in [
-        Offset(gap, -label.height / 2),
-        Offset(-label.width - gap, -label.height / 2),
-        Offset(-label.width / 2, gap),
-        Offset(-label.width / 2, -label.height - gap),
-      ]) {
-        final rect = (point + delta & label.size).inflate(1 / zoom);
-        if (!(Offset.zero & size).contains(rect.topLeft) ||
-            !(Offset.zero & size).contains(rect.bottomRight) ||
-            occupied.any(rect.overlaps)) {
-          continue;
-        }
-        occupied.add(rect);
-        canvas.drawRect(
-          rect,
-          pen..color = scheme.surface.withValues(alpha: .92),
-        );
-        label.paint(canvas, point + delta);
-        break;
-      }
-      label.dispose();
-    }
-  }
-
-  @override
-  bool shouldRepaint(_RailPainter old) =>
-      old.zoom != zoom ||
-      old.selected != selected ||
-      old.scheme != scheme ||
-      old.origin != origin;
 }

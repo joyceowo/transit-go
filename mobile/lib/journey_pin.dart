@@ -62,10 +62,10 @@ Future<bool> _pinSheet(
   bool demo,
 ) async {
   final old = owner.pins[key];
-  final to = readPair(key).last;
-  final home = owner.shortcuts['住家'];
-  final label =
-      old?['name'] ?? (home != null && samePoint(home, to) ? '回家' : '上班');
+  final label = old?['name'] ?? '常用行程';
+  final pair = readPair(key);
+  int? goal = owner.goalMinute(pair.first, pair.last);
+
   final days = <int>{
     ...(old?['days'] as List? ?? [1, 2, 3, 4, 5]).cast<int>(),
   };
@@ -126,8 +126,26 @@ Future<bool> _pinSheet(
                   onChanged: (v) => update(() => name = v.trim()),
                 ),
                 const SizedBox(height: 14),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('目標抵達時間'),
+                  subtitle: Text(goal == null ? '不設定' : _clockText(goal!)),
+                  onTap: () async {
+                    final value = await _chooseTime(ctx, goal ?? 540);
+                    if (ctx.mounted && value != null) {
+                      update(() => goal = value);
+                    }
+                  },
+                  trailing: goal == null
+                      ? const Icon(Icons.schedule)
+                      : IconButton(
+                          tooltip: '清除目標',
+                          onPressed: () => update(() => goal = null),
+                          icon: const Icon(Icons.close),
+                        ),
+                ),
                 const Text(
-                  '通勤日',
+                  '重複日期',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
@@ -183,7 +201,7 @@ Future<bool> _pinSheet(
                 ),
                 const SizedBox(height: 10),
                 for (final (id, title, note) in [
-                  ('leave', '出門提醒', '每個通勤日出門前 5 分鐘通知'),
+                  ('leave', '出門提醒', '每個選定日出門前 5 分鐘通知'),
                   ('missed', '接不上時立即通知', '詳情或導引中偵測到轉乘失敗時'),
                   ('stop', '前一站提醒', '每一段下車前震動'),
                 ]) ...[
@@ -226,6 +244,7 @@ Future<bool> _pinSheet(
                       ? null
                       : () => Navigator.pop(ctx, <String, dynamic>{
                           'name': name,
+                          'goal': goal,
                           'key': key,
                           'id':
                               old?['id'] ??

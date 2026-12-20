@@ -37,6 +37,39 @@ void main() {
   }
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('偏好和離線資料原位展開', (t) async {
+    final prefs = await SharedPreferences.getInstance();
+    await t.pumpWidget(GreenWay(prefs: prefs, query: previewQuery));
+    await t.pumpAndSettle();
+    await tap(t, find.text('我的'));
+    await t.scrollUntilVisible(
+      find.text('離線資料管理'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tap(t, find.text('離線資料管理'));
+    expect(find.text('已下載班表'), findsOneWidget);
+    await tap(t, find.text('偏好設定'));
+    await tap(t, find.text('步行速度'));
+    await tap(t, find.text('快速 90'));
+    expect(prefs.getInt('speed'), 2);
+    expect(find.text('偏好設定'), findsOneWidget);
+  });
+  testWidgets('整趟比較與分享預覽可取消，不改動原行程', (t) async {
+    final prefs = await SharedPreferences.getInstance();
+    await open(t, prefs, previewQuery, '捷運示範線');
+    await tap(t, find.text('其他路線'));
+    expect(find.text('選擇路線'), findsWidgets);
+    await tap(t, find.text('分享抵達時間'));
+    expect(find.byType(SelectableText), findsOneWidget);
+    final text = t.widget<SelectableText>(find.byType(SelectableText)).data!;
+    expect(text, contains('預計'));
+    expect(text, isNot(contains('臺北車站')));
+    await tap(t, find.text('取消'));
+    Navigator.pop(t.element(find.text('選擇路線').first));
+    await t.pumpAndSettle();
+    expect(find.text('直達，不需接力'), findsOneWidget);
+  });
   testWidgets('直達行程換班後套用 API 新時間，並保存釘選通勤日及提醒', (t) async {
     final prefs = await SharedPreferences.getInstance();
     final queries = <Json>[];
@@ -45,7 +78,7 @@ void main() {
       return previewQuery(path, body);
     }, '捷運示範線');
     expect(find.text('直達，不需接力'), findsOneWidget);
-    await tap(t, find.text('換一班'));
+    await tap(t, find.text('調整此段'));
     expect(queries.any((q) => q['depart'] != null), isTrue);
     final choices = find.byType(ListTile);
     await tap(t, choices.last);
@@ -141,8 +174,8 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await open(t, prefs, previewQuery, '三段接力示範 · 公車 → 臺鐵 → 捷運');
     expect(find.text('3 段都接得上'), findsOneWidget);
-    expect(find.text('換一班'), findsNWidgets(3));
-    await tap(t, find.text('換一班').at(1));
+    expect(find.text('調整此段'), findsNWidgets(3));
+    await tap(t, find.text('調整此段').at(1));
     expect(find.textContaining('第 2 段　換一班'), findsOneWidget);
     expect(find.text('趕不上'), findsOneWidget);
     expect(t.widget<ListTile>(find.byType(ListTile).first).enabled, isFalse);

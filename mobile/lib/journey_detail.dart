@@ -81,22 +81,17 @@ class _JourneyDetailState extends State<_JourneyDetail> {
   DateTime? get deadline {
     final at = _time(widget.request['arrival']);
     if (at != null) return at;
-    final work = widget.owner.widget.prefs?.getInt('workTime');
-
-    final company = widget.owner.shortcuts['公司'];
-    if (work == null ||
-        company == null ||
-        !samePoint(company, widget.destination)) {
-      return widget.demo ? _time(widget.initial.row['demoDeadline']) : null;
-    }
-    final local = widget.initial.start.add(const Duration(hours: 8));
-    return DateTime.utc(
-      local.year,
-      local.month,
-      local.day,
-      0,
-      work,
-    ).subtract(const Duration(hours: 8));
+    return widget.owner.goalFor(
+          widget.origin,
+          widget.destination,
+          plan.start,
+        ) ??
+        (widget.demo &&
+                widget.owner.pins[pairKey(widget.origin, widget.destination)]
+                        ?.containsKey('goal') !=
+                    true
+            ? _time(widget.initial.row['demoDeadline'])
+            : null);
   }
 
   @override
@@ -518,6 +513,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
     if (mounted && saved) setState(() {});
   }
 
+  void setBusy(bool v) => setState(() => busy = v);
   Future<void> share() async {
     final text = [
       if (widget.demo) '示範資料',
@@ -562,17 +558,29 @@ class _JourneyDetailState extends State<_JourneyDetail> {
       ],
     ),
     actions: [
-      if (direct)
-        IconButton(
-          tooltip: '釘選到首頁',
-          onPressed: pin,
-          icon: Icon(
-            widget.owner.saved.contains(key) ? Icons.star : Icons.star_border,
-          ),
-        ),
       IconButton(
-        tooltip: '分享行程',
+        tooltip: '分享完整行程',
         onPressed: share,
+        icon: const Icon(Icons.list_alt),
+      ),
+      IconButton(
+        tooltip: '釘選到首頁',
+        onPressed: pin,
+        icon: Icon(
+          widget.owner.saved.contains(key) ? Icons.star : Icons.star_border,
+        ),
+      ),
+      IconButton(
+        tooltip: '分享抵達時間',
+        onPressed: plan.end == null || stale || plan.issue >= 0
+            ? null
+            : () => _shareArrival(
+                context,
+                plan.end!,
+                deadline,
+                demo: widget.demo,
+              ),
+
         icon: const Icon(Icons.ios_share),
       ),
     ],
@@ -610,6 +618,8 @@ class _JourneyDetailState extends State<_JourneyDetail> {
         .replaceFirst(RegExp(r'^公車 +'), '');
     void walk(Json leg) => showSegment(leg);
     void startRide() => widget.owner.openRide(
+      tripKey: key,
+      goal: deadline,
       legs: plan.legs,
       demo: widget.demo,
       modes: (widget.request['modes'] as List).cast<String>(),
@@ -649,11 +659,23 @@ class _JourneyDetailState extends State<_JourneyDetail> {
             onSelected: (action) => action(),
             itemBuilder: (_) => [
               PopupMenuItem(value: share, child: const Text('分享行程')),
+              PopupMenuItem(value: compareTrips, child: const Text('其他路線')),
+              PopupMenuItem(
+                value: () => _shareArrival(
+                  context,
+                  plan.end!,
+                  deadline,
+                  demo: widget.demo,
+                ),
+                enabled: plan.end != null && !stale && !missed,
+                child: const Text('分享抵達時間'),
+              ),
               PopupMenuItem(
                 value: () => _openRouteGuide(context, plan.legs, widget.demo),
                 child: const Text('路線總覽'),
               ),
-              PopupMenuItem(value: () => choose(0), child: const Text('換一班')),
+              if (plan.rides.length == 1)
+                PopupMenuItem(value: () => choose(0), child: const Text('換一班')),
               PopupMenuItem(
                 value: startRide,
                 enabled: !stale && !missed && !unavailable,
@@ -1134,6 +1156,8 @@ class _JourneyDetailState extends State<_JourneyDetail> {
                       : stale
                       ? refresh
                       : () => widget.owner.openRide(
+                          tripKey: key,
+                          goal: deadline,
                           legs: plan.legs,
                           demo: widget.demo,
                           modes: (widget.request['modes'] as List)
@@ -1152,15 +1176,9 @@ class _JourneyDetailState extends State<_JourneyDetail> {
               const SizedBox(width: 10),
               FilledButton.tonalIcon(
                 style: _journeyButton(context, secondary: true),
-                onPressed: direct && canMap
-                    ? () => _openRouteGuide(context, plan.legs, widget.demo)
-                    : pin,
-                icon: Icon(
-                  direct && canMap
-                      ? Icons.map_outlined
-                      : Icons.push_pin_outlined,
-                ),
-                label: Text(direct && canMap ? '地圖' : '釘選'),
+                onPressed: busy ? null : compareTrips,
+                icon: const Icon(Icons.alt_route),
+                label: const Text('其他路線'),
               ),
             ],
           ),
@@ -1333,7 +1351,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
                           ),
                           onPressed: busy ? null : () => choose(i),
                           icon: const Icon(Icons.swap_vert, size: 17),
-                          label: const Text('換一班'),
+                          label: const Text('調整此段'),
                         ),
                       ],
                     ],
@@ -1446,9 +1464,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
           ),
         ),
         if (last) const Icon(Icons.outlined_flag),
-        if (first &&
-            at != null &&
-            at.difference(appNow()).inMinutes.abs() < 2)
+        if (first && at != null && at.difference(appNow()).inMinutes.abs() < 2)
           Text('現在', style: TextStyle(color: colors.primary)),
         if (exit)
           OutlinedButton.icon(

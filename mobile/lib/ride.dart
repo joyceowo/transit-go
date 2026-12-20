@@ -108,6 +108,8 @@ Json? decodeRide(String raw, DateTime now) {
 
 class _Ride extends StatefulWidget {
   const _Ride({
+    this.tripKey,
+    this.goal,
     required this.legs,
     required this.demo,
     required this.save,
@@ -117,6 +119,8 @@ class _Ride extends StatefulWidget {
     this.restored,
     this.reminders,
   });
+  final String? tripKey;
+  final DateTime? goal;
   final Json? restored, reminders;
   final ValueChanged<Json?> save;
   final List<Json> legs;
@@ -156,6 +160,8 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     if (done || token.isEmpty) return;
     widget.save({
       'version': 1,
+      if (widget.tripKey != null) 'tripKey': widget.tripKey,
+      if (widget.goal != null) 'goal': widget.goal!.toUtc().toIso8601String(),
       'savedAt': appNow().toUtc().toIso8601String(),
       'legs': [
         for (final l in legs) Map<String, dynamic>.of(l)..remove('footPath'),
@@ -863,6 +869,17 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                     Text(
                       "${taipei(plan['departure'])} 出發 → ${taipei(plan['arrival'])} 抵達",
                     ),
+                    if (_time(plan['arrival']) case final at?)
+                      TextButton.icon(
+                        onPressed: () => _shareArrival(
+                          context,
+                          at,
+                          widget.goal,
+                          demo: widget.demo,
+                        ),
+                        icon: const Icon(Icons.ios_share, size: 18),
+                        label: const Text('分享抵達時間'),
+                      ),
                     for (final check
                         in (plan['legChecks'] as List? ?? []).whereType<Json>())
                       Text(alternativeCheckLabel(plan, check)),
@@ -1274,7 +1291,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final expected = DateTime.tryParse(originalArrival ?? '');
+    final expected = widget.goal;
     final lateness = expected == null
         ? null
         : completedAt?.difference(expected).inMinutes;
@@ -1287,10 +1304,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     final departure = DateTime.tryParse(leg['depart'] ?? '');
     final boardingMinutes = departure == null
         ? null
-        : (departure.difference(appNow()).inSeconds / 60).ceil().clamp(
-            0,
-            1440,
-          );
+        : (departure.difference(appNow()).inSeconds / 60).ceil().clamp(0, 1440);
     final beforeFirstRide = !onboard && part == 0 && transfer;
     final firstArrival = beforeFirstRide
         ? DateTime.tryParse(leg['arrive'] ?? '')
@@ -1338,6 +1352,20 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
           fontWeight: FontWeight.bold,
         ),
         actions: [
+          if ((done ? completedAt : _time(legs.last['arrive'])) case final at?)
+            IconButton(
+              tooltip: '分享抵達時間',
+              onPressed: !done && (confirmedMiss || missedWhileWaiting)
+                  ? null
+                  : () => _shareArrival(
+                      context,
+                      at,
+                      widget.goal,
+                      done: done,
+                      demo: widget.demo,
+                    ),
+              icon: const Icon(Icons.ios_share),
+            ),
           if (token.isNotEmpty && !done)
             TextButton(
               onPressed: () {
@@ -1399,7 +1427,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                   status: _TransitStatus.tight,
                 ),
                 _InfoStrip(
-                  "${taipei(completedAt!.toIso8601String())} 抵達 · 比原訂晚 $lateness 分鐘",
+                  "${taipei(completedAt!.toIso8601String())} 抵達 · 比目標晚 $lateness 分鐘",
                   icon: Icons.flag,
                 ),
                 const SizedBox(height: 16),
@@ -1417,8 +1445,8 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                   detail: lateness == null
                       ? '行程完成'
                       : lateness == 0
-                      ? '於原訂時間內抵達'
-                      : '比原訂早 ${-lateness} 分鐘',
+                      ? '準時抵達'
+                      : '比目標早 ${-lateness} 分鐘',
                 ),
               for (final l in rides)
                 Card(
@@ -1443,6 +1471,20 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                 },
                 child: const Text('返回首頁'),
               ),
+              if (widget.tripKey case final key?)
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final owner = context
+                        .findAncestorStateOfType<_GreenWayState>()!;
+                    final pair = readPair(key);
+                    owner.stopRevision++;
+                    owner.route(pair.last, pair.first);
+                    owner.selectTab(0);
+                    Navigator.popUntil(context, (r) => r.isFirst);
+                  },
+                  icon: const Icon(Icons.swap_vert),
+                  label: const Text('規劃返程'),
+                ),
             ] else if (walking) ...[
               _CaptainPanel(
                 after.isEmpty ? '已在 $target 下車' : '已下車，最後走一小段',

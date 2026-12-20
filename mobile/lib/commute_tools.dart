@@ -120,7 +120,7 @@ class _ReturnNoticeState extends State<_ReturnNotice>
     return Card(
       child: ListTile(
         leading: const Icon(Icons.nights_stay_outlined),
-        title: const Text('返家倒數 · 自訂末班'),
+        title: const Text('末班倒數 · 自訂末班'),
         subtitle: Text(notice),
         trailing: const Icon(Icons.chevron_right),
         onTap: () async {
@@ -142,7 +142,7 @@ class _ReturnNoticeState extends State<_ReturnNotice>
 }
 
 enum CommuteSection {
-  time('設定上班時間', Icons.schedule),
+  time('設定目標抵達時間', Icons.schedule),
   pass('TPASS 月票試算', Icons.confirmation_number_outlined),
   schedule('離線時刻表與末班車', Icons.nights_stay_outlined);
 
@@ -485,7 +485,7 @@ class _CommuteToolsState extends State<CommuteTools>
     final now = appNow().toUtc().add(const Duration(hours: 8));
     final values = fares.map((c) => int.tryParse(c.text) ?? -1).toList();
     return Scaffold(
-      appBar: AppBar(title: Text(widget.section?.label ?? '通勤工具')),
+      appBar: AppBar(title: Text(widget.section?.label ?? '行程工具')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -496,7 +496,7 @@ class _CommuteToolsState extends State<CommuteTools>
                 elevation: 0,
                 child: ListTile(
                   leading: const Icon(Icons.alarm, color: teal),
-                  title: const Text('上班時間'),
+                  title: const Text('目標抵達時間'),
                   trailing: Text(work == null ? '尚未設定' : _clockText(work!)),
                   onTap: () async {
                     final n = await _chooseTime(context, work ?? 540);
@@ -507,11 +507,22 @@ class _CommuteToolsState extends State<CommuteTools>
                   },
                 ),
               ),
+              if (work != null)
+                TextButton(
+                  onPressed: () async {
+                    setState(() => work = null);
+                    await widget.prefs?.remove('workTime');
+                    if (Platform.isAndroid && mounted) {
+                      await widgetAction('workWidget');
+                    }
+                  },
+                  child: const Text('不設定抵達時間'),
+                ),
               if (Platform.isAndroid)
                 TextButton.icon(
                   onPressed: () => widgetAction('pinWidget'),
                   icon: const Icon(Icons.widgets),
-                  label: const Text('加入桌面小工具 · 顯示上班時間'),
+                  label: const Text('加入桌面小工具 · 顯示目標抵達時間'),
                 ),
             ],
             if (widget.section == CommuteSection.pass &&
@@ -521,8 +532,8 @@ class _CommuteToolsState extends State<CommuteTools>
               _PageHero(
                 'NT\$ ${(values[1] * values[2] - values[0]).abs()}',
                 values[1] * values[2] >= values[0]
-                    ? '照你的通勤，每月使用月票可省'
-                    : '照你的通勤，每月單買車票可省',
+                    ? '每月預估使用月票可省'
+                    : '每月預估單買車票可省',
               ),
             if (widget.section == null || widget.section == CommuteSection.pass)
               Card(
@@ -542,7 +553,7 @@ class _CommuteToolsState extends State<CommuteTools>
                           LengthLimitingTextInputFormatter(6),
                         ],
                         decoration: InputDecoration(
-                          labelText: ['月票價格', '每日來回車資', '預計通勤天數', '已搭乘等值車資'][i],
+                          labelText: ['月票價格', '每日來回車資', '每月往返天數', '已搭乘等值車資'][i],
                         ),
                         onChanged: (v) {
                           setState(() {});

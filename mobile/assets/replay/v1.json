@@ -27,7 +27,24 @@
     },
     "S07": {
       "title": "多路線",
-      "count": 4
+      "count": 4,
+      "railMock": {
+        "minute": 495,
+        "transferMinutes": 5,
+        "interval": {"R":5,"BL":5,"G":5,"O":8,"BR":4,"Y":6,"A":15,"K":10,"V":12,"T":15},
+        "segmentMinutes": {"A":4,"K":3,"V":3,"T":5},
+        "taipeiDepartures": {"R":[498,495],"BL":[498,497],"A":[501,501],"T":[502,503]},
+        "airportExpress": {"codes":["A1","A3","A8","A12","A13"],"minutes":[0,9,22,35,39],"at":500}
+      },
+      "connections": [
+        {"line":"公車 668","from":"中興路口","to":"南港","depart":501,"end":525,"walk":4,"meters":280,"kind":"bus"},
+        {"line":"公車 605","from":"汐止區公所","to":"南港","depart":504,"end":529,"walk":2,"meters":160,"kind":"bus"},
+        {"line":"公車 668","from":"中興路口","to":"南港","depart":506,"end":526,"walk":1,"meters":60,"kind":"bus"},
+        {"line":"公車 668","from":"汐止車站","to":"南港","depart":516,"end":535,"walk":2,"meters":120,"kind":"bus"},
+        {"line":"區間車 1142","from":"汐止","to":"南港","depart":511,"end":519,"walk":3,"meters":210,"kind":"rail"},
+        {"line":"區間快 4012","from":"汐止","to":"南港","depart":523,"end":530,"walk":3,"meters":210,"kind":"rail"},
+        {"line":"區間車 1146","from":"汐止","to":"南港","depart":532,"end":540,"walk":3,"meters":210,"kind":"rail"}
+      ]
     },
     "S08": {
       "title": "公車轉捷運",

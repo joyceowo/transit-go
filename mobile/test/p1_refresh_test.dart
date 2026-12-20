@@ -149,7 +149,7 @@ void main() {
         .onRefresh;
     await Future.wait([refresh(), refresh()]);
     expect(count, 1);
-    await t.tap(find.text('回家'));
+    await t.tap(find.text('返程'));
     await t.pump();
     expect(count, 2);
     pending.complete({'source': 'Tdx', 'candidates': <app.Json>[]});

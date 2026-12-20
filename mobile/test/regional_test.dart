@@ -199,7 +199,7 @@ void main() {
       await t.tap(find.text('路線'));
       await t.pumpAndSettle();
       final entry = find.text('整合路網 · 捷運、輕軌與公車');
-      await t.scrollUntilVisible(entry, 250);
+      await t.ensureVisible(entry);
       await t.tap(entry);
       await t.pumpAndSettle();
       await t.tap(find.text('機場捷運 · 普通車 A1–A9'));

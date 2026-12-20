@@ -84,6 +84,34 @@ Future<Json> previewQuery(String path, Json? body) async {
     final bus = path.startsWith('bus/');
     final tra = path.contains('/TRA/');
     final code = path.split('/').last;
+    final stationName = bus
+        ? null
+        : _codes.keys
+              .where((s) => _codes[s]!.split(RegExp(r'\s*/\s*')).contains(code))
+              .firstOrNull;
+    final lineId = tra ? 'T' : code.replaceAll(RegExp(r'[0-9].*'), '');
+    final terminals = <String>{};
+    if (stationName == null && !bus && code != 'ALL') {
+      throw FormatException('離線資料未收錄車站 $code');
+    }
+    if (stationName != null && !tra) {
+      for (final line in railLines.entries) {
+        if (_lineId(line.key) != lineId || !line.value.contains(stationName)) {
+          continue;
+        }
+        terminals.addAll([line.value.first, line.value.last]);
+      }
+      terminals.remove(stationName);
+    }
+    final mock = transitData.scenario?['railMock'];
+    final times = stationName == '台北車站'
+        ? mock?['taipeiDepartures']?[lineId]
+        : null;
+    final count = terminals.isEmpty ? 2 : terminals.length;
+    final rows = times is List && times.length < count ? times.length : count;
+    int eta(int d) => times == null
+        ? 180 + d * 120
+        : ((times[d] as int) - (mock['minute'] as int)) * 60;
     final places = switch (code) {
       '235' => ['西盛', '金陵女中', '西門市場'],
       '939' => ['三峽老街', '臺北大學正門', '市政府'],
@@ -92,7 +120,7 @@ Future<Json> previewQuery(String path, Json? body) async {
     return {
       'source': 'Demo',
       'stops': [
-        for (int d = 0; d < 2; d++)
+        for (int d = 0; d < rows; d++)
           if (bus)
             for (int i = 0; i < places.length; i++)
               {
@@ -105,14 +133,24 @@ Future<Json> previewQuery(String path, Json? body) async {
               }
           else
             {
-              'service': tra ? '區間 ${1142 + d}' : '捷運示範',
-              'name': '臺北車站',
+              'service': tra ? '區間 ${1142 + d}' : _lines[lineId]?.$1 ?? '捷運示範',
+              'name': stationName == null || stationName == '台北車站'
+                  ? '臺北車站'
+                  : stationName,
+              if (stationName != null) 'stationId': code,
+              if (tra) 'direction': d,
               'destination': tra
                   ? (d == 0 ? '基隆' : '樹林')
-                  : (d == 0 ? '方向一' : '方向二'),
-              'platform': '${d + 1}',
-              'etaSeconds': 180 + d * 120,
-              'scheduled': tra ? taipei(at(6 + d * 10)) : null,
+                  : terminals.isEmpty
+                  ? '方向待確認'
+                  : terminals.elementAt(d),
+              if (d < 2) 'platform': '${d + 1}',
+              'etaSeconds': eta(d),
+              'scheduled': tra
+                  ? taipei(
+                      at(times == null ? 6 + d * 10 : eta(d) ~/ 60 - d * 3),
+                    )
+                  : null,
               'delayMinutes': tra ? d * 3 : null,
               'updatedAt': at(0),
             },

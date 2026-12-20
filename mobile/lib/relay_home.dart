@@ -48,6 +48,7 @@ class _RelayBrand extends StatelessWidget {
 
 class _StationHeader extends StatelessWidget {
   const _StationHeader({
+    super.key,
     required this.title,
     required this.detail,
     this.time,
@@ -249,7 +250,7 @@ extension on _BoardState {
     final colors = Theme.of(context).colorScheme;
     final bar = owner.dark ? _relayDarkBar : teal;
     final demo = data?['source'] == 'Demo' || row?['demo'] == true;
-    final destinationName = returningHome ? '住家' : '公司';
+    final destinationName = destination['label'] as String;
 
     return RefreshIndicator(
       onRefresh: load,
@@ -270,8 +271,8 @@ extension on _BoardState {
                     runSpacing: 5,
                     children: [
                       for (final (home, name, icon) in const [
-                        (false, '上班', Icons.work_outline),
-                        (true, '回家', Icons.home_outlined),
+                        (false, '常用行程', Icons.route_outlined),
+                        (true, '返程', Icons.swap_vert),
                       ])
                         _RelayDirection(
                           icon: icon,
@@ -317,12 +318,11 @@ extension on _BoardState {
             ),
           ),
           _StationHeader(
+            key: data?['scenario'] == null
+                ? null
+                : ValueKey('relay-${data!['scenario']}'),
             time: arrival,
-            title: arrival == null
-                ? '我的接力'
-                : returningHome
-                ? '抵達住家'
-                : '抵達公司',
+            title: arrival == null ? '我的接力' : '抵達',
             detail: [
               if (expired) '資料延遲 · 請下拉更新',
               if (data != null && (expired || data?['fallback'] == true))
@@ -330,14 +330,19 @@ extension on _BoardState {
               if (row != null && error != null) error!,
               if (data?['fallback'] == true) '部分交通資料未更新',
               if (demo) '示範資料',
-              if (data?['scenarioTitle'] case final String title) title,
+              if (!expired)
+                if (_time(row?['arrival']) case final at?)
+                  _relative(
+                    at,
+                    owner.goalFor(
+                      origin,
+                      destination,
+                      _time(row?['departure']) ?? now,
+                    ),
+                  ),
               if (minutes != null) '全程 $minutes 分',
-              "${locatedRelay
-                  ? '目前位置'
-                  : returningHome
-                  ? '公司'
-                  : '住家'} → $destinationName",
-            ].join(' · '),
+              "${locatedRelay ? '目前位置' : origin['label']} → $destinationName",
+            ].where((s) => s.isNotEmpty).join(' · '),
             showMaster:
                 row != null &&
                 !expired &&
@@ -374,6 +379,12 @@ extension on _BoardState {
                         demo: demo,
                         onDetails: () => showJourney(candidate),
                         onStart: (legs) => owner.openRide(
+                          tripKey: pairKey(origin, destination),
+                          goal: owner.goalFor(
+                            origin,
+                            destination,
+                            _time(row['departure']) ?? appNow(),
+                          ),
                           legs: legs,
                           demo: demo,
                           reminders: owner.todayPin(
@@ -520,7 +531,7 @@ extension on _BoardState {
         builder: (context, refresh) => ListView(
           shrinkWrap: true,
           children: [
-            const ListTile(title: Text('換一班')),
+            const ListTile(title: Text('其他路線')),
             if (rows.length == 1)
               ListTile(
                 title: Text(
@@ -739,7 +750,7 @@ class _RelayJourney extends StatelessWidget {
         firstBus == null
             ? '依表定時間估算 · 最少緩衝 $smallest 分'
             : '已預留 $reserve 分 · ${smallest < 0 ? "還差 ${-smallest} 分" : "最少緩衝 $smallest 分"}',
-      _RelayStatus.missed => '請換一班或重新查詢',
+      _RelayStatus.missed => '請查看其他路線或重新查詢',
       _RelayStatus.unknown => '資料延遲 · 請下拉更新',
     };
     return Column(
@@ -1311,7 +1322,7 @@ class _RelayActions extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 10),
-        FilledButton.tonal(onPressed: onChange, child: const Text('換一班')),
+        FilledButton.tonal(onPressed: onChange, child: const Text('其他路線')),
       ],
     ),
   );

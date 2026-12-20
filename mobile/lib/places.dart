@@ -501,10 +501,12 @@ class _PlacePickerState extends State<_PlacePicker> {
               for (final e in widget.owner.shortcuts.entries)
                 ListTile(
                   leading: Icon(
-                    e.key == '住家' ? Icons.home_outlined : Icons.work_outline,
+                    e.key == '住家'
+                        ? Icons.trip_origin
+                        : Icons.location_on_outlined,
                     color: green,
                   ),
-                  title: Text(e.key),
+                  title: Text(_endpointLabel(e.key)),
                   subtitle: Text(e.value['label']),
                   onTap: () => Navigator.pop(context, e.value),
                 ),
@@ -700,7 +702,7 @@ Future<String?> _editPlaceName(BuildContext context, Json point) {
           initialValue: value,
           autofocus: true,
           maxLength: 40,
-          decoration: const InputDecoration(hintText: '例如公司北門'),
+          decoration: const InputDecoration(hintText: '例如圖書館'),
           onChanged: (text) => value = text,
           onFieldSubmitted: (_) => save(),
         ),
@@ -716,6 +718,8 @@ Future<String?> _editPlaceName(BuildContext context, Json point) {
   );
 }
 
+String _endpointLabel(String key) => key == '住家' ? '常用起點' : '常用終點';
+
 class _ShortcutSettings extends StatelessWidget {
   const _ShortcutSettings({required this.owner, this.compact = false});
   final _GreenWayState owner;
@@ -727,10 +731,10 @@ class _ShortcutSettings extends StatelessWidget {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: Icon(
-            name == '住家' ? Icons.home_outlined : Icons.work_outline,
+            name == '住家' ? Icons.trip_origin : Icons.location_on_outlined,
             color: teal,
           ),
-          title: Text(name),
+          title: Text(_endpointLabel(name)),
           subtitle: compact && owner.shortcuts[name] == null
               ? null
               : Text(
@@ -742,7 +746,7 @@ class _ShortcutSettings extends StatelessWidget {
             final p = await _pickPlace(
               context,
               owner,
-              '設定$name',
+              '設定${_endpointLabel(name)}',
               owner.shortcuts[name] ?? owner.origin,
             );
             if (context.mounted && p != null) owner.shortcut(name, p);
@@ -753,7 +757,7 @@ class _ShortcutSettings extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      tooltip: '編輯$name名稱',
+                      tooltip: '編輯${_endpointLabel(name)}名稱',
                       icon: const Icon(Icons.edit_outlined),
                       onPressed: () async {
                         final point = owner.shortcuts[name]!;
@@ -764,7 +768,7 @@ class _ShortcutSettings extends StatelessWidget {
                       },
                     ),
                     IconButton(
-                      tooltip: name == '住家' ? '回家' : '去公司',
+                      tooltip: '前往${owner.shortcuts[name]!['label']}',
                       icon: const Icon(Icons.directions, color: blue),
                       onPressed: () {
                         final p = owner.shortcuts[name]!;

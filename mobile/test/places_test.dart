@@ -76,7 +76,7 @@ void main() {
     expect(find.textContaining('25.03000'), findsNothing);
     expect(jsonDecode(prefs.getString('住家')!)['label'], '景安站');
     await tap(t, find.text('我的'));
-    await tap(t, find.byTooltip('編輯公司名稱'));
+    await tap(t, find.byTooltip('編輯常用終點名稱'));
     await t.enterText(find.byType(TextFormField), '公司北門');
     await tap(t, find.text('儲存'));
     final updated = prefs.getStringList('pairs')!.single;
@@ -283,27 +283,27 @@ void main() {
     await tap(t, find.byType(BackButton));
     await tap(t, find.text('找出我的接力'));
     for (final name in ['住家', '公司']) {
-      expect(find.text('設定$name'), findsOneWidget);
+      expect(find.text(name == '住家' ? '設定常用起點' : '設定常用終點'), findsOneWidget);
       await tap(t, find.text(name == '住家' ? '西門' : '南京復興'));
     }
-    expect(find.textContaining('住家 → 公司'), findsOneWidget);
+    expect(find.textContaining('西門 → 南京復興'), findsOneWidget);
     expect(find.text('開始導引'), findsOneWidget);
-    await tap(t, find.text('回家'));
+    await tap(t, find.text('返程'));
     expect(requested!['origin']['label'], '南京復興');
     expect(requested!['destination']['label'], '西門');
-    expect(find.textContaining('公司 → 住家'), findsOneWidget);
-    await tap(t, find.text('上班'));
-    await tap(t, find.text('換一班'));
+    expect(find.textContaining('南京復興 → 西門'), findsOneWidget);
+    await tap(t, find.text('常用行程'));
+    await tap(t, find.text('其他路線'));
     await tap(t, find.textContaining('抵達 · 公車'));
     expect(find.textContaining('全程 31 分'), findsOneWidget);
-    await tap(t, find.text('換一班'));
+    await tap(t, find.text('其他路線'));
     await tap(t, find.text('查看其他班次'));
     expect(find.text('南京復興'), findsWidgets);
     await tap(t, find.text('我的'));
-    await tap(t, find.byTooltip('去公司'));
+    await tap(t, find.byTooltip('前往南京復興'));
     expect(find.text('南京復興'), findsWidgets);
     await tap(t, find.text('我的'));
-    await tap(t, find.byTooltip('回家'));
+    await tap(t, find.byTooltip('前往西門'));
     expect(find.text('西門'), findsWidgets);
   });
   testWidgets('換一班依路線方向分組，展開可選其他站牌', (t) async {
@@ -340,7 +340,7 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    await tap(t, find.text('換一班'));
+    await tap(t, find.text('其他路線'));
     expect(find.textContaining('丙站 · 預估'), findsOneWidget);
     expect(find.textContaining('丁站 · 預估'), findsOneWidget);
     expect(find.textContaining('乙站 · 預估'), findsNothing);
@@ -417,7 +417,7 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(
-      find.textContaining('${taipei(at(37))} 抵達公司', findRichText: true),
+      find.text('${taipei(at(37))} 抵達', findRichText: true),
       findsOneWidget,
     );
     expect(find.text('3 段都接得上'), findsOneWidget);
@@ -503,7 +503,7 @@ void main() {
     expect(find.text('綠3 往區公所'), findsNWidgets(3));
     expect(find.byTooltip('步行地圖與導航'), findsNWidgets(2));
     expect(
-      find.textContaining('${taipei(at(19))} 抵達公司', findRichText: true),
+      find.text('${taipei(at(19))} 抵達', findRichText: true),
       findsOneWidget,
     );
     await tap(t, find.text('更多班次'));
@@ -512,7 +512,7 @@ void main() {
     await tap(t, find.text('趕時間 · 0 分'));
     expect(prefs.getInt('relayReserve'), 0);
     expect(
-      find.textContaining('${taipei(at(15))} 抵達公司', findRichText: true),
+      find.text('${taipei(at(15))} 抵達', findRichText: true),
       findsOneWidget,
     );
     await tap(t, find.text('綠3 往區公所').last);
@@ -523,7 +523,7 @@ void main() {
     expect(find.textContaining('已選 · 表定'), findsOneWidget);
     await tap(t, find.byTooltip('從目前位置出發'));
     expect(last!['origin']['lat'], 25.042);
-    await tap(t, find.text('回家'));
+    await tap(t, find.text('返程'));
     expect(last!['destination']['lat'], 25.04);
     expect(t.takeException(), isNull);
   });

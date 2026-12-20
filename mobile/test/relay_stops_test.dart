@@ -70,7 +70,7 @@ void main() {
         find.textContaining('$station  步行', findRichText: true),
         findsOneWidget,
       );
-      await tap(tester, find.text('換一班'));
+      await tap(tester, find.text('其他路線'));
       expect(find.textContaining('$station · 預估'), findsOneWidget);
       if (closer && arrival == null) {
         expect(find.textContaining('直線約 230 m · 最近站牌'), findsOneWidget);
@@ -86,7 +86,7 @@ void main() {
           find.textContaining('碧潭橋頭  步行', findRichText: true),
           findsOneWidget,
         );
-        await tap(tester, find.text('換一班'));
+        await tap(tester, find.text('其他路線'));
         expect(find.textContaining('碧潭橋頭 · 預估'), findsOneWidget);
       }
     });

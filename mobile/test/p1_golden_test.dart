@@ -56,6 +56,15 @@ void main() {
         find.byKey(key),
         matchesGoldenFile('goldens/relay_$id.png'),
       );
+      if (!dark) {
+        await tester.tap(find.text('路線').last);
+        await tester.pumpAndSettle();
+        expect(find.text('搜尋站名或站號'), findsOneWidget);
+        await expectLater(
+          find.byKey(key),
+          matchesGoldenFile('goldens/network.png'),
+        );
+      }
       await tester.pumpWidget(const SizedBox());
     }, skip: !available);
   }

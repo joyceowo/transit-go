@@ -582,6 +582,22 @@ class _RouteGuideState extends State<_RouteGuide> {
         children: [
           GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() {
+              final ratio = height / available;
+              fraction = ratio < .42
+                  ? 0.55
+                  : ratio < .7
+                  ? 0.80
+                  : .30;
+            }),
+            onVerticalDragEnd: (_) => setState(() {
+              final ratio = fraction ?? height / available;
+              fraction = ratio < .425
+                  ? 0.30
+                  : ratio < .675
+                  ? 0.55
+                  : .80;
+            }),
             onVerticalDragUpdate: (d) => setState(
               () => fraction = ((height - d.delta.dy) / available).clamp(
                 .30,

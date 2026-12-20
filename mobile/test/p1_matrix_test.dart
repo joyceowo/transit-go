@@ -60,7 +60,9 @@ void main() {
                   expect(find.byTooltip('什麼是接力？'), findsOneWidget);
                 } else {
                   expect(
-                    find.textContaining(scene['error'] ?? scene['title']),
+                    scene['error'] != null
+                        ? find.textContaining(scene['error'])
+                        : find.byKey(ValueKey('relay-$id')),
                     findsWidgets,
                     reason: id,
                   );

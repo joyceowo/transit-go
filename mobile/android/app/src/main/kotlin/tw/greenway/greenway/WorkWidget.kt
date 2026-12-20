@@ -12,7 +12,7 @@ import android.widget.RemoteViews
 class WorkWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val minutes = context.getSharedPreferences("work_widget", Context.MODE_PRIVATE).getInt("work", -1)
-        val text = if (minutes < 0) "設定上班時間" else "上班  %02d:%02d".format(minutes / 60, minutes % 60)
+        val text = if (minutes < 0) "設定抵達時間" else "目標抵達  %02d:%02d".format(minutes / 60, minutes % 60)
         val view = RemoteViews(context.packageName, R.layout.work_widget)
         view.setTextViewText(R.id.work_time, text)
         val intent = Intent(context, MainActivity::class.java).apply {
