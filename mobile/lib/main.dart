@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:ui' show FrameTiming;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kDebugMode;
 import 'package:flutter/services.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,6 +42,8 @@ part 'downloads.dart';
 part 'transit_directory.dart';
 part 'preview.dart';
 part 'transit_data.dart';
+part 'replay_catalog.dart';
+part 'debug_panel.dart';
 part 'relay_home.dart';
 part 'journey_ui.dart';
 part 'journey_detail.dart';
@@ -73,7 +75,7 @@ Future<void> main(List<String> args) async {
 
     WidgetsBinding.instance.addTimingsCallback(firstFrame);
   }
-  if (transitData.mode == DataMode.replay) {
+  if (!liveEnabled && transitData.mode == DataMode.replay) {
     try {
       final spec = await transitData.load();
       replayClock = ReplayClock(
@@ -87,6 +89,13 @@ Future<void> main(List<String> args) async {
       );
       return;
     }
+  }
+  if (!liveEnabled && const bool.fromEnvironment('STANDBY_AUDIT')) {
+    Timer.periodic(const Duration(minutes: 1), (_) {
+      debugPrint(
+        'StandbyAudit ${transitData.mode.name} ${jsonEncode(transitAudit.report)}',
+      );
+    });
   }
   final prefs = SharedPreferences.getInstance();
   if (Platform.isAndroid && args.contains('emptyPreferences')) {
@@ -499,6 +508,34 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
     widget.prefs?.setBool('dark', value);
   }
 
+  Future<void> openReplayPanel() async {
+    final result =
+        await showModalBottomSheet<(String, ReplayNetwork, ReplayClock)>(
+          context: navigator.currentState!.overlay!.context,
+          isScrollControlled: true,
+          builder: (_) => const _ReplayPanel(),
+        );
+    if (result == null || !mounted) return;
+    final (id, network, clock) = result;
+    final next = TransitData(DataMode.replay, id);
+    final spec = await next.load();
+    if (!mounted) return;
+    setState(() {
+      replayNetwork = network;
+      replayClock = clock;
+      transitData = next;
+      relayReturningHome = spec['home'] == true;
+      shortcuts.clear();
+      if (spec['fresh'] != true) {
+        shortcuts.addAll({
+          '住家': _BoardState.hubs[0],
+          '公司': _BoardState.hubs[1],
+        });
+      }
+      tab = 4;
+    });
+  }
+
   void refreshCommute() => setState(() {});
 
   void selectTab(int index) => setState(() => tab = index);
@@ -535,6 +572,9 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
               : const Color(0xffd7e3e5),
           surface: dark ? const Color(0xff0f2124) : Colors.white,
         );
+    final platformFont = Typography.material2021(
+      platform: defaultTargetPlatform,
+    ).black.bodyMedium?.fontFamily;
     return ThemeData(
       colorScheme: scheme,
       scaffoldBackgroundColor: dark
@@ -573,11 +613,13 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
       listTileTheme: ListTileThemeData(
         iconColor: scheme.primary,
         titleTextStyle: TextStyle(
+          fontFamily: platformFont,
           color: scheme.onSurface,
           fontSize: 16,
           fontWeight: FontWeight.w700,
         ),
         subtitleTextStyle: TextStyle(
+          fontFamily: platformFont,
           color: scheme.onSurfaceVariant,
           fontSize: 13,
         ),
@@ -625,6 +667,15 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
               ),
             ),
       actions: [
+        if (kDebugMode &&
+            !liveEnabled &&
+            widget.query == api &&
+            transitData.scenario != null)
+          IconButton(
+            tooltip: '離線測試面板',
+            onPressed: openReplayPanel,
+            icon: const Icon(Icons.science_outlined),
+          ),
         if (tab == 4 && !_hasRelayRoute(shortcuts))
           IconButton(
             tooltip: '什麼是接力？',
@@ -680,7 +731,10 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
         body: SafeArea(
           top: tab != 0,
           child: switch (tab) {
-            4 => _RelayHome(owner: this),
+            4 => KeyedSubtree(
+              key: ObjectKey(transitData),
+              child: _RelayHome(owner: this),
+            ),
             2 => NetworkPage(
               plan: plan,
               directories: preview ? null : directories,
@@ -752,7 +806,103 @@ class _Board extends StatefulWidget {
   State<_Board> createState() => _BoardState();
 }
 
-class _BoardState extends State<_Board> {
+int? refreshSeconds({
+  required bool idle,
+  required DateTime? next,
+  required DateTime now,
+  bool failed = false,
+  bool nearby = false,
+  bool activelyWaiting = false,
+}) {
+  final remaining = next?.difference(now).inSeconds;
+  final waiting = remaining != null && remaining >= 0 && remaining <= 300;
+  if (idle && !(activelyWaiting && waiting)) return null;
+  if (failed) return 60;
+  if (waiting || nearby || remaining != null && remaining <= 900) return 30;
+  return 60;
+}
+
+class _BoardState extends State<_Board> with WidgetsBindingObserver {
+  Timer? _idle;
+  bool _sleeping = false;
+  String? _pending;
+  int? _pendingVersion;
+  DateTime? _cooldown;
+
+  void _touch() {
+    final wake = _sleeping;
+    _sleeping = false;
+    _idle?.cancel();
+    _idle = Timer(const Duration(minutes: 3), () {
+      _sleeping = true;
+    });
+    if (wake) _resume();
+  }
+
+  bool get _visible =>
+      mounted &&
+      ModalRoute.of(context)?.isCurrent == true &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  void _resume() {
+    if (_visible &&
+        (widget.relay || allBoards) &&
+        !fetchingLater &&
+        !locatingRelay &&
+        !locating &&
+        (!allBoards || center != null && !favoritesOnly) &&
+        (stale ||
+            data == null ||
+            appNow().difference(receivedAt).inSeconds >= 30)) {
+      unawaited(load(background: true));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _sleeping = false;
+      _touch();
+      _resume();
+    }
+  }
+
+  void _scheduleRefresh(int id) {
+    var elapsed = 0;
+    relayRefresh = Timer.periodic(const Duration(seconds: 5), (tick) {
+      if (!mounted || id != version) {
+        tick.cancel();
+        return;
+      }
+      elapsed += 5;
+      if (!_visible ||
+          fetchingLater ||
+          locatingRelay ||
+          locating ||
+          (allBoards && favoritesOnly)) {
+        return;
+      }
+      final rows = (data?['candidates'] as List? ?? []).cast<Json>();
+      final next = rows.isEmpty
+          ? null
+          : _busOptions(
+              rows,
+              receivedAt,
+            ).where((b) => b.index == relayCandidate).firstOrNull?.depart;
+      final seconds = refreshSeconds(
+        idle: _sleeping,
+        next: next,
+        now: appNow(),
+        failed: error != null,
+        nearby: allBoards,
+        activelyWaiting: manualRelay,
+      );
+      if (seconds != null && elapsed >= seconds) {
+        unawaited(load(background: true));
+      }
+    });
+  }
+
   static const hubs = <Json>[
     {'label': '臺北車站', 'lat': 25.0458, 'lng': 121.5173},
     {'label': '台北101／世貿', 'lat': 25.0339, 'lng': 121.5645},
@@ -927,6 +1077,8 @@ class _BoardState extends State<_Board> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _touch();
     final target = widget.owner.pendingStop;
     allBoards =
         widget.bus &&
@@ -959,6 +1111,8 @@ class _BoardState extends State<_Board> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _idle?.cancel();
     relayRefresh?.cancel();
     stopSearch.dispose();
     timer?.cancel();
@@ -981,12 +1135,40 @@ class _BoardState extends State<_Board> {
   };
 
   Future<void> load({bool background = false, bool retry = false}) async {
+    if (!widget.bus && !widget.relay) {
+      widget.owner.route(origin, destination);
+      if (!showingResults) {
+        version++;
+        timer?.cancel();
+        relayRefresh?.cancel();
+        return;
+      }
+    }
     if (allBoards && center == null) return locateBoard();
+    // Only the one-shot Retry-After timer can issue a scheduled retry.
+    if (!retry && _cooldown?.isAfter(appNow()) == true) {
+      if (!background) {
+        setState(() {
+          data = null;
+          error = '查詢冷卻中，請稍後再試。';
+        });
+      }
+      return;
+    }
+    final key = jsonEncode(
+      allBoards
+          ? [center, radius]
+          : widget.bus
+          ? boardPath
+          : journeyRequest(),
+    );
+    if (_pending == key && _pendingVersion == version) return;
+    _pending = key;
+    _pendingVersion = version + 1;
     relayRefresh?.cancel();
     refreshingRelay = background;
     fetchingLater = false;
     laterFailed = false;
-    if (!widget.bus && !widget.relay) widget.owner.route(origin, destination);
     final id = ++version;
     timer?.cancel();
     setState(() {
@@ -998,9 +1180,9 @@ class _BoardState extends State<_Board> {
       }
       error = null;
     });
-    // Editing the planner form can change both endpoints before a single search.
-    if (!widget.bus && !widget.relay && !showingResults) return;
+
     void retryAfter(int seconds) {
+      if (seconds > 0) _cooldown = appNow().add(Duration(seconds: seconds));
       if (retry || widget.relay || allBoards || seconds < 1 || seconds > 90) {
         return;
       }
@@ -1052,10 +1234,7 @@ class _BoardState extends State<_Board> {
         data = result;
         stale = false;
       });
-      if (widget.relay) {
-        refreshingRelay = false;
-        unawaited(fetchLater(id, journeyRequest()));
-      }
+
       timer = Timer.periodic(const Duration(seconds: 5), (t) {
         if (!mounted) return;
         setState(
@@ -1076,29 +1255,11 @@ class _BoardState extends State<_Board> {
         setState(() => error = '無法取得交通資料，請確認 API 已啟動與網路連線。');
       }
     } finally {
-      if (mounted && id == version && allBoards) {
-        relayRefresh = Timer.periodic(const Duration(seconds: 30), (_) {
-          if (!favoritesOnly &&
-              ModalRoute.of(context)?.isCurrent == true &&
-              WidgetsBinding.instance.lifecycleState ==
-                  AppLifecycleState.resumed) {
-            load(background: true);
-          }
-        });
-      }
-      if (mounted && id == version && widget.relay) {
+      if (version == id && _pending == key) _pending = null;
+      if (mounted && id == version && (allBoards || widget.relay)) {
         refreshingRelay = false;
         if (error != null && background) setState(() => stale = true);
-        relayRefresh = Timer.periodic(const Duration(seconds: 30), (_) {
-          if (!fetchingLater &&
-              !refreshingRelay &&
-              !locatingRelay &&
-              ModalRoute.of(context)?.isCurrent == true &&
-              WidgetsBinding.instance.lifecycleState ==
-                  AppLifecycleState.resumed) {
-            load(background: true);
-          }
-        });
+        _scheduleRefresh(id);
       }
     }
   }
@@ -1949,7 +2110,12 @@ class _BoardState extends State<_Board> {
           )
           .toList();
     }
-    if (widget.relay) return relayDashboard(rows);
+    if (widget.relay) {
+      return Listener(
+        onPointerDown: (_) => _touch(),
+        child: relayDashboard(rows),
+      );
+    }
     if (!bus && !showingResults) {
       return Scaffold(appBar: widget.plannerBar, body: plannerForm());
     }
@@ -2258,6 +2424,9 @@ class _BoardState extends State<_Board> {
                       ? '示範資料 · 僅供功能驗證'
                       : stale
                       ? '資料延遲 · 請下拉更新'
+                      : result['cached'] == true ||
+                            rows.any((r) => r['status'] == 'CACHED')
+                      ? '快取資料 · ${taipei(result['fetched'] ?? receivedAt.toUtc().toIso8601String())} 取得'
                       : result['retryAfterSeconds'] != null
                       ? 'TDX 查詢額度暫時用完，部分資料待更新。'
                       : result['fallback'] == true
@@ -2332,7 +2501,7 @@ class _BoardState extends State<_Board> {
         ),
       ),
     );
-    if (bus) return content;
+    if (bus) return Listener(onPointerDown: (_) => _touch(), child: content);
     final key = pairKey(origin, destination);
     return Scaffold(
       appBar: AppBar(

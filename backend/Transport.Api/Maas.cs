@@ -39,11 +39,12 @@ public sealed class Maas(IFeed feed, TimeProvider clock)
         var now = clock.GetUtcNow();
         var queryTime = DateTimeOffset.FromUnixTimeSeconds(now.ToUnixTimeSeconds() / 60 * 60);
         var query = Query(req, speed, queryTime);
-        // Immediate searches share a rolling 60-second entry across minute boundaries.
+        // Arrival refreshes reuse a still-catchable schedule. Live boards and alerts remain independent.
         // Keep every other routing parameter, including the exact origin and destination.
-        var cacheKey = req.Depart == null && req.Arrival == null
+        var immediate = req.Depart == null && req.Arrival == null;
+        var cacheKey = immediate
             ? query[..query.LastIndexOf("&depart=", StringComparison.Ordinal)] : query;
-        var json = await Read(tdx, query, ct, cacheKey);
+        var json = await Read(tdx, query, ct, cacheKey, immediate ? req : null, speed);
         var plans = Parse(json, req, speed, clock.GetUtcNow());
         if (plans.Length != 0 || req.Depart is not { } departure ||
             json.GetProperty("data").GetProperty("routes").GetArrayLength() == 0)
@@ -56,22 +57,34 @@ public sealed class Maas(IFeed feed, TimeProvider clock)
         return Parse(later, req, speed, clock.GetUtcNow());
     }
 
-    async Task<JsonElement> Read(TdxFeed tdx, string query, CancellationToken ct, string? cacheKey = null)
+    sealed record Schedule(JsonElement Payload, DateTimeOffset Fetched, bool HadPlans);
+
+    async Task<JsonElement> Read(TdxFeed tdx, string query, CancellationToken ct, string? cacheKey = null,
+        JourneyRequest? request = null, int speed = 0)
     {
         var key = cacheKey ?? query;
         var gate = gates[(int)((uint)key.GetHashCode() % gates.Length)];
         await gate.WaitAsync(ct);
         try
         {
-            if (!cache.TryGetValue<JsonElement>(key, out var json))
+            var now = clock.GetUtcNow();
+            if (cache.TryGetValue<Schedule>(key, out var entry) && entry != null)
             {
-                if (tdx.RetrySeconds > 0)
-                    throw new HttpRequestException("MaaS deferred", null, System.Net.HttpStatusCode.TooManyRequests);
-                json = await tdx.Read(query, ct);
-                if (!json.TryGetProperty("data", out var d) || d.ValueKind != JsonValueKind.Object ||
-                    !d.TryGetProperty("routes", out var r) || r.ValueKind != JsonValueKind.Array) throw new InvalidDataException();
-                cache.Set(key, json, new MemoryCacheEntryOptions().SetSize(1).SetAbsoluteExpiration(TimeSpan.FromSeconds(60)));
+                var age = now - entry.Fetched;
+                // Negative results and explicit departures retain the original short TTL.
+                if (age < TimeSpan.FromMinutes(1) && (!entry.HadPlans || request == null) ||
+                    age < TimeSpan.FromMinutes(5) && request != null && entry.HadPlans &&
+                    Parse(entry.Payload, request, speed, now).Length > 0)
+                    return entry.Payload;
             }
+            if (tdx.RetrySeconds > 0)
+                throw new HttpRequestException("MaaS deferred", null, System.Net.HttpStatusCode.TooManyRequests);
+            var json = await tdx.Read(query, ct);
+            if (!json.TryGetProperty("data", out var d) || d.ValueKind != JsonValueKind.Object ||
+                !d.TryGetProperty("routes", out var r) || r.ValueKind != JsonValueKind.Array) throw new InvalidDataException();
+            var viable = request != null && Parse(json, request, speed, now).Length > 0;
+            cache.Set(key, new Schedule(json, now, viable),
+                new MemoryCacheEntryOptions().SetSize(1).SetAbsoluteExpiration(TimeSpan.FromMinutes(5)));
             return json;
         }
         finally { gate.Release(); }

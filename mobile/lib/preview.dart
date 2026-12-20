@@ -2,6 +2,7 @@ part of 'main.dart';
 
 // Opt-in examples only. No request, device location or real-time data is used.
 Future<Json> previewQuery(String path, Json? body) async {
+  if (liveEnabled) throw const FormatException('Live 不提供示範行程');
   final now = body?['depart'] is String
       ? DateTime.parse(
           body!['depart'],

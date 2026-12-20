@@ -325,6 +325,8 @@ extension on _BoardState {
                 : '抵達公司',
             detail: [
               if (expired) '資料延遲 · 請下拉更新',
+              if (data != null && (expired || data?['fallback'] == true))
+                '上次取得 ${taipei(receivedAt.toUtc().toIso8601String())}',
               if (row != null && error != null) error!,
               if (data?['fallback'] == true) '部分交通資料未更新',
               if (demo) '示範資料',
@@ -606,7 +608,10 @@ class _RelayDirection extends StatelessWidget {
             : const BorderSide(color: Colors.white38),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
         minimumSize: const Size(0, 35),
-        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     ),
   );

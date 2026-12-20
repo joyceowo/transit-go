@@ -15,6 +15,7 @@ class ReplayClock {
   final _elapsed = Stopwatch()..start();
   Duration _offset = Duration.zero;
   DateTime now() => start.add(_offset + _elapsed.elapsed);
+  bool get running => _elapsed.isRunning;
   void pause() => _elapsed.stop();
   void resume() => _elapsed.start();
   void advance(Duration by) => _offset += by;
@@ -56,10 +57,7 @@ class TransitAudit {
 }
 
 final transitAudit = TransitAudit();
-final transitData = TransitData(
-  DataMode.values.byName(dataModeName),
-  scenarioId,
-);
+var transitData = TransitData(DataMode.values.byName(dataModeName), scenarioId);
 
 Future<Json> api(String path, Json? body) => transitData.query(path, body);
 
@@ -73,10 +71,11 @@ class TransitData {
 
   Future<Json> _load() async {
     try {
-      final raw = await (bundle ?? rootBundle).loadString(
-        'assets/replay/v1.json',
-      );
-      final catalog = jsonDecode(raw) as Json;
+      if (liveEnabled) throw const FormatException('Live 不提供重播資料');
+      final catalog = bundle == null
+          ? replayCatalog
+          : jsonDecode(await bundle!.loadString('assets/replay/v1.json'))
+                as Json;
       if (catalog['version'] != 1 || catalog['scenarios'][id] == null) {
         throw FormatException('缺少重播情境 $id 或版本不符');
       }
@@ -108,6 +107,9 @@ class TransitData {
       debugPrint(
         'TransitAudit ${mode.name} ${jsonEncode(transitAudit.report)}',
       );
+    }
+    if (kDebugMode && mode == DataMode.replay) {
+      await replayNetwork.apply();
     }
     switch (mode) {
       case DataMode.live:

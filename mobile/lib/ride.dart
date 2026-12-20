@@ -670,7 +670,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     if (!force &&
         !firstMiss &&
         last != null &&
-        now.difference(last).inSeconds < 45) {
+        now.difference(last).inSeconds < (ready <= 180 ? 25 : 45)) {
       return;
     }
     final generation = transferVersion;

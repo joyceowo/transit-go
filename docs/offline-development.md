@@ -22,6 +22,10 @@ Android 一般開發包使用 .dev，Live 開發及快取回看共用 .devlive�
 
 ## 情境與時間
 
+Debug Replay 在頂端的實驗圖示開啟離線測試面板，可調整模擬時鐘、延遲兩秒、斷線或 429，並查看資料與授權計數。套用後回到接力首頁。面板只會切換本機情境。
+
+更新 assets/replay/v1.json 後，請在 mobile 執行 `dart tool/record_replay.dart --generate`，並一起提交 lib/replay_catalog.dart。正式 Live 建置會移除重播資料，原始 JSON 不放入 Flutter assets。詳見 [P1 驗收紀錄](p1-offline.md)。
+
 |代碼|依序對應|
 |---|---|
 |S01–S05|上班、回家、1 分鐘到站、5 分鐘到站、15 分鐘到站|

@@ -14,6 +14,8 @@ internal static class QuotaCheck
         try
         {
             await Daily(directory.FullName);
+            await SharedFailures(directory.FullName);
+            await DataPermission(directory.FullName);
             await Exercise(id => new TdxQuota(id, directory.FullName));
         }
         finally
@@ -81,6 +83,58 @@ internal static class QuotaCheck
         Console.WriteLine("PASS TDX authentication cooldown and recovery");
     }
 
+    static async Task SharedFailures(string directory)
+    {
+        foreach (var failure in new[] { 400, 401, 403, 500, 503, 0 })
+        {
+            var clock = new DayClock();
+            var server = new Handler { Failure = failure };
+            using var http = new HttpClient(server) { BaseAddress = new Uri("https://example.invalid/") };
+            TdxFeed Worker() => new(http, new ConfigurationBuilder().Build(), clock,
+                quota: new TdxQuota("offline-" + failure, directory));
+            async Task Reject()
+            {
+                try { await Worker().Read("api/basic/verify", default); }
+                catch (HttpRequestException) { return; }
+                throw new Exception("Expected circuit failure");
+            }
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Reject()));
+            if (server.Grants != 1) throw new Exception("Shared circuit allowed duplicate probes");
+            clock.Now = clock.Now.AddSeconds(failure < 500 && failure > 0 ? 60 : 10);
+            await Task.WhenAll(Reject(), Reject());
+            if (server.Grants != 2) throw new Exception("Probe was not exclusive");
+            server.Failure = null;
+            clock.Now = clock.Now.AddMinutes(2);
+            await Worker().Read("api/basic/verify", default);
+            if (server.Grants != 3 || server.Count != 1) throw new Exception("Circuit failed to recover");
+        }
+        Console.WriteLine("PASS isolated workers share authentication, 5xx, network backoff and exclusive probes");
+    }
+
+    static async Task DataPermission(string directory)
+    {
+        var clock = new DayClock();
+        var server = new Handler { DenyData = true };
+        using var http = new HttpClient(server) { BaseAddress = new Uri("https://example.invalid/") };
+        TdxFeed Worker() => new(http, new ConfigurationBuilder().Build(), clock,
+            quota: new TdxQuota("permission", directory));
+        var feed = Worker();
+        try { await feed.Read("restricted", default); throw new Exception("Expected data denial"); }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Forbidden) { }
+        server.DenyData = false;
+        clock.Now = clock.Now.AddSeconds(74);
+        try { await Worker().Read("restricted", default); throw new Exception("Ignored Retry-After"); }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.ServiceUnavailable) { }
+        if (server.Grants != 1 || server.Count != 1) throw new Exception("Repeated denied query or grant");
+        clock.Now = clock.Now.AddSeconds(1);
+        await feed.Read("restricted", default);
+        if (server.Grants != 1 || server.Count != 2) throw new Exception("Valid token was discarded");
+        clock.Now = clock.Now.AddHours(1);
+        await feed.Read("restricted", default);
+        if (server.Grants != 2 || server.Count != 3) throw new Exception("Expired token was reused");
+        Console.WriteLine("PASS data 403 preserves valid token, shared Retry-After boundary and token expiry");
+    }
+
     static async Task SharedReads()
     {
         var server = new Handler();
@@ -140,6 +194,8 @@ internal static class QuotaCheck
     {
         public int Count;
         public bool Throttle;
+        public bool DenyData;
+        public int? Failure;
         public bool RejectToken;
         public int Grants;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -147,11 +203,13 @@ internal static class QuotaCheck
             await Task.Delay(15, ct);
             var grant = request.Method == HttpMethod.Post;
             if (grant) Grants++;
+            if (Failure == 0) throw new HttpRequestException("Offline simulation");
+            if (Failure is int status) return new HttpResponseMessage((HttpStatusCode)status);
             if (grant && RejectToken) return new HttpResponseMessage(HttpStatusCode.BadRequest);
-            if (!grant && Interlocked.Increment(ref Count) > 0 && Throttle)
+            if (!grant && Interlocked.Increment(ref Count) > 0 && (Throttle || DenyData))
             {
                 Throttle = false;
-                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                var response = new HttpResponseMessage(DenyData ? HttpStatusCode.Forbidden : HttpStatusCode.TooManyRequests);
                 response.Headers.RetryAfter = new(TimeSpan.FromSeconds(75));
                 return response;
             }

@@ -42,6 +42,12 @@ public sealed class TdxQuota
         }
 
         public List<long> Sent { get; set; } = [];
+        // Persist only deadlines and codes. Bearer tokens remain process-local.
+        public long AuthUntil { get; set; }
+        public int AuthFailures { get; set; }
+        public int AuthStatus { get; set; }
+        public long UnavailableUntil { get; set; }
+        public int Failures { get; set; }
         public long BlockedUntil { get; set; }
         public long NextSend { get; set; }
         public long Reset { get; set; }

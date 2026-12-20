@@ -237,6 +237,23 @@ var recovered = (await maas.Get(request, 75, default)).Single();
 Check(recovered.Departure == request.Depart!.Value.AddMinutes(5) && handler.MaasReplies.Count == 0,
     "retry early MaaS results and enforce the original departure");
 
+// Validate schedule lifetime independently from live arrival refreshes.
+var scheduleClock = new ClockAt(request.Depart.Value);
+var immediateRequest = request with { Depart = null };
+var scheduleService = new Maas(tdx, scheduleClock);
+foreach (var minute in new[] { 3, 10 })
+    handler.MaasReplies.Enqueue(JsonSerializer.Serialize(new
+    {
+        data = new { routes = new[] { new { sections = new[] { Section("Bus", minute, minute + 10) } } } }
+    }));
+await scheduleService.Get(immediateRequest, 75, default);
+scheduleClock.Add(70);
+var reusable = await scheduleService.Get(immediateRequest, 75, default);
+Check(reusable.Length == 1 && handler.MaasReplies.Count == 1, "reuse catchable plan beyond an ETA refresh");
+scheduleClock.Add(120);
+var replacement = await scheduleService.Get(immediateRequest, 75, default);
+Check(replacement.Length == 1 && handler.MaasReplies.Count == 0, "replan after the cached departure");
+
 using var timetable = JsonDocument.Parse("""
     [{"RouteID":"BL-1","DestinationStationName":{"Zh_tw":"頂埔"},
       "ServiceDay":{"ServiceTag":"平日","Monday":true,"NationalHolidays":false},
@@ -610,6 +627,7 @@ sealed class Clock : TimeProvider
 
 sealed class ClockAt(DateTimeOffset now) : TimeProvider
 {
+    public void Add(int seconds) => now = now.AddSeconds(seconds);
     public override DateTimeOffset GetUtcNow() => now;
 }
 

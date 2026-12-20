@@ -58,6 +58,23 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
         Func<Task> save, CancellationToken ct)
     {
         var now = clock.GetUtcNow() + window.ClockOffset;
+        var grant = request.Method == HttpMethod.Post;
+        // The shared file/Redis lease covers the probe and its result.
+        if (window.AuthUntil > now.UtcTicks || window.UnavailableUntil > now.UtcTicks)
+        {
+            Interlocked.Increment(ref suppressed);
+            window.Record(now).Suppressed++;
+            await save();
+            if (window.AuthUntil > now.UtcTicks)
+                throw new TdxAuthenticationException((HttpStatusCode)window.AuthStatus);
+            throw new HttpRequestException("Upstream cooling down", null, HttpStatusCode.ServiceUnavailable);
+        }
+        void Backoff(DateTimeOffset earliest)
+        {
+            window.Failures = Math.Min(6, window.Failures + 1);
+            window.UnavailableUntil = Math.Max(earliest.UtcTicks,
+                now.AddSeconds(5 << (window.Failures - 1)).UtcTicks);
+        }
         var until = window.Deadline(now.UtcTicks, limit);
         Interlocked.Exchange(ref blockedUntilTicks, until - window.ClockOffset.Ticks);
         if (until > now.UtcTicks)
@@ -67,7 +84,6 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
             await save();
             throw new HttpRequestException("TDX cooldown", null, HttpStatusCode.TooManyRequests);
         }
-        var grant = request.Method == HttpMethod.Post;
         var wait = grant ? 0 : window.NextSend - now.UtcTicks;
         if (wait > 0) await Task.Delay(TimeSpan.FromTicks(Math.Min(wait, TimeSpan.TicksPerSecond)), ct);
         now = clock.GetUtcNow() + window.ClockOffset;
@@ -83,10 +99,33 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
         }
         await save();
         if (!grant) Interlocked.Increment(ref dataRequests);
-        var response = await http.SendAsync(request, ct);
+        HttpResponseMessage response;
+        try { response = await http.SendAsync(request, ct); }
+        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or TaskCanceledException)
+        {
+            now = clock.GetUtcNow() + window.ClockOffset;
+            Backoff(now);
+            await save();
+            throw;
+        }
         try
         {
             now = clock.GetUtcNow() + window.ClockOffset;
+            var hint = response.Headers.RetryAfter;
+            var earliest = hint?.Date ?? now.Add(hint?.Delta ?? TimeSpan.Zero);
+            if (grant && response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                window.AuthFailures = Math.Min(6, window.AuthFailures + 1);
+                window.AuthStatus = (int)response.StatusCode;
+                window.AuthUntil = Math.Max(earliest.UtcTicks, now.AddMinutes(1 << (window.AuthFailures - 1)).UtcTicks);
+            }
+            else if ((int)response.StatusCode >= 500 || response.StatusCode == HttpStatusCode.Forbidden)
+                Backoff(earliest);
+            else if (response.IsSuccessStatusCode)
+            {
+                if (grant) window.AuthFailures = 0;
+                window.Failures = 0;
+            }
             var throttled = response.StatusCode == HttpStatusCode.TooManyRequests;
             if (throttled)
             {
@@ -120,8 +159,6 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
 
     string? token;
     DateTimeOffset renew;
-    DateTimeOffset authRetryAt;
-    HttpStatusCode authFailure;
 
     async Task<string> Token(CancellationToken ct)
     {
@@ -129,7 +166,6 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
         try
         {
             if (token != null && clock.GetUtcNow() < renew) return token;
-            if (clock.GetUtcNow() < authRetryAt) throw new TdxAuthenticationException(authFailure);
             using var body = new FormUrlEncodedContent(new Dictionary<string, string>
             {
                 ["grant_type"] = "client_credentials",
@@ -140,10 +176,8 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
             using var response = await Send(request, ct);
             if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
-                authFailure = response.StatusCode;
-                authRetryAt = clock.GetUtcNow().AddMinutes(1);
                 logger?.LogWarning("TDX authentication failed. Check Tdx:ClientId and Tdx:ClientSecret.");
-                throw new TdxAuthenticationException(authFailure);
+                throw new TdxAuthenticationException(response.StatusCode);
             }
             response.EnsureSuccessStatusCode();
             var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);

@@ -497,6 +497,9 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
+    expect(find.text('綠3 往區公所'), findsOneWidget);
+    expect(last!['depart'], isNull);
+    await tap(t, find.text('查詢後續班次'));
     expect(find.text('綠3 往區公所'), findsNWidgets(3));
     expect(find.byTooltip('步行地圖與導航'), findsNWidgets(2));
     expect(

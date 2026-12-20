@@ -233,7 +233,9 @@ extension _RelayTimes on _BoardState {
   }
 
   Future<void> fetchLater(int id, Json request) async {
-    if (refreshingRelay ||
+    if (stale ||
+        _cooldown?.isAfter(appNow()) == true ||
+        refreshingRelay ||
         fetchingLater ||
         data?['candidates'] == null ||
         data?['source'] == 'Demo') {
@@ -293,6 +295,11 @@ extension _RelayTimes on _BoardState {
           data = {...data!, 'candidates': List<Json>.of(rows)};
           recommendBus(rows, buses, appNow());
         });
+      }
+    } on _QuotaDelay catch (e) {
+      if (mounted && id == version) {
+        _cooldown = appNow().add(Duration(seconds: e.seconds));
+        laterFailed = true;
       }
     } catch (_) {
       if (mounted && version == id) laterFailed = true;
@@ -476,6 +483,13 @@ extension _RelayTimes on _BoardState {
             TextButton(
               onPressed: () => fetchLater(version, journeyRequest()),
               child: const Text('後續班次查詢失敗，重試'),
+            )
+          else if (!expandedDepartures && buses.length < 3 && !demo)
+            TextButton(
+              onPressed: stale
+                  ? null
+                  : () => fetchLater(version, journeyRequest()),
+              child: const Text('查詢後續班次'),
             )
           else if (buses.length < (expandedDepartures ? 5 : 3))
             const Padding(
