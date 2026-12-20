@@ -37,7 +37,13 @@ class _JourneyDetailState extends State<_JourneyDetail> {
     timer = Timer.periodic(const Duration(seconds: 45), (_) {
       if (ModalRoute.of(context)?.isCurrent == true && !busy) {
         setState(() {});
-        if (plan.issue >= 0 && !alerted) {
+        if (!widget.demo &&
+            timer.tick % 3 == 0 &&
+            plan.row['liveBoard'] == true &&
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed) {
+          unawaited(refresh(automatic: true));
+        } else if (plan.issue >= 0 && !alerted) {
           unawaited(choose(plan.issue, recovery: true));
         } else if (plan.issue < 0) {
           unawaited(verifyConnections());
@@ -114,7 +120,11 @@ class _JourneyDetailState extends State<_JourneyDetail> {
     super.dispose();
   }
 
-  Future<List<_Plan>> fetch({DateTime? time, Json? from}) async {
+  Future<List<_Plan>> fetch({
+    DateTime? time,
+    Json? from,
+    void Function(Json)? onResponse,
+  }) async {
     final body = {...widget.request}
       ..remove('arrival')
       ..remove('depart');
@@ -128,6 +138,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
       throw const FormatException();
     }
     final stamp = _time(result['generatedAt']) ?? DateTime.now().toUtc();
+    onResponse?.call(result);
     final rows = [
       for (final row in (result['candidates'] as List).whereType<Json>())
         if (row['legs'] != null || row['boardingStop'] != null)
@@ -368,14 +379,86 @@ class _JourneyDetailState extends State<_JourneyDetail> {
     }
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool automatic = false}) async {
     if (busy) return;
     setState(() => busy = true);
     try {
+      Json? response;
+      final original = plan;
       final rows = await fetch(
+        onResponse: (value) => response = value,
         time: plan.row['liveBoard'] == true ? null : plan.start,
       );
-      if (!mounted) return;
+      if (!mounted || !identical(plan, original)) return;
+      final excluded = response?['excluded'];
+      final caution = response?['precaution']?[plan.row['candidateId']];
+      if (plan.row['liveBoard'] == true &&
+          excluded is Map &&
+          excluded.containsKey(plan.row['candidateId'])) {
+        pool
+          ..clear()
+          ..addAll(rows);
+        final next = rows
+            .where(
+              (p) =>
+                  p.issue < 0 &&
+                  (p.row['liveBoard'] != true ||
+                      [
+                        'CATCHABLE',
+                        'TIGHT',
+                      ].contains(p.row['catchability']?['status'])),
+            )
+            .firstOrNull;
+        final reason = excluded[plan.row['candidateId']];
+        final ended = reason is String && reason.contains('末班車已過');
+        if (next != null &&
+            (response?['uncheckedSystems'] as List?)?.isEmpty == true) {
+          adopt(next);
+          message('$reason，已改搭 ${next.row["routeTitle"]}');
+          return;
+        }
+        message('$reason，請確認替代方案');
+        if (caution != null) {
+          setState(() => busy = false);
+          return;
+        }
+        setState(() {
+          busy = false;
+          alerted = true;
+          plan = _Plan({
+            ...plan.row,
+            if (ended)
+              'catchability': <String, dynamic>{
+                'status': 'SERVICE_ENDED',
+                'note': '末班車已過',
+              },
+            'legs': [
+              for (final l in plan.legs)
+                if (_rideLeg(l))
+                  <String, dynamic>{
+                    ...l,
+                    'suspended': !ended,
+                    'missed': true,
+                    'serviceEnded': ended,
+                  }
+                else
+                  l,
+            ],
+          });
+        });
+        await showOptions(
+          _ChoiceList(
+            plan: plan,
+            index: 0,
+            options: rows.where((p) => p.issue < 0).toList(),
+            deadline: deadline,
+            recovery: true,
+            unavailable: true,
+          ),
+        );
+        return;
+      }
+      if (caution != null) message('$caution，請留意現場資訊');
       final same = rows
           .where(
             (p) =>
@@ -393,6 +476,10 @@ class _JourneyDetailState extends State<_JourneyDetail> {
           )
           .firstOrNull;
       if (same == null) {
+        if (automatic) {
+          reportLiveFailure();
+          return;
+        }
         setState(() => busy = false);
         await showOptions(
           _ChoiceList(
@@ -491,10 +578,247 @@ class _JourneyDetailState extends State<_JourneyDetail> {
     ],
   );
 
+  bool showIntermediate = false;
+
+  Future<void> showSegment(Json leg) async {
+    await _showSegment(context, leg, widget.demo, query: widget.query);
+    if (mounted && leg['footPath'] != null) setState(() {});
+  }
+
+  Widget directBusDetail() {
+    final colors = Theme.of(context).colorScheme;
+    final ride = plan.rides.single;
+    final before = plan.legs.first, after = plan.legs.last;
+    final stops = _points(ride);
+    final atStop = _time(
+      before['depart'],
+    )?.add(Duration(seconds: transferWalkSeconds(before)));
+    final departure = _time(ride['depart']);
+    final wait = stale || departure == null || atStop == null
+        ? null
+        : departure.difference(atStop).inMinutes;
+    final missed = plan.issue >= 0;
+    final unavailable = const {
+      'SKIPPED',
+      'SERVICE_ENDED',
+      'NO_SERVICE',
+    }.contains(plan.row['catchability']?['status']);
+    final route = ride['name']
+        .toString()
+        .split(' · ')
+        .first
+        .replaceFirst(RegExp(r'^公車 +'), '');
+    void walk(Json leg) => showSegment(leg);
+    void startRide() => widget.owner.openRide(
+      legs: plan.legs,
+      demo: widget.demo,
+      modes: (widget.request['modes'] as List).cast<String>(),
+      reminders: widget.owner.todayPin(key),
+    );
+    Widget path(Json leg) =>
+        TextButton(onPressed: () => walk(leg), child: const Text('看路線'));
+    void toggleStops() => setState(() => showIntermediate = !showIntermediate);
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '行程詳情',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: '釘選到首頁',
+            onPressed: pin,
+            icon: Icon(
+              widget.owner.saved.contains(key) ? Icons.star : Icons.star_border,
+            ),
+          ),
+          PopupMenuButton<VoidCallback>(
+            tooltip: '行程選項',
+            onSelected: (action) => action(),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: share, child: const Text('分享行程')),
+              PopupMenuItem(
+                value: () => _openRouteGuide(context, plan.legs, widget.demo),
+                child: const Text('路線總覽'),
+              ),
+              PopupMenuItem(value: () => choose(0), child: const Text('換一班')),
+              PopupMenuItem(
+                value: startRide,
+                enabled: !stale && !missed && !unavailable,
+                child: const Text('開始乘車'),
+              ),
+            ],
+          ),
+        ],
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: refresh,
+          child: ListView(
+            controller: scroll,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(14),
+            children: [
+              if (busy) const LinearProgressIndicator(),
+              if (widget.demo) const _InfoStrip('示範資料 · 不可用於搭乘'),
+              _LiveBusCard(
+                missed && !unavailable && before['footPath'] != null
+                    ? {
+                        ...plan.row,
+                        'catchability': <String, dynamic>{
+                          ...plan.row['catchability'],
+                          'status': 'MISSED',
+                          'note': '步行時間不足，請改搭其他班次',
+                        },
+                      }
+                    : plan.row,
+                stale,
+                null,
+                summary: true,
+              ),
+              _JourneyPanel([
+                Column(
+                  children: [
+                    _StationStep(
+                      widget.origin['label'],
+                      first: true,
+                      icon: Icons.directions_walk,
+                      description:
+                          "步行約 ${before['footPath']?['meters'] ?? before['meters']} m · ${(transferWalkSeconds(before) / 60).ceil()} 分",
+                      trailing: path(before),
+                    ),
+                    _StationStep(
+                      ride['from'],
+                      active: true,
+                      icon: Icons.directions_bus_outlined,
+                      description:
+                          "${_hm(atStop)} 抵達站牌${wait == null
+                              ? ''
+                              : wait < 0
+                              ? '，本班恐趕不上'
+                              : '，預計等候 $wait 分'}",
+                    ),
+                    _StationStep(
+                      '沿途站點',
+                      description: '搭乘$route',
+                      onTap: stops.length > 2 ? toggleStops : null,
+                      trailing: stops.length > 2
+                          ? TextButton(
+                              onPressed: toggleStops,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(showIntermediate ? '收合站序' : '展開站序'),
+                                  Icon(
+                                    showIntermediate
+                                        ? Icons.expand_less
+                                        : Icons.expand_more,
+                                    size: 17,
+                                  ),
+                                ],
+                              ),
+                            )
+                          : null,
+                    ),
+                    if (showIntermediate)
+                      for (final point
+                          in stops
+                              .skip(1)
+                              .take(stops.length > 2 ? stops.length - 2 : 0))
+                        _StationStep(_name(point, '未提供站名')),
+                    _StationStep(
+                      ride['to'],
+                      icon: Icons.flag,
+                      description:
+                          "下車後步行約 ${after['footPath']?['meters'] ?? after['meters']} m",
+                      trailing: path(after),
+                    ),
+                    _StationStep(
+                      widget.destination['label'],
+                      last: true,
+                      icon: Icons.flag,
+                      description: '目的地',
+                    ),
+                  ],
+                ),
+              ]),
+              const _InfoStrip('步行距離以直線估算。實際路程會受路口與出入口位置影響。', highlight: true),
+            ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: Material(
+        color: colors.surface,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: SizedBox(
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: busy
+                    ? null
+                    : stale
+                    ? refresh
+                    : unavailable
+                    ? () => Navigator.pop(context)
+                    : missed
+                    ? () => choose(0, recovery: true)
+                    : () => walk(before),
+                icon: Icon(
+                  stale
+                      ? Icons.refresh
+                      : unavailable
+                      ? Icons.arrow_back
+                      : missed
+                      ? Icons.swap_horiz
+                      : Icons.directions_walk,
+                ),
+                label: Text(
+                  stale
+                      ? '更新資料'
+                      : unavailable
+                      ? '返回查看其他路線'
+                      : missed
+                      ? '改接方案'
+                      : '開始步行導引',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final row = plan.row;
+    if (row['liveBoard'] == true &&
+        direct &&
+        plan.legs.length == 3 &&
+        plan.legs.first['mode'] == 'WALK' &&
+        plan.legs.last['mode'] == 'WALK') {
+      return directBusDetail();
+    }
     final issue = plan.issue;
     final walk = journeyWalk(row);
     final status = issue >= 0
@@ -660,11 +984,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
                                 direct &&
                                     plan.legs.first['mode'] == 'WALK' &&
                                     _points(plan.legs.first).length >= 2
-                                ? () => _showSegment(
-                                    context,
-                                    plan.legs.first,
-                                    widget.demo,
-                                  )
+                                ? () => showSegment(plan.legs.first)
                                 : null,
                             child: _RelayVerdict(
                               status: status,
@@ -867,11 +1187,12 @@ class _JourneyDetailState extends State<_JourneyDetail> {
                     : blue,
             };
       final start = _time(leg['depart']), end = _time(leg['arrive']);
-      final mins =
-          leg['minutes'] ??
-          (start == null || end == null
-              ? null
-              : (end.difference(start).inSeconds / 60).ceil());
+      final mins = walk && leg['footPath'] != null
+          ? (transferWalkSeconds(leg) / 60).ceil()
+          : leg['minutes'] ??
+                (start == null || end == null
+                    ? null
+                    : (end.difference(start).inSeconds / 60).ceil());
       final next = legs.skip(index + 1).where(_rideLeg).firstOrNull;
       final n = next == null ? -1 : plan.rides.indexOf(next);
       final count = leg['stops'];
@@ -906,9 +1227,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
           ? _time(options.elementAtOrNull(pos + 1)?.rides[i]['depart'])
           : null;
       yield InkWell(
-        onTap: stops.length < 2
-            ? null
-            : () => _showSegment(context, leg, widget.demo),
+        onTap: stops.length < 2 ? null : () => showSegment(leg),
         child: IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -953,10 +1272,15 @@ class _JourneyDetailState extends State<_JourneyDetail> {
                           Text(index == 0 ? '前往上車站' : '下車後步行'),
                         Text(
                           [
-                            (leg['meters'] ?? 0) > 0
-                                ? '步行 ${leg['meters']} m'
-                                : '站內步行',
-                            if (leg['straight'] == true) '直線估算',
+                            if (leg['footPath'] != null)
+                              "步道路網 ${leg['footPath']['meters']} m"
+                            else
+                              (leg['meters'] ?? 0) > 0
+                                  ? '步行 ${leg['meters']} m'
+                                  : '站內步行',
+                            if (leg['straight'] == true &&
+                                leg['footPath'] == null)
+                              '直線估算',
                             if ((leg['to'] ?? '').isNotEmpty &&
                                 leg['to'] != leg['from'])
                               '至 ${leg['to']}',

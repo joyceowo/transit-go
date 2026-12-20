@@ -1,8 +1,85 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:greenway/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('步道路網增加趕車時間，保留較長的站內表定時間', () {
+    expect(
+      transferWalkSeconds({
+        'minutes': 2,
+        'footPath': {'minutes': 6},
+      }),
+      360,
+    );
+    expect(
+      transferWalkSeconds({
+        'minutes': 8,
+        'footPath': {'minutes': 4},
+      }),
+      480,
+    );
+  });
+
+  testWidgets('下載、更新、離線讀取與移除官方班表', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    var calls = 0;
+    await t.pumpWidget(
+      GreenWay(
+        prefs: prefs,
+        query: (path, body) async {
+          if (!path.startsWith('official/')) return previewQuery(path, body);
+          calls++;
+          if (calls > 2) throw Exception('offline');
+          return {
+            'source': 'Tdx',
+            'rows': [
+              {
+                'time': calls == 1 ? '09:12' : '09:18',
+                'service': '區間 100',
+                'destination': '板橋',
+              },
+            ],
+          };
+        },
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> tap(Finder f) async {
+      await t.ensureVisible(f.first);
+      await t.tap(f.first);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.text('規劃'));
+    await tap(find.text('官方班表與票價'));
+    await tap(find.text('臺鐵'));
+    for (var i = 0; i < 2; i++) {
+      await tap(find.text('查詢班表'));
+      await tap(find.text('下載全日班表'));
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+    }
+    await tap(find.text('查詢班表'));
+    await tap(find.textContaining('查看 ').hitTestable());
+    expect(find.text('首班 09:18 · 末班 09:18'), findsOneWidget);
+    await t.tap(find.byTooltip('返回'));
+    await t.pumpAndSettle();
+    await tap(find.byTooltip('已下載班表'));
+    expect(find.textContaining('臺鐵 · 臺北'), findsOneWidget);
+    await tap(find.textContaining('臺鐵 · 臺北'));
+    expect(find.textContaining('09:18'), findsNWidgets(2));
+    expect(calls, 3);
+    await t.tap(find.byTooltip('返回'));
+    await t.pumpAndSettle();
+    await tap(find.byTooltip('移除下載'));
+    expect(find.text('尚未下載班表'), findsOneWidget);
+  });
   test('淡海共線與分岔站不會直穿兩支線', () {
     final route = regionalRoute('崁頂', '淡水漁人碼頭');
     expect(route.length, 2);
@@ -80,7 +157,7 @@ void main() {
     );
     await t.tap(find.text('安坑輕軌'));
     await t.pumpAndSettle();
-    final official = find.text('即時班次、首末班與票價');
+    final official = find.text('即時班次、首末班與票價').hitTestable();
     await t.scrollUntilVisible(official, 200);
     await t.tap(official);
     expect(selected, (4, 'K01', 'K09'));
@@ -107,7 +184,7 @@ void main() {
         );
         expect(
           find.bySemanticsLabel(
-            RegExp('$tab.*Tab ${index + 1} of 5', dotAll: true),
+            RegExp('$tab.*第 ${index + 1} 個分頁 .*共 5 個', dotAll: true),
           ),
           findsOneWidget,
         );
@@ -127,7 +204,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('機場捷運 · 普通車 A1–A9'));
       await t.pumpAndSettle();
-      final live = find.text('即時班次、首末班與票價');
+      final live = find.text('即時班次、首末班與票價').hitTestable();
       await t.scrollUntilVisible(live, 250);
       await t.tap(live);
       await t.pumpAndSettle();

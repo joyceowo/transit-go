@@ -52,7 +52,7 @@ void main() {
     expect(path, 'bus/Taipei/307/vehicles');
     expect(find.text('307 · 返程'), findsOneWidget);
     expect(find.text('此方向暫無有效車輛定位'), findsOneWidget);
-    await t.pageBack();
+    await t.tap(find.byTooltip('返回'));
     await t.pumpAndSettle();
     await tap('捷運');
     await tap('月臺與車廂擁擠度');

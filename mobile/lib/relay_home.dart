@@ -10,13 +10,26 @@ class _RelayBrand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
     children: [
       ClipRRect(
         borderRadius: BorderRadius.circular(7),
-        child: Image.asset('assets/mascot/app_icon.png', width: 28, height: 28),
+        child: Image.asset(
+          'assets/mascot/app_icon.png',
+          excludeFromSemantics: true,
+          width: 28,
+          height: 28,
+          cacheWidth: (28 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+        ),
       ),
       const SizedBox(width: 8),
-      const Text('搭搭虎', style: TextStyle(fontWeight: FontWeight.w900)),
+      Text(
+        '搭搭虎',
+        style: TextStyle(
+          fontWeight: FontWeight.w900,
+          fontSize: MediaQuery.sizeOf(context).width < 330 ? 18 : null,
+        ),
+      ),
       if (configured && location != null) ...[
         const SizedBox(width: 12),
         const Icon(Icons.location_on_outlined, size: 18),
@@ -40,6 +53,7 @@ class _StationHeader extends StatelessWidget {
     this.time,
     this.arrived = false,
     this.showMaster = true,
+    required this.below,
   });
 
   final String title;
@@ -47,6 +61,7 @@ class _StationHeader extends StatelessWidget {
   final String? time;
   final bool arrived;
   final bool showMaster;
+  final Widget below;
 
   @override
   Widget build(BuildContext context) {
@@ -54,80 +69,86 @@ class _StationHeader extends StatelessWidget {
     final background = arrived
         ? (dark ? const Color(0xff11341f) : const Color(0xffdff2e5))
         : (dark ? _relayDarkBar : teal);
-    return ColoredBox(
-      color: background,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 8, 14, 0),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (arrived)
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.check,
-                            size: 18,
-                            color: dark ? const Color(0xff66d08e) : green,
+    // Paint the lower panel first so its top edge runs behind the paws.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      verticalDirection: VerticalDirection.up,
+      children: [
+        below,
+        ColoredBox(
+          color: background,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 14, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (arrived)
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.check,
+                                size: 18,
+                                color: dark ? const Color(0xff66d08e) : green,
+                              ),
+                              const SizedBox(width: 4),
+                              const Flexible(
+                                child: Text(
+                                  '已抵達目的地',
+                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 4),
-                          const Flexible(
-                            child: Text(
-                              '已抵達目的地',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              if (time != null)
+                                TextSpan(
+                                  text: time,
+                                  style: const TextStyle(fontSize: 39),
+                                ),
+                              TextSpan(text: time == null ? title : ' $title'),
+                            ],
                           ),
-                        ],
-                      ),
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          if (time != null)
-                            TextSpan(
-                              text: time,
-                              style: const TextStyle(fontSize: 39),
-                            ),
-                          TextSpan(text: time == null ? title : ' $title'),
-                        ],
-                      ),
-                      style: TextStyle(
-                        fontSize: time == null ? 22 : 19,
-                        height: 1.2,
-                        fontWeight: FontWeight.w900,
-                        color: arrived
-                            ? Theme.of(context).colorScheme.onSurface
-                            : Colors.white,
-                      ),
+                          style: TextStyle(
+                            fontSize: time == null ? 22 : 19,
+                            height: 1.2,
+                            fontWeight: FontWeight.w900,
+                            color: arrived
+                                ? Theme.of(context).colorScheme.onSurface
+                                : Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          detail,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: arrived
+                                ? Theme.of(context).colorScheme.onSurfaceVariant
+                                : const Color(0xffddf3f3),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 5),
-                    Text(
-                      detail,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: arrived
-                            ? Theme.of(context).colorScheme.onSurfaceVariant
-                            : const Color(0xffddf3f3),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+                if (showMaster)
+                  _StationMaster(
+                    width: MediaQuery.sizeOf(context).width < 360 ? 76 : 98,
+                  ),
+              ],
             ),
-            if (showMaster)
-              Image.asset(
-                'assets/mascot/station_master.png',
-                width: MediaQuery.sizeOf(context).width < 360 ? 76 : 98,
-                fit: BoxFit.contain,
-                excludeFromSemantics: true,
-              ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -178,6 +199,8 @@ class _RelayNavigation extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (child.selectedIndex > 0)
+                    Spacer(flex: child.selectedIndex),
                   Expanded(
                     child: Center(
                       heightFactor: 1,
@@ -191,7 +214,8 @@ class _RelayNavigation extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const Spacer(flex: 4),
+                  if (child.selectedIndex < 4)
+                    Spacer(flex: 4 - child.selectedIndex),
                 ],
               ),
             ),
@@ -234,6 +258,7 @@ extension on _BoardState {
         padding: const EdgeInsets.only(bottom: 16),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
+          _ReturnNotice(owner),
           ColoredBox(
             color: bar,
             child: Padding(
@@ -301,6 +326,8 @@ extension on _BoardState {
                 : '抵達公司',
             detail: [
               if (expired) '資料延遲 · 請下拉更新',
+              if (row != null && error != null) error!,
+              if (data?['fallback'] == true) '部分交通資料未更新',
               if (demo) '示範資料',
               if (minutes != null) '全程 $minutes 分',
               "${locatedRelay
@@ -317,67 +344,69 @@ extension on _BoardState {
                   'TIGHT',
                   'MISSED',
                 }.contains(row['catchability']?['status']),
-          ),
-          Stack(
-            children: [
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 50,
-                child: ColoredBox(color: bar),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Material(
-                  elevation: 1,
-                  shadowColor: colors.outlineVariant,
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  clipBehavior: Clip.antiAlias,
-                  child: switch (row) {
-                    final Json candidate => _RelayJourney(
-                      row: candidate,
-                      firstBus: selectedBus,
-                      reserve: reserve,
-                      destinationName: destinationName,
-                      destinationLabel: destination['label'] as String,
-                      stale: expired,
-                      demo: demo,
-                      onDetails: () => showJourney(candidate),
-                      onStart: (legs) => owner.openRide(
-                        legs: legs,
-                        demo: demo,
-                        reminders: owner.todayPin(pairKey(origin, destination)),
-                      ),
-                      onChange: () => chooseRelay(rows),
-                      onRefresh: load,
-                    ),
-                    _ when error != null => ListTile(
-                      title: Text(error!),
-                      trailing: IconButton(
-                        tooltip: '重新載入',
-                        onPressed: load,
-                        icon: const Icon(Icons.refresh),
-                      ),
-                    ),
-                    _ when data == null => const Padding(
-                      padding: EdgeInsets.all(18),
-                      child: LinearProgressIndicator(),
-                    ),
-                    _ => _StatePanel(
-                      icon: Icons.alt_route,
-                      title: '查無符合條件的路線',
-                      detail: '可以調整起訖點、時間或運具再搜尋。',
-                      action: FilledButton.tonal(
-                        onPressed: () => owner.route(origin, destination),
-                        child: const Text('調整搜尋條件'),
-                      ),
-                    ),
-                  },
+            below: Stack(
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 50,
+                  child: ColoredBox(color: bar),
                 ),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Material(
+                    elevation: 1,
+                    shadowColor: colors.outlineVariant,
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    clipBehavior: Clip.antiAlias,
+                    child: switch (row) {
+                      final Json candidate => _RelayJourney(
+                        row: candidate,
+                        firstBus: selectedBus,
+                        reserve: reserve,
+                        destinationName: destinationName,
+                        destinationLabel: destination['label'] as String,
+                        stale: expired,
+                        demo: demo,
+                        onDetails: () => showJourney(candidate),
+                        onStart: (legs) => owner.openRide(
+                          legs: legs,
+                          demo: demo,
+                          reminders: owner.todayPin(
+                            pairKey(origin, destination),
+                          ),
+                        ),
+                        onChange: () => chooseRelay(rows),
+                        onRefresh: load,
+                      ),
+                      _ when error != null => ListTile(
+                        title: Text(error!),
+                        trailing: IconButton(
+                          tooltip: '重新載入',
+                          onPressed: load,
+                          icon: const Icon(Icons.refresh),
+                        ),
+                      ),
+                      _ when data == null => const Padding(
+                        padding: EdgeInsets.all(18),
+                        child: LinearProgressIndicator(),
+                      ),
+                      _ => _StatePanel(
+                        icon: Icons.alt_route,
+                        title: '查無符合條件的路線',
+                        detail: '可以調整起訖點、時間或運具再搜尋。',
+                        action: FilledButton.tonal(
+                          onPressed: () => owner.route(origin, destination),
+                          child: const Text('調整搜尋條件'),
+                        ),
+                      ),
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
           if (buses.isNotEmpty) departurePanel(buses, demo, now),
           if (owner.saved.isNotEmpty) ...[

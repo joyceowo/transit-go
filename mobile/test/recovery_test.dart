@@ -77,7 +77,7 @@ void main() {
       isNull,
     );
     expect(decodeRide('bad', DateTime.now()), isNull);
-    await t.pageBack();
+    await t.tap(find.byTooltip('返回'));
     await t.pumpAndSettle();
     expect(prefs.getString('activeRide'), isNotNull);
     await t.pumpWidget(const SizedBox());
@@ -90,6 +90,12 @@ void main() {
     expect(find.textContaining('第 2 / 2 段'), findsOneWidget);
     await tap('結束行程');
     expect(prefs.getString('activeRide'), isNull);
+    await t.pumpWidget(const SizedBox());
+    await prefs.setString('activeRide', raw);
+    await t.pumpWidget(GreenWay(prefs: prefs));
+    await t.pumpAndSettle();
+    expect(prefs.getString('activeRide'), isNull);
+    expect(find.textContaining('已復原上次行程'), findsNothing);
   });
   testWidgets('手動排除單一及所有電梯出口', (t) async {
     await t.pumpWidget(const GreenWay(query: previewQuery));

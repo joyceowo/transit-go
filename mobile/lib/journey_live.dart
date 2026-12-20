@@ -52,6 +52,7 @@ extension on _JourneyDetailState {
             'name': ride['name'],
             'headsign': ride['headsign'],
             'serviceNumber': ride['serviceNumber'],
+            'city': ride['city'],
             'departure': depart.toIso8601String(),
             'arrival': arrival.toIso8601String(),
             'board': point(board),
@@ -72,8 +73,14 @@ extension on _JourneyDetailState {
         if (DateTime.now().difference(checked).inSeconds > 90) continue;
         final basis = assessment['basis'];
         final suspended = basis == 'TDX_SUSPENDED';
+        if (suspended && response['suspensionDetail'] is String) {
+          message(response['suspensionDetail']);
+        }
         final live =
-            basis != null && basis != 'SCHEDULE' && assessment['live'] != null;
+            !suspended &&
+            basis != null &&
+            basis != 'SCHEDULE' &&
+            assessment['live'] != null;
         final effective = live
             ? _time(assessment['effectiveDeparture']) ?? depart
             : depart;
@@ -90,6 +97,7 @@ extension on _JourneyDetailState {
           'asOfNow': i == 0 && widget.request['depart'] == null,
           'delayMinutes': delta.inMinutes,
           'suspended': suspended,
+          'serviceEnded': basis == 'TDX_SERVICE_ENDED',
           'missed': assessment['status'] == 'MISSED',
           if (response['trainNo'] != null) 'trainNo': response['trainNo'],
         };
@@ -104,6 +112,32 @@ extension on _JourneyDetailState {
               .inMinutes;
         }
         updated = _Plan(row);
+        if (response['precaution'] case final String reason) {
+          message(reason);
+          final options = (response['candidates'] as List? ?? [])
+              .whereType<Json>()
+              .map(_Plan.new)
+              .where((tail) => tail.rides.isNotEmpty)
+              .map((tail) => updated.join(i, tail))
+              .where((p) => p.issue < 0)
+              .toList();
+          if (options.isNotEmpty &&
+              mounted &&
+              plan == original &&
+              !busy &&
+              ModalRoute.of(context)?.isCurrent == true) {
+            await showOptions(
+              _ChoiceList(
+                plan: updated,
+                index: i,
+                options: options,
+                deadline: deadline,
+                recovery: true,
+              ),
+            );
+            return;
+          }
+        }
         if (updated.issue == i) {
           final tails = (response['candidates'] as List? ?? [])
               .whereType<Json>()

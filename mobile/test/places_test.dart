@@ -3,9 +3,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:greenway/main.dart';
+import 'package:geocoding/geocoding.dart' as geo;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:maplibre_gl/maplibre_gl.dart' as maps;
+
 import 'map_stub.dart';
+
+import 'mascot_finder.dart';
 
 void main() {
   setUp(stubMapView);
@@ -15,6 +20,112 @@ void main() {
     await t.tap(f.first);
     await t.pumpAndSettle();
   }
+
+  test('優先採用地標，門牌數字須搭配路名', () {
+    expect(
+      placemarkName(const geo.Placemark(name: '景安站', street: '景平路486號')),
+      '景安站',
+    );
+    expect(
+      placemarkName(
+        const geo.Placemark(
+          name: '486',
+          locality: '中和區',
+          thoroughfare: '景平路',
+          subThoroughfare: '486',
+        ),
+      ),
+      '中和區景平路486號',
+    );
+    expect(
+      placemarkName(const geo.Placemark(name: '25.01000, 121.51111')),
+      isNull,
+    );
+  });
+
+  testWidgets('舊座標與收藏提醒一起改名，斷線仍可手動命名', (t) async {
+    final home = place('地圖 · 25.04000, 121.50000', 25.04, 121.5);
+    final work = place('地圖 · 25.03000, 121.56000', 25.03, 121.56);
+    final key = pairKey(home, work);
+    SharedPreferences.setMockInitialValues({
+      '住家': jsonEncode(home),
+      '公司': jsonEncode(work),
+      'pairs': [key],
+      'journeyPins': [
+        jsonEncode({
+          'key': key,
+          'name': '上班',
+          'days': [1],
+          'id': 1,
+          'leave': false,
+        }),
+      ],
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await t.pumpWidget(
+      GreenWay(
+        prefs: prefs,
+        query: previewQuery,
+        reverse: (lat, lng) async {
+          if (lat == 25.04) return '景安站';
+          throw StateError('offline');
+        },
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.textContaining('25.03000'), findsNothing);
+    expect(jsonDecode(prefs.getString('住家')!)['label'], '景安站');
+    await tap(t, find.text('我的'));
+    await tap(t, find.byTooltip('編輯公司名稱'));
+    await t.enterText(find.byType(TextFormField), '公司北門');
+    await tap(t, find.text('儲存'));
+    final updated = prefs.getStringList('pairs')!.single;
+    expect(readPair(updated).last, place('公司北門', 25.03, 121.56));
+    expect(
+      jsonDecode(prefs.getStringList('journeyPins')!.single)['key'],
+      updated,
+    );
+    expect(jsonDecode(prefs.getString('公司')!), readPair(updated).last);
+  });
+
+  testWidgets('地圖停留後反查，先前位置的回覆不能蓋掉新地標', (t) async {
+    final old = Completer<String?>();
+    final calls = <double>[];
+    await t.pumpWidget(
+      GreenWay(
+        query: previewQuery,
+        reverse: (lat, lng) async {
+          calls.add(lat);
+          if (lat == 25.04) return old.future;
+          return '景安站';
+        },
+      ),
+    );
+    await t.pumpAndSettle();
+    await tap(t, find.text('規劃'));
+    await tap(t, find.byTooltip('選擇終點'));
+    await tap(t, find.text('地圖選點'));
+    final map = t.widget<maps.MapLibreMap>(find.byType(maps.MapLibreMap));
+    void move(double lat) {
+      map.onCameraMove!(
+        maps.CameraPosition(target: maps.LatLng(lat, 121.52), zoom: 15),
+      );
+      map.onCameraIdle!();
+    }
+
+    move(25.01);
+    await t.pump(const Duration(milliseconds: 500));
+    expect(calls, isEmpty);
+    move(25.04);
+    await t.pump(const Duration(milliseconds: 810));
+    move(25.03);
+    await t.pump(const Duration(milliseconds: 810));
+    old.complete('原先地點');
+    await t.pumpAndSettle();
+    expect(calls, [25.04, 25.03]);
+    expect(find.text('景安站'), findsOneWidget);
+    expect(find.text('原先地點'), findsNothing);
+  });
 
   testWidgets('地圖搜尋可預覽車站和地址，確認後才套用座標', (t) async {
     Json? last;
@@ -36,7 +147,7 @@ void main() {
     await tap(t, find.text('地圖選點'));
     await t.enterText(find.byType(TextField), '臺北101');
     await t.pump();
-    await tap(t, find.widgetWithText(ListTile, '台北101／世貿'));
+    await tap(t, find.widgetWithText(ListTile, '台北101／世貿').last);
     expect(find.text('台北101／世貿'), findsOneWidget);
     await t.enterText(find.byType(TextField), '公園');
     await t.pump();
@@ -44,12 +155,40 @@ void main() {
     expect(find.text('區外'), findsNothing);
     await tap(t, find.text('測試公園'));
     expect(find.text('測試公園'), findsOneWidget);
-    expect(last!['destination']['lat'], isNot(25.05));
+    expect(last, isNull);
+    await tap(t, find.byTooltip('編輯地點名稱'));
+    await t.enterText(find.byType(TextFormField), '公園南門');
+    await tap(t, find.text('儲存'));
+    expect(find.text('公園南門'), findsOneWidget);
     await tap(t, find.text('確認此位置'));
+    expect(last, isNull);
+    await tap(t, find.text('搜尋路線'));
     expect(last!['destination']['lat'], 25.05);
     expect(last.toString(), isNot(contains('測試公園')));
   });
 
+  testWidgets('永久拒絕定位可開設定，離線仍能從內建車站選點', (t) async {
+    await t.pumpWidget(
+      GreenWay(
+        locate: () async => throw LocationIssue.blocked,
+        search: (_) async => throw StateError('offline'),
+        query: previewQuery,
+      ),
+    );
+    await t.pumpAndSettle();
+    await tap(t, find.text('規劃'));
+    await tap(t, find.byTooltip('選擇起點'));
+    await tap(t, find.text('目前位置'));
+    expect(find.text('開啟設定'), findsOneWidget);
+    await tap(t, find.text('地圖選點'));
+    await t.enterText(find.byType(TextField), '101');
+    await t.pump();
+    await tap(t, find.byTooltip('搜尋地址'));
+    await tap(t, find.widgetWithText(ListTile, '台北101／世貿').last);
+    await tap(t, find.text('確認此位置'));
+    expect(find.text('台北101／世貿'), findsOneWidget);
+    expect(find.text('搜尋路線'), findsOneWidget);
+  });
   testWidgets('拒絕定位仍可手選，起終點不重複', (t) async {
     Json? last;
     await t.pumpWidget(
@@ -67,6 +206,8 @@ void main() {
     await tap(t, find.text('目前位置'));
     expect(find.textContaining('未授權'), findsOneWidget);
     await tap(t, find.text('台北101／世貿'));
+    expect(last, isNull);
+    await tap(t, find.text('搜尋路線'));
     expect(last!['destination']['label'], '臺北車站');
     expect(last!['origin']['label'], '台北101／世貿');
   });
@@ -77,7 +218,8 @@ void main() {
     await t.pumpWidget(
       GreenWay(
         prefs: prefs,
-        locate: () async => place('定位測試', 25.02, 121.45),
+        locate: () async => place('目前位置', 25.02, 121.45),
+        reverse: (lat, lng) async => '定位測試',
         search: (q) async => [place(q, 25.05, 121.55)],
         query: (path, b) async {
           last = b;
@@ -89,23 +231,28 @@ void main() {
     await tap(t, find.text('規劃'));
     await tap(t, find.byTooltip('選擇起點'));
     await tap(t, find.text('目前位置'));
-    expect(last!['origin']['lat'], 25.0458);
+    expect(last, isNull);
     await tap(t, find.text('定位測試'));
     await tap(t, find.byTooltip('選擇終點'));
     await t.enterText(find.byType(TextField), '測試地址');
     await t.pump();
     await tap(t, find.byTooltip('搜尋地址'));
     await tap(t, find.text('測試地址').last);
+    expect(last, isNull);
+    await tap(t, find.text('搜尋路線'));
     expect(last!['origin']['lng'], 121.45);
     expect(last!['destination']['lat'], 25.05);
     expect(last.toString(), isNot(contains('測試地址')));
     expect(prefs.getStringList('pairs'), isNull);
+    await tap(t, find.byTooltip('修改搜尋條件'));
     await tap(t, find.byTooltip('收藏起訖點'));
     expect(
       readPair(prefs.getStringList('pairs')!.single).last['label'],
       '測試地址',
     );
     await tap(t, find.byTooltip('交換起訖點'));
+    expect(last!['origin']['lng'], 121.45);
+    await tap(t, find.text('搜尋路線'));
     expect(last!['origin']['lat'], 25.05);
   });
   testWidgets('住家、公司設定與回家捷徑', (t) async {
@@ -124,15 +271,15 @@ void main() {
     );
     await t.pumpAndSettle();
     const mark = AssetImage('assets/mascot/station_master.png');
-    expect(find.image(mark), findsOneWidget);
+    expect(resizedAsset(mark), findsOneWidget);
     expect(
-      find.image(const AssetImage('assets/mascot/app_icon.png')),
+      resizedAsset(const AssetImage('assets/mascot/app_icon.png')),
       findsOneWidget,
     );
     expect(find.byType(Image), findsNWidgets(2));
     await tap(t, find.byTooltip('什麼是接力？'));
     expect(find.text('接得上'), findsOneWidget);
-    expect(find.image(mark), findsOneWidget);
+    expect(resizedAsset(mark), findsOneWidget);
     await tap(t, find.byType(BackButton));
     await tap(t, find.text('找出我的接力'));
     for (final name in ['住家', '公司']) {
@@ -378,6 +525,77 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('斷網重開仍可看收藏站序，取消最後一站移除快取', (t) async {
+    final stop = jsonEncode({
+      'route': 'Taipei/307',
+      'direction': 0,
+      'pattern': '主線',
+      'uid': 'b',
+      'name': '臺北車站',
+    });
+    SharedPreferences.setMockInitialValues({
+      'stops': [stop],
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await saveStopSequence(prefs, jsonDecode(stop), {
+      'source': 'Tdx',
+      'stops': [
+        {
+          'direction': 0,
+          'seq': 2,
+          'pattern': '主線',
+          'stopUid': 'b',
+          'name': '臺北車站',
+          'etaSeconds': 120,
+        },
+        {
+          'direction': 0,
+          'seq': 1,
+          'pattern': '主線',
+          'stopUid': 'a',
+          'name': '西門',
+        },
+        {
+          'direction': 1,
+          'seq': 1,
+          'pattern': '主線',
+          'stopUid': 'c',
+          'name': '反向',
+        },
+        {
+          'direction': 0,
+          'seq': 2,
+          'pattern': '支線',
+          'stopUid': 'd',
+          'name': '另一支線',
+        },
+      ],
+    });
+    await prefs.reload();
+    final rows = readStopSequence(prefs, jsonDecode(stop))!['rows'] as List;
+    expect(rows.map((r) => r['name']), ['西門', '臺北車站']);
+    expect(rows.last.containsKey('etaSeconds'), isFalse);
+    await t.pumpWidget(
+      GreenWay(
+        prefs: prefs,
+        query: (path, body) async => throw Exception('offline'),
+      ),
+    );
+    await t.pumpAndSettle();
+    await tap(t, find.text('我的'));
+    await t.scrollUntilVisible(
+      find.text('我的收藏'),
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tap(t, find.text('我的收藏'));
+    await tap(t, find.byTooltip('離線站序'));
+    expect(find.textContaining('西門 → 臺北車站'), findsOneWidget);
+    await t.tap(find.byTooltip('返回'));
+    await t.pumpAndSettle();
+    await tap(t, find.byTooltip('移除站牌'));
+    expect(readStopSequence(prefs, jsonDecode(stop)), isNull);
+  });
   testWidgets('站牌搜尋、無結果及收藏回看', (t) async {
     await t.pumpWidget(const GreenWay(query: previewQuery));
     await t.pumpAndSettle();
@@ -422,7 +640,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('舊結果'), findsNothing);
     expect(find.textContaining('目前支援雙北周邊'), findsOneWidget);
-    await t.pageBack();
+    await t.tap(find.byTooltip('返回'));
     await t.pumpAndSettle();
     expect(find.text('台北101／世貿'), findsWidgets);
   });

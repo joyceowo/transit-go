@@ -1,0 +1,15 @@
+Ltw/greenway/greenway/MainActivity;
+HSPLtw/greenway/greenway/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLtw/greenway/greenway/MainActivity;->configureFlutterEngine(Lio/flutter/embedding/engine/FlutterEngine;)V
+Lio/flutter/embedding/android/FlutterActivity;
+HSPLio/flutter/embedding/android/FlutterActivity;->onCreate(Landroid/os/Bundle;)V
+Lio/flutter/embedding/engine/loader/FlutterLoader;
+HSPLio/flutter/embedding/engine/loader/FlutterLoader;->startInitialization(Landroid/content/Context;)V
+HSPLio/flutter/embedding/engine/loader/FlutterLoader;->ensureInitializationComplete(Landroid/content/Context;[Ljava/lang/String;)V
+Lio/flutter/embedding/engine/FlutterEngine;
+Ltw/greenway/greenway/TransitApplication;
+HSPLtw/greenway/greenway/TransitApplication;->onCreate()V
+HSPLtw/greenway/greenway/MainActivity;->getDartEntrypointArgs()Ljava/util/List;
+HSPLtw/greenway/greenway/MainActivity;->onFlutterUiDisplayed()V
+Lio/flutter/plugins/sharedpreferences/SharedPreferencesPlugin;
+Lcom/baseflow/geocoding/GeocodingPlugin;

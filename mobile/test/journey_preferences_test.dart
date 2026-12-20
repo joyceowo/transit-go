@@ -83,7 +83,7 @@ void main() {
     await tapLabel(t, '搜尋路線');
     expect(last!['sortBy'], 'LEAST_WALK');
     expect(last!['needElevator'], false);
-    expect(find.text('步行合計約 220 m'), findsOneWidget);
+    expect(find.text('220 m'), findsOneWidget);
     await tapLabel(t, '最快抵達');
     expect(last!['sortBy'], 'FASTEST');
     expect(find.textContaining('台北車站進站'), findsWidgets);

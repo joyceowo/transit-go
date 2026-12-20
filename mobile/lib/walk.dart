@@ -1,6 +1,7 @@
 part of 'main.dart';
 
 List<Json> _path(Json leg) =>
+    leg['busShape'] as List<Json>? ??
     leg['footPath']?['points'] as List<Json>? ??
     _points(leg).where(_located).toList();
 Json parseFootRoute(Json result, Json a, Json b) {
@@ -68,10 +69,17 @@ Future<Json> _routeWalk(Json a, Json b) async {
     ..connectionTimeout = const Duration(seconds: 6);
   String xy(Json p) =>
       "${p['lng'].toStringAsFixed(6)},${p['lat'].toStringAsFixed(6)}";
-  final uri = Uri.https(
-    'routing.openstreetmap.de',
-    '/routed-foot/route/v1/driving/${xy(a)};${xy(b)}',
-    {'overview': 'full', 'geometries': 'geojson', 'steps': 'true'},
+  final base = Uri.parse(_walkBase);
+  if (base.scheme != 'https' || base.userInfo.isNotEmpty || base.host.isEmpty) {
+    throw const FormatException();
+  }
+  final uri = base.replace(
+    path: "${base.path.replaceFirst(RegExp(r'/+$'), '')}/${xy(a)};${xy(b)}",
+    queryParameters: {
+      'overview': 'full',
+      'geometries': 'geojson',
+      'steps': 'true',
+    },
   );
   try {
     final req = await client.getUrl(uri);
@@ -115,6 +123,11 @@ class _Attribution extends StatelessWidget {
     ],
   );
 }
+
+const _walkBase = String.fromEnvironment(
+  'WALK_BASE',
+  defaultValue: 'https://routing.openstreetmap.de/routed-foot/route/v1/driving',
+);
 
 class _WalkPath extends StatefulWidget {
   const _WalkPath({required this.leg, required this.demo});
@@ -197,8 +210,8 @@ class _WalkPathState extends State<_WalkPath> {
           const Text('開啟後會將本段起訖座標交給 Google 地圖。'),
         ],
         if (path == null) ...[
-          const _InfoStrip(
-            '查詢路徑會將這段座標送至 FOSSGIS，服務會記錄請求。',
+          _InfoStrip(
+            '查詢路徑會將這段座標送至 ${Uri.tryParse(_walkBase)?.host ?? "步行服務"}，服務可能記錄請求。',
             icon: Icons.directions_walk,
           ),
           if (failed) const _InfoStrip('目前無法取得鄰近步道，請稍後重試或參考端點示意。'),

@@ -28,6 +28,7 @@ class CommuteReceiver : BroadcastReceiver() {
             val prefs = c.getSharedPreferences("commutes", Context.MODE_PRIVATE)
             if (pins != null) prefs.edit().putString("pins", JSONArray(pins).toString()).apply()
             val rows = JSONArray(prefs.getString("pins", "[]") ?: "[]")
+            if (pins == null && rows.length() == 0) return true
             val now = System.currentTimeMillis()
             var earliest = Long.MAX_VALUE
             val names = mutableListOf<String>()

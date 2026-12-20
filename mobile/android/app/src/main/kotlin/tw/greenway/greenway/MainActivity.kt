@@ -10,20 +10,133 @@ import android.content.pm.PackageManager
 import android.Manifest
 
 class MainActivity : FlutterActivity() {
+    private val createdAt = android.os.SystemClock.elapsedRealtime()
+    private fun startup(stage: String) {
+        val elapsed = android.os.SystemClock.elapsedRealtime() - createdAt
+        val processMs = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
+        android.util.Log.i("TransitStartup", "$stage elapsedMs=$elapsed processMs=$processMs")
+    }
+    private var restored = false
+    private var ready = false
+    private var queuedStop: String? = null
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        io.flutter.FlutterInjector.instance().flutterLoader().startInitialization(applicationContext)
+        getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
+        startup("loaderStarted")
+        if (savedInstanceState == null && intent.action == StopWidget.OPEN) {
+            queuedStop = StopWidget.selected(this)
+        }
+        super.onCreate(savedInstanceState)
+        startup("activityReady")
+    }
+
+    override fun getDartEntrypointArgs(): List<String> {
+        // Derive this hint locally. An external intent must never opt out of
+        // restoring a user's saved ride, settings or widget selection.
+        if (queuedStop != null || intent.action == StopWidget.OPEN) return emptyList()
+        // An existing file always takes the full restore path. Do not wait
+        // here for XML parsing or copy the entire offline cache on the UI
+        // thread. If disk persistence is pending, check in-memory values too.
+        val stored = java.io.File(applicationInfo.dataDir, "shared_prefs/FlutterSharedPreferences.xml")
+        val fresh = !stored.exists() &&
+            getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE).all.isEmpty()
+        startup("entryArgs")
+        return listOf(if (fresh) "emptyPreferences" else "restorePreferences")
+    }
+
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        if (restored) return
+        restored = true
+        startup("firstFrame")
+        // A new widget tap can arrive between entrypoint selection and Dart
+        // installing its handler. Flush only the latest unconsumed selection.
+        ready = true
+        queuedStop?.let { stop ->
+            queuedStop = null
+            sendStop(stop)
+        }
+        // No map or external link can be used before the first screen is drawn.
+        flutterEngine?.plugins?.apply {
+            add(org.maplibre.maplibregl.MapLibreMapsPlugin())
+            add(dev.fluttercommunity.plus.packageinfo.PackageInfoPlugin())
+            add(io.flutter.plugins.urllauncher.UrlLauncherPlugin())
+        }
+        startup("interactivePlugins")
+        window.decorView.post {
+            if (!isDestroyed) {
+                ReminderRestore.request(applicationContext)
+            }
+        }
+    }
+    private fun sendStop(stop: String) {
+        flutterEngine?.let {
+            MethodChannel(it.dartExecutor.binaryMessenger, "greenway/ride").invokeMethod("openStop", stop)
+        }
+    }
+
     private var pending: MethodChannel.Result? = null
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == StopWidget.OPEN) {
+            val stop = StopWidget.selected(this) ?: return
+            if (!ready) queuedStop = stop
+            else sendStop(stop)
+        }
         if(intent.action=="tw.greenway.RESUME_RIDE"){
             flutterEngine?.let { MethodChannel(it.dartExecutor.binaryMessenger,"greenway/ride").invokeMethod("resumeRide",null) }
         }
     }
     override fun configureFlutterEngine(engine: FlutterEngine) {
-        super.configureFlutterEngine(engine)
-        RideReceiver.restore(this)
-        CommuteReceiver.schedule(this)
+        // Replace eager registration. Keep this list in sync with the generated
+        // Android registrant (checked by startup_plugins_test.dart).
+        startup("engine software=${engine.renderer.isSoftwareRenderingEnabled}")
+        engine.plugins.add(io.flutter.plugins.sharedpreferences.SharedPreferencesPlugin())
+        engine.plugins.add(com.baseflow.geocoding.GeocodingPlugin())
+        startup("launchPlugins")
         MethodChannel(engine.dartExecutor.binaryMessenger, "greenway/ride").setMethodCallHandler { call, result ->
             when (call.method) {
+                "appVersion" -> {
+                    val info = packageManager.getPackageInfo(packageName, 0)
+                    val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+                    result.success("${info.versionName}（$code）")
+                }
+                "fontSettings" -> {
+                    result.success(runCatching {
+                        startActivity(Intent("android.settings.TEXT_READING_SETTINGS"))
+                    }.recoverCatching {
+                        startActivity(Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS))
+                    }.isSuccess)
+                }
+                "appSettings" -> {
+                    val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", packageName, null))
+                    result.success(runCatching { startActivity(intent) }.isSuccess)
+                }
+                "locationPlugin" -> {
+                    if (!engine.plugins.has(com.baseflow.geolocator.GeolocatorPlugin::class.java)) {
+                        engine.plugins.add(com.baseflow.geolocator.GeolocatorPlugin())
+                    }
+                    result.success(null)
+                }
+                "initialStop" -> {
+                    startup("dart")
+                    ready = true
+                    result.success(queuedStop)
+                    queuedStop = null
+                }
                 "workWidget", "pinWidget" -> result.success(WorkWidget.sync(this,call.arguments as? Int, call.method=="pinWidget"))
+                "pinStop" -> result.success(StopWidget.pin(this, call.arguments as Map<*, *>))
+                "lastAlerts" -> result.success(LastServiceReceiver.schedule(this,
+                    call.argument("rows"), cushion = call.argument("cushion"),
+                    minutes = call.argument("minutes")))
+                "offlineAcquire" -> result.success(OfflineJob.acquire())
+                "offlineRelease" -> {
+                    OfflineJob.release()
+                    result.success(true)
+                }
+                "offlineAuto" -> result.success(OfflineJob.configure(this, call.argument<Boolean>("enabled") == true))
                 "commutes" -> result.success(CommuteReceiver.schedule(this, call.argument("pins")))
                 "journeyNotice" -> result.success(RideReceiver.notice(this,
                     call.argument<String>("title") ?: "", call.argument<String>("body") ?: "", 721))
@@ -33,7 +146,26 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent.createChooser(send, "分享行程"))
                     result.success(true)
                 }
+                "refreshLastAlerts" -> {
+                    LastServiceReceiver.restore(this)
+                    result.success(RideReceiver.exact(this))
+                }
                 "exact" -> result.success(RideReceiver.exact(this))
+                "lastNotifications" -> result.success(RideReceiver.enabled(this))
+                "lastNotificationSettings" -> {
+                    val nm = getSystemService(NotificationManager::class.java)
+                    val settings = if (Build.VERSION.SDK_INT >= 26) {
+                        if (nm.areNotificationsEnabled()) {
+                            Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, RideReceiver.CHANNEL)
+                        } else Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    } else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:$packageName"))
+                    result.success(runCatching {
+                        startActivity(settings.putExtra("android.provider.extra.APP_PACKAGE", packageName))
+                        true
+                    }.getOrDefault(false))
+                }
                 "exactSettings" -> {
                     try {
                         if (Build.VERSION.SDK_INT >= 31) startActivity(Intent(
@@ -41,6 +173,7 @@ class MainActivity : FlutterActivity() {
                             android.net.Uri.parse("package:$packageName")))
                         result.success(true)
                     } catch (_: ActivityNotFoundException) { result.success(false) }
+                      catch (_: SecurityException) { result.success(false) }
                 }
                 "enable" -> {
                     if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -52,7 +185,18 @@ class MainActivity : FlutterActivity() {
                 }
                 "previewNotice" -> result.success(RideReceiver.notice(this,
                     call.argument<String>("title") ?: "", call.argument<String>("body") ?: ""))
-                "cancel" -> { RideReceiver.cancel(this); result.success(true) }
+                "watchTransfer" -> {
+                    val watch = Intent(this, TransferMonitor::class.java)
+                        .putExtra("payload", call.argument<String>("payload"))
+                    result.success(runCatching {
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(watch) else startService(watch)
+                    }.getOrNull() != null)
+                }
+                "cancel" -> {
+                    stopService(Intent(this, TransferMonitor::class.java))
+                    RideReceiver.cancel(this)
+                    result.success(true)
+                }
                 "schedule" -> {
                     val token = call.argument<String>("token")!!
                     val event = call.argument<List<Map<String, Any>>>("events")!!.firstOrNull()
@@ -64,9 +208,7 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 "skip" -> {
-                    val prefs=getSharedPreferences("ride", MODE_PRIVATE)
-                    if (prefs.getString("token", null)==call.argument<String>("token"))
-                        prefs.edit().putBoolean("sent"+call.argument<Int>("id"),true).apply()
+                    RideReceiver.skip(this, call.argument<String>("token"), call.argument<Int>("id")!!)
                     result.success(true)
                 }
                 else -> result.notImplemented()
@@ -84,16 +226,25 @@ class MainActivity : FlutterActivity() {
 
 class RideReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != null) {
-            restore(context)
-            return
-        }
-        if (System.currentTimeMillis() <= intent.getLongExtra("until",0))
-            post(context, intent.getStringExtra("token"), intent.getIntExtra("id",-1),
-                intent.getStringExtra("title") ?: return, intent.getStringExtra("body") ?: return)
+        // A queued broadcast can outlive a cancellation or a revised ETA.
+        restore(context)
     }
     companion object {
         const val CHANNEL = "ride_alerts"
+        // An awake process can deliver on time even if Android batches inexact
+        // alarms. Never hold a wake lock. AlarmManager remains the durable path.
+        private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        private var due: Runnable? = null
+        private fun clearTimer() {
+            due?.let { handler.removeCallbacks(it) }
+            due = null
+        }
+        fun skip(c: Context, token: String?, id: Int) {
+            val prefs = c.getSharedPreferences("ride", Context.MODE_PRIVATE)
+            if (token == null || prefs.getString("token", null) != token) return
+            prefs.edit().putBoolean("sent$id", true).apply()
+            if (id == 0) cancelAlarm(c, id)
+        }
         fun exact(c: Context) = Build.VERSION.SDK_INT < 31 ||
             c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
@@ -101,16 +252,22 @@ class RideReceiver : BroadcastReceiver() {
         fun schedule(c: Context, token: String, event: Map<String, Any>?): Boolean {
             val prefs = c.getSharedPreferences("ride", Context.MODE_PRIVATE)
             if (token == prefs.getString("token",null) && prefs.getBoolean("sent0",false)) return enabled(c)
-            cancel(c)
+            val sameRide = token == prefs.getString("token", null)
+            if (!sameRide) cancel(c)
             val edit = prefs.edit().putString("token",token).putInt("count",1)
             if (event != null) edit.putLong("time",(event["time"] as Number).toLong())
                 .putLong("until",(event["until"] as Number).toLong())
                 .putString("title",event["title"] as String).putString("body",event["body"] as String)
+            else {
+                edit.remove("time").remove("until").remove("title").remove("body")
+                cancelAlarm(c, 0)
+            }
             edit.apply()
             restore(c)
             return enabled(c)
         }
         fun restore(c: Context) {
+            clearTimer()
             val prefs=c.getSharedPreferences("ride",Context.MODE_PRIVATE)
             val token=prefs.getString("token",null) ?: return
             val until=prefs.getLong("until",0)
@@ -133,6 +290,10 @@ class RideReceiver : BroadcastReceiver() {
                 }
             } catch (_: SecurityException) { /* Permission can change between check and scheduling. */ }
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,time,op)
+            val app = c.applicationContext
+            due = Runnable { restore(app) }.also {
+                handler.postDelayed(it, (time - System.currentTimeMillis()).coerceAtLeast(0))
+            }
         }
         fun enabled(c: Context): Boolean {
             val nm = c.getSystemService(NotificationManager::class.java)
@@ -148,24 +309,29 @@ class RideReceiver : BroadcastReceiver() {
             val prefs=c.getSharedPreferences("ride",Context.MODE_PRIVATE)
             val count=prefs.getInt("count",0)
             prefs.edit().clear().apply()
-            repeat(count) { id ->
+            repeat(count) { id -> cancelAlarm(c, id) }
+            c.getSystemService(NotificationManager::class.java).cancel(718)
+            c.getSystemService(NotificationManager::class.java).cancel(722)
+        }
+        private fun cancelAlarm(c: Context, id: Int) {
+                if (id == 0) clearTimer()
                 PendingIntent.getBroadcast(c,id,Intent(c,RideReceiver::class.java),
                     PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)?.let {
                     c.getSystemService(AlarmManager::class.java).cancel(it)
                     it.cancel()
                 }
-            }
-            c.getSystemService(NotificationManager::class.java).cancel(718)
         }
         @Suppress("DEPRECATION")
-        fun notice(c: Context, title: String, body: String, id: Int = 719): Boolean {
+        fun notice(c: Context, title: String, body: String, id: Int = 719, silentUpdate: Boolean = false): Boolean {
             if (!enabled(c)) return false
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else Notification.Builder(c)
-            val open = PendingIntent.getActivity(c, 719, Intent(c, MainActivity::class.java)
+            val open = PendingIntent.getActivity(c, id, Intent(c, MainActivity::class.java)
+                .apply { if (id == 722) action = "tw.greenway.RESUME_RIDE" }
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
             val notice = builder.setSmallIcon(R.drawable.ic_relay_notification).setColor(0xff00777f.toInt())
                 .setContentTitle(if (id == 719) "示範 · $title" else title).setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
-                .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(open).build()
+                .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(open)
+                .setOnlyAlertOnce(silentUpdate).build()
             return try {
                 c.getSystemService(NotificationManager::class.java).notify(id, notice)
                 true
@@ -175,14 +341,18 @@ class RideReceiver : BroadcastReceiver() {
         fun post(c: Context, token: String?, id: Int, title: String, body: String) {
             val prefs=c.getSharedPreferences("ride", Context.MODE_PRIVATE)
             if (token == null || token != prefs.getString("token",null) || prefs.getBoolean("sent$id",false) || !enabled(c)) return
-            prefs.edit().putBoolean("sent$id",true).apply()
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c,CHANNEL) else Notification.Builder(c)
             val open=PendingIntent.getActivity(c,718,Intent(c,MainActivity::class.java).setAction("tw.greenway.RESUME_RIDE").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE)
             val notification=builder.setSmallIcon(R.drawable.ic_relay_notification).setColor(0xff00777f.toInt()).setContentTitle(title)
                 .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body)).setContentIntent(open)
                 .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).setPriority(Notification.PRIORITY_HIGH)
                 .setDefaults(Notification.DEFAULT_ALL).build()
-            try { c.getSystemService(NotificationManager::class.java).notify(718,notification) } catch (_: SecurityException) {}
+            try {
+                c.getSystemService(NotificationManager::class.java).notify(718,notification)
+                val sentAt = System.currentTimeMillis()
+                prefs.edit().putBoolean("sent$id",true).putLong("sentAt",sentAt).apply()
+                cancelAlarm(c, id)
+            } catch (_: SecurityException) {}
         }
     }
 }

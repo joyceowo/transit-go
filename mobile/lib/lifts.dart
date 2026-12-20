@@ -130,6 +130,30 @@ Future<List<Json>> _liftRows(String id) async {
   return rows;
 }
 
+Future<String> _updateLiftReports(Map<String, LiftReport> reports) async {
+  final day = DateTime.now().toUtc().add(const Duration(hours: 8));
+  List<Json>? notices, plans;
+  try {
+    notices = await _liftRows(_noticesId);
+  } catch (_) {}
+  try {
+    final id = liftMonthId(await _liftGet(Uri.parse(_schedulePage)), day);
+    if (id != null) plans = await _liftRows(id);
+  } catch (_) {}
+  final incomplete = notices == null || plans == null;
+  final previous = Map.of(reports);
+  reports.clear();
+  for (final n in _names) {
+    final r = liftReport(n, notices ?? [], plans ?? [], day);
+    if (incomplete && previous.containsKey(n)) {
+      r.blocked.addAll(previous[n]!.blocked);
+      r.uncertain = r.uncertain || previous[n]!.uncertain;
+    }
+    if (r.uncertain || r.blocked.isNotEmpty) reports[n] = r;
+  }
+  return '${day.toIso8601String().substring(5, 16).replaceAll("T", " ")} · ${notices == null ? "公告未知" : "已查公告"} · ${plans == null ? "保養未知" : "已查今日保養"}${incomplete && previous.isNotEmpty ? "，保留前次排除" : ""}\n異常或位置不明時避開該站轉乘。部分出口停用請查看車站。';
+}
+
 class _LiftPanel extends StatefulWidget {
   const _LiftPanel({required this.station, this.initial});
   final LiftReport? initial;

@@ -20,6 +20,16 @@ String _relative(DateTime? arrival, DateTime? target) {
   return delta == 0 ? '準時' : '${delta < 0 ? "早" : "晚"} ${delta.abs()} 分';
 }
 
+int transferWalkSeconds(Json leg) {
+  final start = _time(leg['depart']), end = _time(leg['arrive']);
+  final original = start != null && end != null
+      ? end.difference(start).inSeconds
+      : (leg['minutes'] as int? ?? 0) * 60;
+  final routed = (leg['footPath']?['minutes'] as int? ?? 0) * 60;
+  // Do not remove scheduled indoor transfer time for a shorter street route.
+  return routed > original ? routed : original;
+}
+
 class _Plan {
   _Plan(this.row);
   final Json row;
@@ -41,13 +51,7 @@ class _Plan {
   );
   int walkSeconds(int i) => before(i)
       .where((l) => l['mode'] == 'WALK')
-      .fold(
-        0,
-        (s, l) =>
-            s +
-            (_time(l['arrive'])?.difference(_time(l['depart'])!).inSeconds ??
-                (l['minutes'] as int) * 60),
-      );
+      .fold(0, (s, l) => s + transferWalkSeconds(l));
   int? margin(int i) {
     final at = i == 0 ? start : _time(rides[i - 1]['arrive'])!;
     final now = DateTime.now().toUtc();
@@ -69,6 +73,7 @@ class _Plan {
     orElse: () => -1,
   );
   String buffer(int i) {
+    if (rides[i]['serviceEnded'] == true) return '末班車已過';
     if (blocked(i)) return '停駛';
     final m = margin(i);
     if (m == null) return '時刻待確認';
@@ -151,7 +156,8 @@ _Plan _normalizePlan(
           : info['recommendedEtaMinutes'] * 60);
   final departure = eta == null
       ? null
-      : (_time(info['updatedAt']) ?? received).add(Duration(seconds: eta));
+      : (_time(info['calculatedAt']) ?? _time(info['updatedAt']) ?? received)
+            .add(Duration(seconds: eta));
   final duration = row['totalDurationMinutes'] as int?;
   final arrival = duration == null
       ? null
@@ -184,6 +190,11 @@ _Plan _normalizePlan(
       ),
       {
         'name': row['routeTitle'],
+        if (row['busRoute'] != null) ...{
+          'busRoute': row['busRoute'],
+          'pattern': row['pattern'],
+          'direction': row['direction'],
+        },
         'mode': row['badgeType'] == 'BUS_DIRECT' ? 'BUS' : 'METRO',
         'from': a['name'],
         'to': b['name'],
@@ -438,7 +449,8 @@ class _ChoiceListState extends State<_ChoiceList> {
                     ),
                   ),
                 if (widget.error != null) _InfoStrip(widget.error!),
-                if (widget.options.length <= (widget.recovery ? 0 : 1))
+                if (widget.error == null &&
+                    widget.options.length <= (widget.recovery ? 0 : 1))
                   const _InfoStrip('目前沒有其他可用班次，請稍後更新。'),
                 if (!widget.recovery)
                   Padding(

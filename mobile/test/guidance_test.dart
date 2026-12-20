@@ -131,11 +131,11 @@ void main() {
     expect(find.textContaining('Google'), findsNothing);
     final map = t.widget<MapLibreMap>(find.byType(MapLibreMap));
     expect(map.styleString, contains('line-dasharray'));
-    await t.pageBack();
+    await t.tap(find.byTooltip('返回'));
     await t.pumpAndSettle();
     await open(t, find.textContaining('7 站'));
     expect(find.text('中正紀念堂'), findsOneWidget);
-    await t.pageBack();
+    await t.tap(find.byTooltip('返回'));
     await t.pumpAndSettle();
     await open(t, find.textContaining('250 m'));
     expect(find.text('步行地圖'), findsOneWidget);
@@ -153,13 +153,16 @@ void main() {
     await open(t, find.text('規劃'));
     await open(t, find.text('搜尋路線'));
     await t.scrollUntilVisible(
-      find.text('逐站詳情與步行導引'),
+      find.text('查看沿途站點 ›'),
       250,
       scrollable: find.byType(Scrollable).first,
     );
-    await open(t, find.text('逐站詳情與步行導引'));
+    await open(t, find.text('查看沿途站點 ›'));
+    expect(find.text('預估進站'), findsOneWidget);
+    expect(find.text('中途站示範'), findsNothing);
+    await open(t, find.text('展開站序'));
     expect(find.text('中途站示範'), findsOneWidget);
-    await open(t, find.text('前往上車站'));
+    await open(t, find.text('開始步行導引'));
     expect(find.textContaining('直線估算'), findsOneWidget);
   });
 }

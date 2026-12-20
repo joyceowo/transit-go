@@ -2,10 +2,12 @@
 param(
     [switch]$CheckOnly,
     [switch]$Tdx,
+    [switch]$Demo,
     [switch]$ImportStops,
     [switch]$ConfigOnly
 )
 $ErrorActionPreference = 'Stop'
+if ($Demo -and ($Tdx -or $ImportStops)) { throw 'Demo cannot be combined with Tdx or ImportStops.' }
 Push-Location (Split-Path $PSScriptRoot -Parent)
 $previous = @{}
 foreach ($name in 'Path','ConnectionStrings__Postgres','ConnectionStrings__Redis','Provider','RefreshEnabled') {
@@ -43,19 +45,20 @@ try {
     Confirm-Exit 'Docker Desktop (restart Windows first if VirtualMachinePlatform is pending)'
     docker compose up -d --wait --wait-timeout 120
     Confirm-Exit 'PostGIS and Redis'
+    Get-Content -Raw database/003_station_sync.sql | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U greenway -d greenway
+    Confirm-Exit 'Station sync migration'
     $env:ConnectionStrings__Postgres = "Host=127.0.0.1;Port=55432;Database=greenway;Username=greenway;Password=$secret"
     $env:ConnectionStrings__Redis = '127.0.0.1:56379,abortConnect=false'
     $env:RefreshEnabled = 'false'
     dotnet run --project backend/Transport.Checks -- --infrastructure
     Confirm-Exit 'Integration checks'
     if ($ImportStops) {
-        if (!$Tdx) { throw 'Use -Tdx -ImportStops with the project TDX credentials.' }
         $env:Provider = 'Tdx'
         dotnet run --project backend/Transport.Api --launch-profile http -- --ImportStops=true
         Confirm-Exit 'TDX station import'
     }
     if (-not $CheckOnly) {
-        $env:Provider = if ($Tdx) { 'Tdx' } else { 'Demo' }
+        $env:Provider = if ($Demo) { 'Demo' } else { 'Tdx' }
         dotnet run --project backend/Transport.Api --launch-profile http
         Confirm-Exit 'Transport API'
     }

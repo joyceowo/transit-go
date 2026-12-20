@@ -58,7 +58,12 @@ Future<void> _link(BuildContext context, Uri uri) async {
   }
 }
 
-Future<void> _showSegment(BuildContext context, Json leg, bool demo) {
+Future<void> _showSegment(
+  BuildContext context,
+  Json leg,
+  bool demo, {
+  Query query = api,
+}) {
   final pts = _points(leg), walk = leg['mode'] == 'WALK';
   final a = pts.first, b = pts.last;
   final valid = _located(a) && _located(b);
@@ -93,7 +98,22 @@ Future<void> _showSegment(BuildContext context, Json leg, bool demo) {
           ),
         ),
     ],
-    if (valid && !walk)
+    if (valid &&
+        !demo &&
+        leg['mode'] == 'BUS' &&
+        leg['busRoute'] is String &&
+        leg['pattern'] is String &&
+        leg['direction'] is int)
+      _BusMapButton(
+        query: query,
+        path: 'bus/${_busPath(leg['busRoute'])}',
+        pattern: leg['pattern'],
+        direction: leg['direction'],
+        name: leg['name'],
+        stops: pts,
+        segment: true,
+      )
+    else if (valid && !walk)
       FilledButton.icon(
         onPressed: () => _map(context, [leg], '乘車路段', demo),
         icon: const Icon(Icons.map_outlined),
@@ -377,7 +397,11 @@ void _map(BuildContext context, List<Json> legs, String title, bool demo) {
                 ),
               ),
               _InfoStrip(
-                routed ? '藍線為站序 · 綠線為步道路網 · 虛線為示意' : '實線依站序連線 · 虛線步行 · 非實際路徑',
+                routes.any((leg) => leg['busShape'] != null)
+                    ? 'TDX 公車路線線型 · 圓點為站牌，臨時改道請看公告。'
+                    : routed
+                    ? '藍線為站序 · 綠線為步道路網 · 虛線為示意'
+                    : '實線依站序連線 · 虛線步行 · 非實際路徑',
               ),
               if (routed) const _Attribution(),
               TextButton(
@@ -391,4 +415,117 @@ void _map(BuildContext context, List<Json> legs, String title, bool demo) {
       ),
     ),
   );
+}
+
+class _BusMapButton extends StatefulWidget {
+  const _BusMapButton({
+    super.key,
+    required this.query,
+    required this.path,
+    required this.pattern,
+    required this.direction,
+    required this.name,
+    required this.stops,
+    this.segment = false,
+  });
+  final bool segment;
+  final Query query;
+  final String path, pattern, name;
+  final int direction;
+  final List<Json> stops;
+  @override
+  State<_BusMapButton> createState() => _BusMapButtonState();
+}
+
+class _BusMapButtonState extends State<_BusMapButton> {
+  bool busy = false;
+
+  Future<void> show() async {
+    setState(() => busy = true);
+    final stops = widget.stops.where(_located).toList();
+    if (!widget.segment) {
+      stops.sort((a, b) => (a['seq'] as int).compareTo(b['seq']));
+    }
+    final leg = <String, dynamic>{'mode': 'BUS', 'waypoints': stops};
+    try {
+      final result = await widget.query(
+        '${widget.path}/shape?direction=${widget.direction}&pattern=${Uri.encodeQueryComponent(widget.pattern)}',
+        null,
+      );
+      if (result['source'] == 'Tdx' && result['coordinates'] is List) {
+        final points = <Json>[
+          for (final pair in result['coordinates'])
+            {'lng': pair[0] as num, 'lat': pair[1] as num},
+        ];
+        final path = widget.segment ? busSegment(points, stops) : points;
+        if (path.length >= 2) leg['busShape'] = path;
+      }
+    } catch (_) {
+      // Keep the labelled stop-to-stop diagram available during an outage.
+    }
+    if (!mounted) return;
+    setState(() => busy = false);
+    _map(context, [leg], '${widget.name} · 公車路線圖', false);
+  }
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: busy ? null : show,
+    icon: const Icon(Icons.route),
+    label: Text(
+      busy
+          ? '讀取路線中…'
+          : widget.segment
+          ? '乘車路段'
+          : '公車路線圖',
+    ),
+  );
+}
+
+// Clip only if each stop has an unambiguous, ordered projection. At this
+// latitude 0.001 degrees of longitude is about 101 metres.
+List<Json> busSegment(List<Json> line, List<Json> stops) {
+  if (line.length < 2 || stops.length < 2) return [];
+  Offset xy(Json p) => Offset(p['lng'] * 101000.0, p['lat'] * 111000.0);
+  final vertices = line.map(xy).toList();
+  final positions = <double>[];
+  for (final stop in stops) {
+    final target = xy(stop);
+    final candidates = <(double, double)>[];
+    var best = double.infinity;
+    for (var i = 0; i < vertices.length - 1; i++) {
+      final delta = vertices[i + 1] - vertices[i];
+      if (delta.distanceSquared == 0) continue;
+      final diff = target - vertices[i];
+      final t =
+          ((diff.dx * delta.dx + diff.dy * delta.dy) / delta.distanceSquared)
+              .clamp(0.0, 1.0);
+      final distance = (diff - delta * t).distance;
+      if (distance <= 100) {
+        candidates.add((i + t, distance));
+        if (distance < best) best = distance;
+      }
+    }
+    if (candidates.isEmpty) return [];
+    final near = candidates.where((c) => c.$2 <= best + 5);
+    if (near.last.$1 - near.first.$1 > 1) return [];
+    final position = near.firstWhere((c) => c.$2 == best).$1;
+    if (positions.isNotEmpty && position <= positions.last) return [];
+    positions.add(position);
+  }
+  Json at(double position) {
+    if (position == position.floor()) return line[position.floor()];
+    final point = Offset.lerp(
+      vertices[position.floor()],
+      vertices[position.ceil()],
+      position % 1,
+    )!;
+    return {'lng': point.dx / 101000, 'lat': point.dy / 111000};
+  }
+
+  return [
+    at(positions.first),
+    for (var i = positions.first.floor() + 1; i < positions.last; i++) line[i],
+    at(positions.last),
+  ];
 }

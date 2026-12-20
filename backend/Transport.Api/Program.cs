@@ -7,7 +7,7 @@ var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 var services = builder.Services;
 builder.Logging.AddFilter("System.Net.Http.HttpClient.tdx", LogLevel.Warning);
-var live = config["Provider"] switch { "Tdx" => true, null or "Demo" => false, _ => throw new InvalidOperationException("Unknown Provider") };
+var live = config["Provider"] switch { null or "Tdx" => true, "Demo" => false, _ => throw new InvalidOperationException("Unknown Provider") };
 services.AddSingleton(TimeProvider.System);
 if (live)
 {
@@ -23,7 +23,7 @@ if (live)
         AllowAutoRedirect = false
     });
     services.AddSingleton<IFeed>(sp => new TdxFeed(sp.GetRequiredService<IHttpClientFactory>().CreateClient("tdx"),
-        config, TimeProvider.System, sp.GetRequiredService<ILogger<TdxFeed>>()));
+        config, TimeProvider.System, sp.GetRequiredService<ILogger<TdxFeed>>(), TdxQuota.Create(config, sp)));
 }
 else services.AddSingleton<IFeed, DemoFeed>();
 
@@ -40,7 +40,19 @@ if (!string.IsNullOrEmpty(redis))
 services.AddSingleton<Boards>();
 services.AddSingleton<Maas>();
 services.AddSingleton<RailBoards>();
+services.AddHttpClient("crowding", c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(7);
+    c.MaxResponseContentBufferSize = 2 * 1024 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Logging.AddFilter("System.Net.Http.HttpClient.crowding", LogLevel.Warning);
 services.AddSingleton<LiveDetails>();
+services.AddHttpClient("ntmetro", c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(6);
+    c.MaxResponseContentBufferSize = 2 * 1024 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+services.AddSingleton<CircularLine>();
 services.AddSingleton<OfficialTransit>();
 services.AddSingleton<TransferPlanner>();
 if (config.GetValue<bool>("RefreshEnabled")) services.AddHostedService<RefreshWorker>();
@@ -58,15 +70,24 @@ if (config.GetValue<bool>("ImportStops"))
 app.Use(async (ctx, next) =>
 {
     try { await next(); }
-    catch (Exception e) when (e is InvalidDataException or NpgsqlException or RedisException or TimeoutException)
+    catch (Exception e) when (e.GetBaseException() is HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests })
+    {
+        if (ctx.RequestServices.GetRequiredService<IFeed>() is TdxFeed tdx)
+            ctx.Response.Headers.RetryAfter = tdx.RetrySeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await Results.Problem(title: "TDX 查詢次數已達上限，請稍後再試", statusCode: 429).ExecuteAsync(ctx);
+    }
+    catch (Exception e) when (e is InvalidDataException or NpgsqlException or RedisException or TimeoutException or HttpRequestException)
     {
         app.Logger.LogWarning("Transport dependency unavailable ({Type})", e.GetType().Name);
         await Results.Problem(title: "交通資料暫時無法取得", statusCode: 503).ExecuteAsync(ctx);
     }
 });
-app.MapGet("/health", (Boards boards, IStops stops) => new
+if (app.Environment.IsDevelopment() && live)
+    app.MapGet("/health/tdx-daily", (IFeed feed, CancellationToken ct) => ((TdxFeed)feed).Daily(ct));
+app.MapGet("/health", (Boards boards, IStops stops, IFeed feed) => new
 {
     provider = boards.Source,
+    usage = app.Environment.IsDevelopment() && feed is TdxFeed tdx ? tdx.Usage : null,
     storage = stops is PostgisStops ? "PostGIS" : "Memory",
     cache = redis == null ? "Memory" : "Redis",
     refresh = config.GetValue<bool>("RefreshEnabled")
@@ -78,11 +99,21 @@ Task<GreenWay.Route?> FindBus(OfficialTransit data, string city, string number, 
     return builtIn != null || !live ? Task.FromResult(builtIn) : data.FindBus(city, number, ct);
 }
 
-app.MapGet("/api/v1/bus/{city}/{number}", async (string city, string number, Boards boards, OfficialTransit data, CancellationToken ct) =>
+app.MapGet("/api/v1/bus/{city}/{number}", async (string city, string number, Boards boards, OfficialTransit data, bool? once, CancellationToken ct) =>
 {
     var route = await FindBus(data, city, number, ct);
     if (route == null) return Results.NotFound();
-    return Results.Ok(await boards.Get(route, ct));
+    return Results.Ok(await boards.Get(route, ct, user: once != true));
+});
+app.MapGet("/api/v1/bus/{city}/{number}/shape", async (string city, string number, int direction, string pattern,
+    OfficialTransit data, CancellationToken ct) =>
+{
+    if (direction is < 0 or > 2 || string.IsNullOrWhiteSpace(pattern) || pattern.Length > 100)
+        return Results.BadRequest();
+    var route = await FindBus(data, city, number, ct);
+    if (route == null || !live) return Results.NotFound();
+    var coordinates = await data.BusShape(route, pattern, direction, ct);
+    return Results.Ok(new { source = "Tdx", coordinates });
 });
 app.MapGet("/api/v1/bus/{city}/{number}/vehicles", async (string city, string number, LiveDetails details, OfficialTransit data, CancellationToken ct) =>
 {
@@ -110,6 +141,7 @@ app.MapGet("/api/v1/rail/{system}/{station}", async (string system, string stati
         return Results.NotFound();
     return Results.Ok(await boards.Get(system, station, ct));
 });
+app.MapGet("/api/v1/stops/search", StopSearch.Get);
 app.MapPost("/api/v1/stops/board", NearbyBoard.Get);
 app.MapPost("/api/v1/journey/realtime-board", Planner.Compare);
 app.MapPost("/api/v1/journey/transfer",
@@ -121,12 +153,27 @@ app.MapGet("/api/v1/official/rail/{system}/stations", async (string system, Offi
     !OfficialTransit.IsRail(system) ? Results.BadRequest() :
     Results.Ok(new { source = "Tdx", rows = await data.Stations(system, ct) }));
 app.MapGet("/api/v1/official/rail/{system}/{station}/schedule",
-    async (string system, string station, DateOnly? date, bool? holiday, OfficialTransit data, CancellationToken ct) =>
+    async (string system, string station, DateOnly? date, bool? holiday, bool? checkAlerts, OfficialTransit data, CancellationToken ct) =>
 {
     var day = date ?? data.Today;
-    if (!OfficialTransit.IsStation(system, station) || day < data.Today || day > data.Today.AddDays(59))
+    if (!OfficialTransit.IsStation(system, station) || day < (system == "TRA" ? data.Today.AddDays(-1) : data.ServiceDay) || day > data.Today.AddDays(59))
         return Results.BadRequest();
-    return Results.Ok(new { source = "Tdx", date = day, rows = await data.RailSchedule(system, station, day, holiday == true, ct) });
+    var rows = await data.RailSchedule(system, station, day, holiday == true, ct);
+    if (system == "TRA" && checkAlerts == true)
+    {
+        try
+        {
+            var notices = await data.Alerts("TRA", ct);
+            var checkedRows = OfficialTransit.CheckDepartures(rows, notices, day, station);
+            return Results.Ok(new { source = "Tdx", date = day, rows = checkedRows, alertsChecked = true });
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or
+            InvalidDataException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            return Results.Ok(new { source = "Tdx", date = day, rows, alertsChecked = false });
+        }
+    }
+    return Results.Ok(new { source = "Tdx", date = day, rows });
 });
 app.MapGet("/api/v1/official/rail/{system}/fares",
     async (string system, string from, string to, OfficialTransit data, CancellationToken ct) =>
@@ -137,8 +184,8 @@ app.MapGet("/api/v1/official/rail/{system}/{station}/first-last",
     async (string system, string station, DateOnly? date, bool? holiday, OfficialTransit data, CancellationToken ct) =>
 {
     var day = date ?? data.Today;
-    if (!OfficialTransit.IsRegionalRail(system) || !OfficialTransit.IsStation(system, station) ||
-        day < data.Today || day > data.Today.AddDays(59))
+    if (system == "TRA" || !OfficialTransit.IsStation(system, station) ||
+        day < data.ServiceDay || day > data.Today.AddDays(59))
         return Results.BadRequest();
     return Results.Ok(new { source = "Tdx", date = day, rows = await data.FirstLast(system, station, day, holiday == true, ct) });
 });
@@ -151,7 +198,7 @@ app.MapGet("/api/v1/official/bus/{city}/{number}/schedule",
     async (string city, string number, DateOnly? date, OfficialTransit data, CancellationToken ct) =>
 {
     var day = date ?? data.Today;
-    if (day < data.Today || day > data.Today.AddDays(59)) return Results.BadRequest();
+    if (day < data.ServiceDay || day > data.Today.AddDays(59)) return Results.BadRequest();
     var route = await FindBus(data, city, number, ct);
     return route == null ? Results.NotFound() :
         Results.Ok(new { source = "Tdx", date = day, rows = await data.BusSchedule(route, day, ct) });
@@ -163,9 +210,10 @@ app.MapGet("/api/v1/official/bus/{city}/{number}/fares",
     return route == null ? Results.NotFound() :
         Results.Ok(new { source = "Tdx", rows = await data.BusFares(route, ct) });
 });
-app.MapGet("/api/v1/official/alerts/{system}", async (string system, OfficialTransit data, CancellationToken ct) =>
-    system is not ("TRTC" or "TRA" or "Taipei" or "NewTaipei") ? Results.NotFound() :
-    Results.Ok(new { source = "Tdx", rows = await data.Alerts(system, ct) }));
+app.MapGet("/api/v1/official/alerts/{system}", async (string system, OfficialTransit data, TimeProvider clock, CancellationToken ct) =>
+    !OfficialTransit.IsRail(system) && system is not ("Taipei" or "NewTaipei" or "NTMC") ? Results.NotFound() :
+    Results.Ok(new { source = system == "NTMC" ? "NTMC" : "Tdx", rows = await data.Alerts(system, ct),
+        checkedAt = clock.GetUtcNow() }));
 app.Run();
 
 

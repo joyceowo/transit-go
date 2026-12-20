@@ -3,12 +3,15 @@ using System.Text.Json;
 
 namespace GreenWay;
 
-public record Vehicle(string Plate, int Direction, double Lat, double Lng, DateTimeOffset UpdatedAt, string? Pattern);
+public record Vehicle(string Plate, int Direction, double Lat, double Lng, DateTimeOffset UpdatedAt, string? Pattern,
+    bool? LowFloor = null, bool? LiftOrRamp = null, bool? Electric = null);
+internal record Equipment(bool? LowFloor, bool? LiftOrRamp, bool? Electric);
 public record Crowd(string StationId, string Destination, string? Platform, int? PlatformLevel, int?[] Cars, DateTimeOffset UpdatedAt);
 public record DetailResult<T>(string Source, T[] Rows);
 public record CrowdingResult(string Source, Crowd[] Rows, DetailResult<Crowd> Carriage, DetailResult<Crowd> Platform);
 
-public sealed class LiveDetails(IFeed feed, TimeProvider clock, IConfiguration config)
+public sealed class LiveDetails(IFeed feed, TimeProvider clock, IConfiguration config, IHttpClientFactory? clients = null,
+    OfficialTransit? official = null)
 {
     sealed class Entry
     {
@@ -34,7 +37,22 @@ public sealed class LiveDetails(IFeed feed, TimeProvider clock, IConfiguration c
             {
                 var path = $"api/basic/v2/Bus/RealTimeByFrequency/City/{route.City}/{Uri.EscapeDataString(route.Number)}?$format=JSON";
                 var json = await ((TdxFeed)feed).Read(path, ct);
-                entry.Rows = ParseVehicles(json, route.Number, clock.GetUtcNow());
+                var positions = ParseVehicles(json, route.Number, clock.GetUtcNow());
+                if (positions.Length > 0 && official != null)
+                {
+                    try
+                    {
+                        var fleet = await official.Fleet(route.City, ct);
+                        positions = positions.Select(v => fleet.TryGetValue(v.Plate, out var spec)
+                            ? v with { LowFloor = spec.LowFloor, LiftOrRamp = spec.LiftOrRamp, Electric = spec.Electric }
+                            : v).ToArray();
+                    }
+                    catch (Exception e) when (!ct.IsCancellationRequested && Planner.IsFeedFailure(e))
+                    {
+                        // An unavailable registry must not hide valid GPS positions.
+                    }
+                }
+                entry.Rows = positions;
                 entry.Fetched = clock.GetUtcNow();
             }
             var now = clock.GetUtcNow();
@@ -86,13 +104,62 @@ public sealed class LiveDetails(IFeed feed, TimeProvider clock, IConfiguration c
         var legacy = await ReadCrowding(legacyPath, station, ct);
         var carriages = string.IsNullOrWhiteSpace(carriagePath) ? legacy : await ReadCrowding(carriagePath, station, ct);
         var platforms = string.IsNullOrWhiteSpace(platformPath) ? legacy : await ReadCrowding(platformPath, station, ct);
+        var carsTask = Authorized("Carriage", station, carriages, ct);
+        var platformsTask = Authorized("Platform", station, platforms, ct);
+        carriages = await carsTask;
+        platforms = await platformsTask;
         var carriage = carriages with { Rows = CarriageRows(carriages.Rows) };
         var platform = platforms with { Rows = PlatformRows(platforms.Rows) };
-        var source = carriage.Source == "Snapshot" || platform.Source == "Snapshot" ? "Snapshot" :
+        var source = carriage.Source == "Authorized" || platform.Source == "Authorized" ? "Authorized" :
+            carriage.Source == "Snapshot" || platform.Source == "Snapshot" ? "Snapshot" :
             carriage.Source == "Error" || platform.Source == "Error" ? "Error" : "Unavailable";
-        var rows = string.IsNullOrWhiteSpace(carriagePath) && string.IsNullOrWhiteSpace(platformPath)
+        var rows = ReferenceEquals(carriages, legacy) && ReferenceEquals(platforms, legacy)
             ? legacy.Rows : [.. carriage.Rows, .. platform.Rows];
         return new(source, rows, carriage, platform);
+    }
+
+    // Each authorized distributor supplies a network-wide array in the snapshot schema.
+    sealed class CrowdCache
+    {
+        public readonly SemaphoreSlim Gate = new(1, 1);
+        public DateTimeOffset Next;
+        public Crowd[]? Data;
+    }
+    readonly ConcurrentDictionary<string, CrowdCache> feeds = new();
+
+    async Task<DetailResult<Crowd>> Authorized(string type, string station, DetailResult<Crowd> local, CancellationToken ct)
+    {
+        var section = config.GetSection($"Crowding:{type}");
+        if (string.IsNullOrWhiteSpace(section["Url"])) return local;
+        if (clients == null || !Uri.TryCreate(section["Url"], UriKind.Absolute, out var url) ||
+            url.Scheme != Uri.UriSchemeHttps || url.UserInfo.Length != 0) return new("Error", []);
+        var entry = feeds.GetOrAdd(type, _ => new());
+        await entry.Gate.WaitAsync(ct);
+        try
+        {
+            if (entry.Next <= clock.GetUtcNow())
+            {
+                using var client = clients.CreateClient("crowding");
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                if (section["BearerToken"] is { Length: > 0 } token)
+                    request.Headers.Authorization = new("Bearer", token);
+                using var response = await client.SendAsync(request, ct);
+                response.EnsureSuccessStatusCode();
+                var data = await response.Content.ReadFromJsonAsync<Crowd?[]>(ct) ?? throw new JsonException();
+                entry.Data = FilterCrowds(data, "ALL", clock.GetUtcNow());
+                entry.Next = clock.GetUtcNow().AddSeconds(30);
+            }
+            return entry.Data == null ? new("Error", []) :
+                new("Authorized", FilterCrowds(entry.Data, station, clock.GetUtcNow()));
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or
+            OperationCanceledException or JsonException or FormatException or NotSupportedException)
+        {
+            entry.Next = clock.GetUtcNow().AddSeconds(15);
+            entry.Data = null;
+            return new("Error", []);
+        }
+        finally { entry.Gate.Release(); }
     }
 
     static Crowd[] CarriageRows(Crowd[] rows) =>

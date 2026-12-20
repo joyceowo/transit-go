@@ -4,7 +4,13 @@ bool samePoint(Json a, Json b) => a['lat'] == b['lat'] && a['lng'] == b['lng'];
 int hubIndex(Json p) => _BoardState.hubs.indexWhere((h) => samePoint(h, p));
 String pairKey(Json a, Json b) {
   final i = hubIndex(a), j = hubIndex(b);
-  return i >= 0 && j >= 0 ? '$i-$j' : jsonEncode([a, b]);
+  if (i >= 0 &&
+      j >= 0 &&
+      a['label'] == _BoardState.hubs[i]['label'] &&
+      b['label'] == _BoardState.hubs[j]['label']) {
+    return '$i-$j';
+  }
+  return jsonEncode([a, b]);
 }
 
 List<Json> readPair(String key) => key.startsWith('[')
@@ -38,8 +44,9 @@ String? placemarkName(geo.Placemark mark) {
       name != road &&
       name != district &&
       name != mark.administrativeArea &&
-      !street.contains(name))
+      !street.contains(name)) {
     return name;
+  }
   final number = mark.subThoroughfare?.trim() ?? '';
   final address = useful(street)
       ? street
@@ -131,8 +138,7 @@ extension on _GreenWayState {
     if (old['label'] == updated['label']) return;
     var changed = false, changedPins = false;
     for (final key in saved.toList()) {
-      if (!key.startsWith('[')) continue;
-      final pair = readPair(key);
+      final pair = readPair(key).map((p) => {...p}).toList();
       var match = false;
       for (final point in pair) {
         if (samePoint(point, old) && point['label'] == old['label']) {
@@ -159,7 +165,16 @@ extension on _GreenWayState {
 
 enum LocationIssue { disabled, denied, blocked }
 
+// The Android plugin binds a service as soon as it is registered. Only do
+// this for actual location use, including restored rides with GPS enabled.
+Future<void> _prepareLocation() async {
+  if (Platform.isAndroid) {
+    await _RideState.channel.invokeMethod<void>('locationPlugin');
+  }
+}
+
 Future<Json> locateOnce() async {
+  await _prepareLocation();
   if (!await Geolocator.isLocationServiceEnabled()) {
     throw LocationIssue.disabled;
   }
@@ -734,7 +749,7 @@ class _ShortcutSettings extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      tooltip: '編輯${name}名稱',
+                      tooltip: '編輯$name名稱',
                       icon: const Icon(Icons.edit_outlined),
                       onPressed: () async {
                         final point = owner.shortcuts[name]!;

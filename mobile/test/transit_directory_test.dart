@@ -3,6 +3,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:greenway/main.dart';
 
 void main() {
+  testWidgets('桌面冷啟動只查目標路線，依方向與 UID 區分同名站', (tester) async {
+    final paths = <String>[];
+    await tester.pumpWidget(
+      GreenWay(
+        initialStop:
+            '{"route":"Taipei/647","direction":1,"pattern":"647A","uid":"s1","name":"大崎腳"}',
+        query: (path, body) async {
+          paths.add(path);
+          return {
+            'source': 'Tdx',
+            'stops': [
+              for (var i = 0; i < 3; i++)
+                {
+                  'name': '大崎腳',
+                  'direction': i == 0 ? 0 : 1,
+                  'seq': i + 1,
+                  'stopUid': i == 2 ? 's2' : 's1',
+                  'pattern': '647A',
+                  'directionHint': '測試方向$i',
+                  'etaSeconds': 120,
+                  'updatedAt': DateTime.now().toIso8601String(),
+                },
+            ],
+          };
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(paths, ['bus/Taipei/647']);
+    expect(find.textContaining('測試方向1'), findsWidgets);
+    expect(find.textContaining('測試方向2'), findsNothing);
+    expect(find.widgetWithText(ListTile, '大崎腳'), findsOneWidget);
+  });
   testWidgets('路線清單打開 647，手動更新失敗時保留清單', (tester) async {
     final paths = <String>[];
     await tester.pumpWidget(

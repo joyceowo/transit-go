@@ -5,11 +5,13 @@ using StackExchange.Redis;
 namespace GreenWay;
 
 public record BoardRow(string StopUid, string Name, int Direction, string DirectionHint, int Seq,
-    string Pattern, int? EtaSeconds, DateTimeOffset? UpdatedAt, string Status, double Lat, double Lng);
-public record Board(string Source, string Route, DateTimeOffset Fetched, bool Fallback, BoardRow[] Stops);
+    string Pattern, int? EtaSeconds, DateTimeOffset? UpdatedAt, string Status, double Lat, double Lng,
+    string? StopId = null);
+public record Board(string Source, string Route, DateTimeOffset Fetched, bool Fallback, BoardRow[] Stops,
+    DateTimeOffset? CalculatedAt = null);
 
 public sealed class Boards(IFeed feed, IStops store, TimeProvider clock, ILogger<Boards> log,
-    IConnectionMultiplexer? redis = null)
+    IConnectionMultiplexer? redis = null, OfficialTransit? official = null)
 {
     sealed class Entry
     {
@@ -29,7 +31,7 @@ public sealed class Boards(IFeed feed, IStops store, TimeProvider clock, ILogger
     {
         if (item.Visits == null || clock.GetUtcNow() - item.Loaded >= TimeSpan.FromDays(1))
         {
-            var visits = await feed.Stops(route, ct);
+            var visits = official?.CachedVisits(route) ?? await feed.Stops(route, ct);
             await store.Replace(route, visits, ct);
             item.Visits = visits;
             item.Loaded = clock.GetUtcNow();
@@ -116,13 +118,21 @@ public sealed class Boards(IFeed feed, IStops store, TimeProvider clock, ILogger
         {
             var matches = byStop[(v.Stop.StopUid, v.Direction)];
             var latest = matches.Max(a => (DateTimeOffset?)a.Updated);
-            var stale = now - snapshot.Fetched > TimeSpan.FromSeconds(90) || now - latest > TimeSpan.FromSeconds(90);
-            var next = matches.Where(a => a.Due >= now && now - a.Updated <= TimeSpan.FromSeconds(90)).MinBy(a => a.Due);
-            int? eta = stale || next == null ? null : (int)Math.Ceiling((next.Due - now).TotalSeconds);
+            var stale = now - snapshot.Fetched >= TimeSpan.FromSeconds(90) || now - latest >= TimeSpan.FromSeconds(90)
+                || latest > now.AddSeconds(15);
+            var current = matches.Where(a => a.Updated == latest).ToArray();
+            var next = current.Where(a => a.StopStatus == 0 && a.Due >= now).MinBy(a => a.Due);
+            int? eta = !stale && next?.Due is { } due ? (int)Math.Ceiling((due - now).TotalSeconds) : null;
+            var status = stale ? "STALE" : eta != null ? (failed ? "CACHED" : "OK") :
+                current.Select(a => a.StopStatus).DefaultIfEmpty().Min() switch
+                {
+                    1 => "NOT_DEPARTED", 2 => "SKIPPED", 3 => "SERVICE_ENDED", 4 => "NO_SERVICE",
+                    _ => "UNAVAILABLE"
+                };
             return new BoardRow(v.Stop.StopUid, v.Stop.Name, v.Direction, v.Stop.DirectionHint, v.Seq, v.Pattern, eta, latest,
-                stale ? "STALE" : eta == null ? "UNAVAILABLE" : failed ? "CACHED" : "OK", v.Stop.Lat, v.Stop.Lng);
+                status, v.Stop.Lat, v.Stop.Lng, v.StopId);
         }).ToArray();
-        return new Board(source, route.Key, snapshot.Fetched, failed, rows);
+        return new Board(source, route.Key, snapshot.Fetched, failed, rows, now);
     }
 }
 

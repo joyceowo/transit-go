@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show FrameTiming;
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,18 +19,26 @@ part 'guide_diagram.dart';
 part 'walk.dart';
 part 'ride.dart';
 part 'lifts.dart';
+part 'lift_levels.dart';
+part 'regional_access.dart';
 part 'metro_data.dart';
 part 'metro_exits.dart';
 part 'journey_preferences.dart';
 part 'metro.dart';
 part 'regional.dart';
 part 'live_details.dart';
+part 'station_timetable.dart';
 part 'commute_tools.dart';
 part 'screens.dart';
+part 'stop_search.dart';
+part 'rail_atlas.dart';
+part 'rail_layout.dart';
+part 'privacy.dart';
 part 'transit_ui.dart';
 part 'network_diagram.dart';
 part 'service_notices.dart';
 part 'official_transit.dart';
+part 'downloads.dart';
 part 'transit_directory.dart';
 part 'preview.dart';
 part 'relay_home.dart';
@@ -44,19 +55,115 @@ const green = Color(0xff17803f);
 typedef Json = Map<String, dynamic>;
 typedef Query = Future<Json> Function(String path, Json? body);
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
+  final elapsed = Stopwatch()..start();
+  if (Platform.isAndroid) debugPrint('TransitStartup main');
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(GreenWay(prefs: await SharedPreferences.getInstance()));
+  final bindingMs = elapsed.elapsedMilliseconds;
+  if (Platform.isAndroid) {
+    void firstFrame(List<FrameTiming> frames) {
+      if (frames.isEmpty) return;
+      WidgetsBinding.instance.removeTimingsCallback(firstFrame);
+      final frame = frames.first;
+      debugPrint(
+        'TransitStartup frame buildUs=${frame.buildDuration.inMicroseconds} rasterUs=${frame.rasterDuration.inMicroseconds} totalUs=${frame.totalSpan.inMicroseconds}',
+      );
+    }
+
+    WidgetsBinding.instance.addTimingsCallback(firstFrame);
+  }
+  final prefs = SharedPreferences.getInstance();
+  if (Platform.isAndroid && args.contains('emptyPreferences')) {
+    // The native store is known to be empty. Build the real default home
+    // while the write-capable preferences instance is being connected.
+    debugPrint(
+      'TransitStartup runApp fresh bindingMs=$bindingMs elapsedMs=${elapsed.elapsedMilliseconds}',
+    );
+    runApp(
+      RootRestorationScope(
+        restorationId: 'greenway',
+        child: FirstLaunch(preferences: prefs),
+      ),
+    );
+    return;
+  }
+  // Normal launches cannot have an initial widget selection. Native code
+  // queues later taps until the first Flutter frame installs the handler.
+  final stop =
+      (Platform.isAndroid || _iosRide) && !args.contains('restorePreferences')
+      ? await _RideState.channel.invokeMethod<String>('initialStop')
+      : null;
+  final stopMs = elapsed.elapsedMilliseconds;
+  final settings = await prefs;
+  if (Platform.isAndroid) {
+    debugPrint(
+      'TransitStartup runApp bindingMs=$bindingMs stopMs=$stopMs elapsedMs=${elapsed.elapsedMilliseconds}',
+    );
+  }
+  runApp(
+    RootRestorationScope(
+      restorationId: 'greenway',
+      child: GreenWay(prefs: settings, initialStop: stop),
+    ),
+  );
 }
 
-Future<Json> api(String path, Json? body) async {
-  const base = String.fromEnvironment(
-    'API_BASE',
-    defaultValue: 'http://10.0.2.2:5146',
+class FirstLaunch extends StatelessWidget {
+  const FirstLaunch({super.key, required this.preferences});
+  final Future<SharedPreferences> preferences;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<SharedPreferences>(
+    future: preferences,
+    builder: (context, snapshot) => GreenWay(prefs: snapshot.data),
   );
+}
+
+Json checkOnlineResponse(Json result) {
+  final rows = result['candidates'];
+  if (result['source'] == 'Demo' ||
+      result['demo'] == true ||
+      (rows is List && rows.whereType<Json>().any((r) => r['demo'] == true))) {
+    throw const FormatException('伺服器回傳測試資料，請確認已啟用 TDX。');
+  }
+  if (rows is List &&
+      rows.isEmpty &&
+      result['fallback'] == true &&
+      (result['excluded'] as Map?)?.isNotEmpty != true) {
+    throw FormatException(switch (result['maasStatus']) {
+      'AUTH_FAILED' => '交通服務的 TDX 驗證失敗，請聯絡服務管理員檢查憑證。',
+      'RATE_LIMITED' => '行程查詢次數已達上限，請稍後再試。',
+      'ACCESSIBILITY_UNVERIFIED' => '目前無法確認全程無障礙動線。',
+      _ => '暫時無法取得完整行程資料，請稍後重試。',
+    });
+  }
+  return result;
+}
+
+bool get _iosRide => defaultTargetPlatform == TargetPlatform.iOS;
+
+final _apiBase =
+    const String.fromEnvironment('API_BASE', defaultValue: '').isEmpty
+    ? (_iosRide ? 'http://localhost:5146' : 'http://10.0.2.2:5146')
+    : const String.fromEnvironment('API_BASE');
+
+class _QuotaDelay extends FormatException {
+  const _QuotaDelay(this.seconds) : super('查詢次數已達上限，請稍後再試。');
+  final int seconds;
+}
+
+String? _busServiceLabel(Object? status) => switch (status) {
+  'NOT_DEPARTED' => '尚未發車',
+  'SKIPPED' => '交管不停靠',
+  'SERVICE_ENDED' => '末班車已過',
+  'NO_SERVICE' => '今日未營運',
+  _ => null,
+};
+
+Future<Json> api(String path, Json? body) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
   try {
-    final uri = Uri.parse('$base/api/v1/$path');
+    final uri = Uri.parse('$_apiBase/api/v1/$path');
     final req = await client.openUrl(body == null ? 'GET' : 'POST', uri);
     if (body != null) {
       req.headers.contentType = ContentType.json;
@@ -64,10 +171,17 @@ Future<Json> api(String path, Json? body) async {
     }
     final res = await req.close().timeout(const Duration(seconds: 28));
     if (res.statusCode == 400) {
-      throw const FormatException('請確認時間，示範模式僅支援現在出發。');
+      throw const FormatException('查詢條件無效，請確認站點與時間。');
+    }
+    if (res.statusCode == 429) {
+      throw _QuotaDelay(
+        int.tryParse(res.headers.value('retry-after') ?? '') ?? 60,
+      );
     }
     if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
-    return jsonDecode(await utf8.decoder.bind(res).join()) as Json;
+    return checkOnlineResponse(
+      jsonDecode(await utf8.decoder.bind(res).join()) as Json,
+    );
   } finally {
     client.close(force: true);
   }
@@ -77,7 +191,9 @@ class GreenWay extends StatefulWidget {
   const GreenWay({
     super.key,
     this.query = api,
+    this.previewFirst = false,
     this.prefs,
+    this.initialStop,
     this.locate = locateOnce,
     this.search = searchAddress,
     this.reverse = reverseAddress,
@@ -86,12 +202,44 @@ class GreenWay extends StatefulWidget {
   final Future<String?> Function(double, double) reverse;
   final Future<List<Json>> Function(String) search;
   final SharedPreferences? prefs;
+  final String? initialStop;
   final Query query;
+  final bool previewFirst;
   @override
   State<GreenWay> createState() => _GreenWayState();
 }
 
-class _GreenWayState extends State<GreenWay> {
+class _GreenWayState extends State<GreenWay> with RestorationMixin {
+  // Android activity state only. Do not add unsaved locations to preferences.
+  final _draft = RestorableStringN(null);
+  @override
+  String get restorationId => 'planner';
+  @override
+  void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
+    registerForRestoration(_draft, 'endpoints');
+    final raw = _draft.value;
+    if (raw == null) return;
+    if (widget.initialStop != null || activeRide != null || stopRevision != 0) {
+      _draft.value = null;
+      return;
+    }
+    try {
+      final points = readPair(raw);
+      if (points.length == 2 &&
+          points.every(
+            (p) => p['label'] is String && _located(p) && inRegion(p),
+          )) {
+        origin = points.first;
+        destination = points.last;
+        tab = 0;
+        return;
+      }
+    } catch (_) {
+      // Ignore obsolete activity state.
+    }
+    _draft.value = null;
+  }
+
   final navigator = GlobalKey<NavigatorState>();
   Json? activeRide;
   bool rideVisible = false;
@@ -104,9 +252,20 @@ class _GreenWayState extends State<GreenWay> {
   @override
   void initState() {
     super.initState();
-    restorePlaceNames();
-    if (Platform.isAndroid) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) restorePlaceNames();
+    });
+    if (widget.initialStop case final String key) {
+      pendingStop = jsonDecode(key) as Json;
+      _tab = 1;
+    }
+    if (Platform.isAndroid || _iosRide) {
       _RideState.channel.setMethodCallHandler((call) async {
+        if (call.method == 'openStop' && mounted) {
+          navigator.currentState?.popUntil((route) => route.isFirst);
+          if (preview) leavePreview();
+          openStop(call.arguments as String);
+        }
         if (call.method == 'resumeRide' &&
             mounted &&
             !rideVisible &&
@@ -115,26 +274,39 @@ class _GreenWayState extends State<GreenWay> {
         }
       });
     }
+    if (_iosRide) {
+      unawaited(_RideState.channel.invokeMethod<void>('ready'));
+    }
     final raw = widget.prefs?.getString('activeRide');
     if (raw == null) return;
     activeRide = decodeRide(raw, DateTime.now());
+    if (!preview &&
+        widget.query != previewQuery &&
+        activeRide?['demo'] == true) {
+      activeRide = null;
+    }
     if (activeRide == null) {
       widget.prefs?.remove('activeRide');
-      if (Platform.isAndroid) {
+      if (Platform.isAndroid || _iosRide) {
         _RideState.channel
             .invokeMethod<bool>('cancel')
             .catchError((_) => false);
       }
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) openRide();
+        if (mounted && widget.initialStop == null && stopRevision == 0) {
+          openRide();
+        }
       });
     }
   }
 
   @override
   void dispose() {
-    if (Platform.isAndroid) _RideState.channel.setMethodCallHandler(null);
+    _draft.dispose();
+    if (Platform.isAndroid || _iosRide) {
+      _RideState.channel.setMethodCallHandler(null);
+    }
     super.dispose();
   }
 
@@ -183,7 +355,7 @@ class _GreenWayState extends State<GreenWay> {
     }
   }
 
-  bool preview = const bool.fromEnvironment('PREVIEW_FIRST');
+  late bool preview = widget.previewFirst;
   late final TransitDirectories directories = TransitDirectories(
     widget.query,
     widget.prefs,
@@ -191,14 +363,29 @@ class _GreenWayState extends State<GreenWay> {
   Json? pendingStop;
   late final savedStops = (widget.prefs?.getStringList('stops') ?? <String>[])
       .toSet();
-  void toggleStop(String key) {
+  void toggleStop(String key, {Json? board}) {
     setState(() {
       if (!savedStops.add(key)) savedStops.remove(key);
     });
-    widget.prefs?.setStringList('stops', savedStops.toList());
+    final prefs = widget.prefs;
+    if (prefs == null) return;
+    prefs.setStringList('stops', savedStops.toList());
+    final stop = jsonDecode(key) as Json;
+    final sequence = _sequenceKey(stop);
+    if (savedStops.contains(key)) {
+      if (!preview && board != null) {
+        unawaited(saveStopSequence(prefs, stop, board));
+      }
+    } else if (!savedStops.any(
+      (raw) => _sequenceKey(jsonDecode(raw)) == sequence,
+    )) {
+      prefs.remove(sequence);
+    }
   }
 
+  int stopRevision = 0;
   void openStop(String key) {
+    stopRevision++;
     pendingStop = jsonDecode(key) as Json;
     setState(() => tab = 1);
   }
@@ -213,7 +400,11 @@ class _GreenWayState extends State<GreenWay> {
     setState(() => tab = 1);
   }
 
-  void setPreview(bool value) => setState(() => preview = value);
+  void leavePreview() {
+    if (activeRide?['demo'] == true) saveRide(null);
+    setState(() => preview = false);
+  }
+
   late bool dark = widget.prefs?.getBool('dark') ?? false;
   late Json origin = _BoardState.hubs[widget.prefs?.getInt('from') ?? 0],
       destination = _BoardState.hubs[widget.prefs?.getInt('to') ?? 1];
@@ -244,6 +435,7 @@ class _GreenWayState extends State<GreenWay> {
   void route(Json a, Json b) {
     origin = a;
     destination = b;
+    _draft.value = pairKey(a, b);
     final i = hubIndex(a), j = hubIndex(b);
     if (i >= 0 && j >= 0) {
       widget.prefs?.setInt('from', i);
@@ -284,10 +476,19 @@ class _GreenWayState extends State<GreenWay> {
       setState(() => relayReturningHome = home);
 
   final recentPlaces = <(Json, Json)>[];
-  int tab = const bool.fromEnvironment('BUS_FIRST') ? 1 : 4;
+  int _tab = const bool.fromEnvironment('BUS_FIRST') ? 1 : 4;
+  int get tab => _tab;
+  set tab(int value) {
+    _tab = value;
+    if (value != 0) _draft.value = null;
+  }
+
   bool relayReturningHome = false;
-  @override
-  Widget build(BuildContext context) {
+  // Reuse the theme when the preferences future completes or tabs change.
+  late final _lightTheme = _makeTheme(false);
+  late final _darkTheme = _makeTheme(true);
+
+  static ThemeData _makeTheme(bool dark) {
     final scheme =
         ColorScheme.fromSeed(
           seedColor: teal,
@@ -304,6 +505,80 @@ class _GreenWayState extends State<GreenWay> {
               : const Color(0xffd7e3e5),
           surface: dark ? const Color(0xff0f2124) : Colors.white,
         );
+    return ThemeData(
+      colorScheme: scheme,
+      scaffoldBackgroundColor: dark
+          ? const Color(0xff071315)
+          : const Color(0xffecf2f3),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: scheme.surface,
+        prefixIconColor: scheme.primary,
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: scheme.outlineVariant),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: scheme.primary, width: 2),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: scheme.surface,
+          side: BorderSide(color: scheme.outlineVariant),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: scheme.primary,
+        titleTextStyle: TextStyle(
+          color: scheme.onSurface,
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+        ),
+        subtitleTextStyle: TextStyle(
+          color: scheme.onSurfaceVariant,
+          fontSize: 13,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: scheme.surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(
+            color: dark ? const Color(0xff223b3f) : const Color(0xffd7e3e5),
+          ),
+          borderRadius: BorderRadius.circular(16),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        height: 66,
+        backgroundColor: scheme.surface,
+        indicatorColor: dark
+            ? const Color(0xff0f3b3f)
+            : const Color(0xffd9f0f0),
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: dark ? const Color(0xff0b2428) : teal,
+        foregroundColor: Colors.white,
+        centerTitle: false,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     AppBar header() => AppBar(
       shape: tab == 4
           ? const Border(bottom: BorderSide(color: Colors.white24))
@@ -312,9 +587,12 @@ class _GreenWayState extends State<GreenWay> {
       titleSpacing: tab == 4 ? 16 : null,
       title: tab != 4
           ? Text(['路線規劃', '即時看板', '整合路網', '我的通勤'][tab])
-          : _RelayBrand(
-              configured: _hasRelayRoute(shortcuts),
-              location: relayReturningHome ? '公司' : '住家',
+          : FittedBox(
+              fit: BoxFit.scaleDown,
+              child: _RelayBrand(
+                configured: _hasRelayRoute(shortcuts),
+                location: relayReturningHome ? '公司' : '住家',
+              ),
             ),
       actions: [
         if (tab == 4 && !_hasRelayRoute(shortcuts))
@@ -346,7 +624,7 @@ class _GreenWayState extends State<GreenWay> {
         if (preview)
           IconButton(
             tooltip: '返回線上模式',
-            onPressed: () => setPreview(false),
+            onPressed: leavePreview,
             icon: const Icon(Icons.cloud_sync_outlined),
           ),
         if (tab != 4 || !_hasRelayRoute(shortcuts))
@@ -364,76 +642,9 @@ class _GreenWayState extends State<GreenWay> {
       navigatorKey: navigator,
       debugShowCheckedModeBanner: false,
       title: '搭搭虎',
-      theme: ThemeData(
-        colorScheme: scheme,
-        scaffoldBackgroundColor: dark
-            ? const Color(0xff071315)
-            : const Color(0xffecf2f3),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: scheme.surface,
-          prefixIconColor: scheme.primary,
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: scheme.outlineVariant),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: scheme.primary, width: 2),
-          ),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 44),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: OutlinedButton.styleFrom(
-            backgroundColor: scheme.surface,
-            side: BorderSide(color: scheme.outlineVariant),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
-        listTileTheme: ListTileThemeData(
-          iconColor: scheme.primary,
-          titleTextStyle: TextStyle(
-            color: scheme.onSurface,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-          ),
-          subtitleTextStyle: TextStyle(
-            color: scheme.onSurfaceVariant,
-            fontSize: 13,
-          ),
-        ),
-        cardTheme: CardThemeData(
-          color: scheme.surface,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            side: BorderSide(
-              color: dark ? const Color(0xff223b3f) : const Color(0xffd7e3e5),
-            ),
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          height: 66,
-          backgroundColor: scheme.surface,
-          indicatorColor: dark
-              ? const Color(0xff0f3b3f)
-              : const Color(0xffd9f0f0),
-        ),
-        appBarTheme: AppBarTheme(
-          backgroundColor: dark ? const Color(0xff0b2428) : teal,
-          foregroundColor: Colors.white,
-          centerTitle: false,
-        ),
-      ),
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('zh', 'TW')],
+      theme: dark ? _darkTheme : _lightTheme,
       home: Scaffold(
         appBar: tab == 0 ? null : header(),
         body: SafeArea(
@@ -457,7 +668,7 @@ class _GreenWayState extends State<GreenWay> {
             ),
             3 => _CommutePage(owner: this),
             _ => _Board(
-              key: ValueKey((tab, preview)),
+              key: ValueKey((tab, preview, stopRevision)),
               plannerBar: tab == 0 ? header() : null,
               bus: tab == 1,
               query: preview ? previewQuery : widget.query,
@@ -466,7 +677,7 @@ class _GreenWayState extends State<GreenWay> {
           },
         ),
         bottomNavigationBar: _RelayNavigation(
-          relay: tab == 4,
+          relay: tab == 4 || tab == 0,
           child: NavigationBar(
             selectedIndex: (tab + 1) % 5,
             onDestinationSelected: (i) => setState(() => tab = (i + 4) % 5),
@@ -475,10 +686,7 @@ class _GreenWayState extends State<GreenWay> {
                 icon: Icon(Icons.hub_outlined),
                 label: '接力',
               ),
-              NavigationDestination(
-                icon: Icon(Icons.route_outlined),
-                label: '規劃',
-              ),
+              NavigationDestination(icon: Icon(Icons.swap_vert), label: '規劃'),
               NavigationDestination(icon: Icon(Icons.radar), label: '即時'),
               NavigationDestination(
                 icon: Icon(Icons.map_outlined),
@@ -600,6 +808,8 @@ class _BoardState extends State<_Board> {
       '0980': '南港',
       '1040': '樹林',
       '0960': '汐止',
+      '0970': '汐科',
+      '1030': '浮洲',
     },
   ];
   int mode = 0;
@@ -612,9 +822,11 @@ class _BoardState extends State<_Board> {
       (mode == 0 ? station.substring(station.indexOf('/') + 1) : station);
   final stopSearch = TextEditingController();
   String? selectedUid;
+  int? selectedSeq;
   void clearStop() {
     stopSearch.clear();
     selectedUid = null;
+    selectedSeq = null;
   }
 
   String get boardPath => mode == 0
@@ -643,8 +855,7 @@ class _BoardState extends State<_Board> {
   }
 
   int direction = 0, version = 0;
-  String get sort =>
-      !_sortLabels.containsKey(widget.owner.journeySort)
+  String get sort => !_sortLabels.containsKey(widget.owner.journeySort)
       ? 'FASTEST'
       : widget.owner.journeySort;
 
@@ -697,6 +908,7 @@ class _BoardState extends State<_Board> {
       pattern = target['pattern'] as String? ?? '';
       stopSearch.text = target['name'] as String? ?? '';
       selectedUid = target['uid'] as String?;
+      selectedSeq = target['seq'] as int?;
       if (target['label'] case final String label) {
         boardNames[(0, station)] = label;
       }
@@ -705,6 +917,10 @@ class _BoardState extends State<_Board> {
     if (allBoards) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && allBoards) locateBoard();
+      });
+    } else if (widget.relay) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && version == 0) load();
       });
     } else {
       load();
@@ -734,7 +950,7 @@ class _BoardState extends State<_Board> {
     'needElevator': false,
   };
 
-  Future<void> load({bool background = false}) async {
+  Future<void> load({bool background = false, bool retry = false}) async {
     if (allBoards && center == null) return locateBoard();
     relayRefresh?.cancel();
     refreshingRelay = background;
@@ -752,6 +968,24 @@ class _BoardState extends State<_Board> {
       }
       error = null;
     });
+    // Editing the planner form can change both endpoints before a single search.
+    if (!widget.bus && !widget.relay && !showingResults) return;
+    void retryAfter(int seconds) {
+      if (retry || widget.relay || allBoards || seconds < 1 || seconds > 90) {
+        return;
+      }
+      relayRefresh = Timer(Duration(seconds: seconds + 1), () {
+        if (mounted &&
+            id == version &&
+            (widget.bus || showingResults) &&
+            ModalRoute.of(context)?.isCurrent == true &&
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed) {
+          load(background: true, retry: true);
+        }
+      });
+    }
+
     try {
       final response = allBoards
           ? await loadOverview()
@@ -762,6 +996,26 @@ class _BoardState extends State<_Board> {
       if (!mounted || id != version) return;
       final received = DateTime.now();
       final result = {...response};
+      if (result['retryAfterSeconds'] case final int seconds) {
+        retryAfter(seconds);
+      }
+      final prefs = widget.owner.widget.prefs;
+      if (widget.bus &&
+          mode == 0 &&
+          !allBoards &&
+          !widget.owner.preview &&
+          prefs != null) {
+        final seen = <String>{};
+        for (final raw in widget.owner.savedStops) {
+          final stop = jsonDecode(raw) as Json;
+          if (stop['route'] == station && !seen.contains(_sequenceKey(stop))) {
+            unawaited(saveStopSequence(prefs, stop, result));
+            if (readStopSequence(prefs, stop) != null) {
+              seen.add(_sequenceKey(stop));
+            }
+          }
+        }
+      }
       if (widget.relay) updateDepartures(result, received, background);
       receivedAt = received;
       setState(() {
@@ -781,6 +1035,10 @@ class _BoardState extends State<_Board> {
         );
         if (stale) t.cancel();
       });
+    } on _QuotaDelay catch (e) {
+      if (!mounted || id != version) return;
+      retryAfter(e.seconds);
+      setState(() => error = e.message);
     } on FormatException catch (e) {
       if (mounted && id == version) setState(() => error = e.message);
     } catch (_) {
@@ -1040,17 +1298,13 @@ class _BoardState extends State<_Board> {
                   pattern = target['pattern'] ?? '';
                   stopSearch.text = target['name'];
                   selectedUid = target['uid'];
+                  selectedSeq = null;
                   load();
                 },
               ),
           ] else if (error != null) ...[
             _InfoStrip(error!),
             TextButton(onPressed: load, child: const Text('重新載入')),
-            if (!widget.owner.preview)
-              OutlinedButton(
-                onPressed: () => widget.owner.setPreview(true),
-                child: const Text('離線預覽 · 使用模擬資料'),
-              ),
           ] else if (data == null && center != null)
             const LinearProgressIndicator()
           else if (data != null) ...[
@@ -1101,6 +1355,7 @@ class _BoardState extends State<_Board> {
                         if (mode == 0) {
                           stopSearch.text = r['name'];
                           selectedUid = r['stopUid'];
+                          selectedSeq = null;
                         } else if (r['stationId'] case final String id
                             when !widget.owner.preview ||
                                 stations[mode].containsKey(id)) {
@@ -1131,8 +1386,10 @@ class _BoardState extends State<_Board> {
         DateTime.now().difference(updated).inSeconds >= 90) {
       return '資料延遲';
     }
+    if (_busServiceLabel(row['status']) case final String label) return label;
     if (row['boardMode'] == 2) {
-      return (row['scheduled'] as String?)?.split(':').take(2).join(':') ??
+      return row['estimatedDeparture'] as String? ??
+          (row['scheduled'] as String?)?.split(':').take(2).join(':') ??
           '無時刻';
     }
     final eta = row['etaSeconds'] as int?;
@@ -1280,6 +1537,7 @@ class _BoardState extends State<_Board> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
       children: [
+        _ReturnNotice(owner),
         Card(
           child: Column(
             children: [
@@ -1348,14 +1606,7 @@ class _BoardState extends State<_Board> {
             ),
           ],
         ),
-        if (error != null) ...[
-          _InfoStrip(error!),
-          if (!owner.preview)
-            OutlinedButton(
-              onPressed: () => owner.setPreview(true),
-              child: const Text('離線預覽 · 使用模擬資料'),
-            ),
-        ],
+        if (error != null) ...[_InfoStrip(error!)],
         preferences(),
         if (owner.recentPlaces.isNotEmpty) ...[
           const _SectionBand('最近搜尋'),
@@ -1391,6 +1642,7 @@ class _BoardState extends State<_Board> {
                   MaterialPageRoute(
                     builder: (_) => CommuteTools(
                       prefs: owner.widget.prefs,
+                      nightServices: owner.nightServices,
                       section: CommuteSection.schedule,
                     ),
                   ),
@@ -1412,13 +1664,14 @@ class _BoardState extends State<_Board> {
   }
 
   Widget busRow(Json row) {
-    final key = jsonEncode({
+    final stop = {
       'route': station,
       'direction': direction,
       'pattern': row['pattern'] ?? '',
       'uid': row['stopUid'],
       'name': row['name'],
-    });
+    };
+    final key = jsonEncode(stop);
     final saved = widget.owner.savedStops.contains(key);
     final updated = DateTime.tryParse(row['updatedAt'] ?? '');
     final expired =
@@ -1429,7 +1682,7 @@ class _BoardState extends State<_Board> {
     final text = expired
         ? '資料延遲'
         : eta == null
-        ? '無預估'
+        ? _busServiceLabel(row['status']) ?? '無預估'
         : eta < 60
         ? '將進站'
         : '${(eta / 60).ceil()} 分';
@@ -1439,10 +1692,67 @@ class _BoardState extends State<_Board> {
         leading: IconButton(
           tooltip: saved ? '移除站牌' : '收藏站牌',
           icon: Icon(saved ? Icons.star : Icons.star_border, color: teal),
-          onPressed: () => widget.owner.toggleStop(key),
+          onPressed: () => widget.owner.toggleStop(key, board: data),
         ),
         title: Text(row['name']),
         subtitle: Text('${row['seq']} · ${row['directionHint']}'),
+        onTap:
+            !(Platform.isAndroid || _iosRide) ||
+                widget.owner.preview ||
+                data?['source'] != 'Tdx'
+            ? null
+            : () async {
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('設定公車到站小工具'),
+                    content: Text(
+                      "${station.split('/').last} · ${row['name']} · ${row['directionHint']}\n所有公車小工具會顯示這個站牌。${_iosRide ? '由系統安排更新，點小工具可回看板。' : '系統約每 30 分鐘更新，點時間可重查，點站名可回看板。'}",
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('取消'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('設定站牌'),
+                      ),
+                    ],
+                  ),
+                );
+                if (!mounted || confirmed != true) return;
+                var ok = false;
+                try {
+                  ok =
+                      await const MethodChannel(
+                        'greenway/ride',
+                      ).invokeMethod<bool>('pinStop', {
+                        'url': '$_apiBase/api/v1/$boardPath?once=true',
+                        'stop': jsonEncode({...stop, 'seq': row['seq']}),
+                        'title':
+                            "${station.split('/').last} · ${row['name']} · ${row['directionHint']}",
+                        'uid': row['stopUid'],
+                        'seq': row['seq'],
+                        'pattern': row['pattern'],
+                        'direction': row['direction'],
+                      }) ==
+                      true;
+                } on PlatformException {
+                  ok = false;
+                }
+                if (mounted && (!ok || _iosRide)) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        _iosRide && !ok
+                            ? '無法儲存站牌，請檢查小工具設定。'
+                            : '請從桌面小工具清單加入搭搭虎公車到站。',
+                      ),
+                    ),
+                  );
+                }
+              },
         trailing: Text(
           text,
           style: TextStyle(
@@ -1489,7 +1799,10 @@ class _BoardState extends State<_Board> {
         subtitle: Text(
           [
             '往 ${row['destination']}',
+            if (mode == 2) ?railDirection(row['stationId'] ?? station, row),
             if (scheduled != null) '表定 $scheduled',
+            if (!expired && row['estimatedDeparture'] != null)
+              "預估 ${row['estimatedDeparture']} 發車",
             if (platform.isNotEmpty) '$platform 月台',
           ].join(' · '),
         ),
@@ -1593,12 +1906,14 @@ class _BoardState extends State<_Board> {
     if (patterns.length > 1) {
       rows = rows.where((r) => r['pattern'] == selected).toList();
     }
+    final patternStops = rows;
     if (bus && mode == 0 && stopSearch.text.trim().isNotEmpty) {
       final q = stopSearch.text.trim().replaceAll('臺', '台');
       rows = rows
           .where(
             (r) => selectedUid != null
-                ? r['stopUid'] == selectedUid
+                ? r['stopUid'] == selectedUid &&
+                      (selectedSeq == null || r['seq'] == selectedSeq)
                 : (r['name'] as String).replaceAll('臺', '台').contains(q),
           )
           .toList();
@@ -1608,6 +1923,11 @@ class _BoardState extends State<_Board> {
       return Scaffold(appBar: widget.plannerBar, body: plannerForm());
     }
     if (!bus) rows = rankJourneys(rows, sort, widget.owner.preferLifts);
+    final precaution = result?['precaution'] as Map? ?? const {};
+    final pendingAlerts = <String>{
+      for (final row in rows)
+        if (precaution[row['candidateId']] case final String reason) reason,
+    };
     final content = PopScope(
       canPop: bus || !showingResults,
       onPopInvokedWithResult: (didPop, _) {
@@ -1616,7 +1936,7 @@ class _BoardState extends State<_Board> {
       child: RefreshIndicator(
         onRefresh: load,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: bus ? const EdgeInsets.all(16) : EdgeInsets.zero,
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             if (bus) ...[
@@ -1661,45 +1981,94 @@ class _BoardState extends State<_Board> {
                   onPressed: pickBoard,
                 ),
             ],
+
             if (!bus) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: chooseTime,
-                      icon: const Icon(Icons.schedule, size: 18),
-                      label: Text(planningTimeLabel),
-                    ),
+              Container(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(20),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: resultPreferences,
-                      icon: const Icon(Icons.tune, size: 18),
-                      label: Text(_journeyModes[filter]),
+                ),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        for (final (icon, label, action)
+                            in <(IconData, String, VoidCallback)>[
+                              (Icons.schedule, planningTimeLabel, chooseTime),
+                              (
+                                Icons.tune,
+                                _journeyModes[filter],
+                                resultPreferences,
+                              ),
+                            ]) ...[
+                          if (icon == Icons.tune) const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: action,
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                ),
+                                backgroundColor: Theme.of(
+                                  context,
+                                ).colorScheme.surfaceContainerLow,
+                                foregroundColor: Theme.of(
+                                  context,
+                                ).colorScheme.onSurface,
+                                minimumSize: const Size(0, 44),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(icon, size: 16),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      label,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.keyboard_arrow_down,
+                                    size: 17,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    sorting(),
+                  ],
+                ),
               ),
-              const SizedBox(height: 8),
-              sorting(),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      sort == 'LEAST_WALK'
-                          ? '步行由少到多 · 公車兩端直線估算'
-                          : widget.owner.preferLifts
-                          ? '優先使用電梯／手扶梯'
-                          : '依${_sortLabels[sort]}排序',
-                      style: Theme.of(context).textTheme.bodySmall,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        sort == 'LEAST_WALK'
+                            ? '步行由少到多 · 兩端直線估算'
+                            : widget.owner.preferLifts
+                            ? '優先使用電梯／手扶梯'
+                            : '依${_sortLabels[sort]}排序',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: resultPreferences,
-                    child: const Text('更多偏好'),
-                  ),
-                ],
+                    TextButton(
+                      onPressed: resultPreferences,
+                      child: const Text('更多偏好'),
+                    ),
+                  ],
+                ),
               ),
             ] else if (mode == 0)
               SegmentedButton<int>(
@@ -1747,20 +2116,52 @@ class _BoardState extends State<_Board> {
                   ),
                 ),
               ),
-            if (bus && mode != 0 && result != null)
+            if (bus &&
+                mode == 0 &&
+                !widget.owner.preview &&
+                selected != null &&
+                selected.isNotEmpty &&
+                patternStops.where(_located).length >= 2)
+              _BusMapButton(
+                key: ValueKey((boardPath, selected, direction)),
+                query: widget.query,
+                path: boardPath,
+                stops: patternStops,
+                pattern: selected,
+                direction: direction,
+                name: station.split('/').last,
+              ),
+            if (bus && mode != 0 && (result != null || !widget.owner.preview))
               OutlinedButton.icon(
                 icon: const Icon(Icons.schedule),
                 label: Text(mode == 1 ? '月臺發車時刻表' : '臺鐵班次時刻'),
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => _DepartureList(
-                      title: boardName,
-                      rows: rows,
-                      demo: result['source'] == 'Demo',
-                      metro: mode == 1,
-                      receivedAt: receivedAt,
-                    ),
+                    builder: (_) =>
+                        result?['source'] != 'Demo' && !widget.owner.preview
+                        ? StationTimetable(
+                            prefs: widget.owner.preview
+                                ? null
+                                : widget.owner.widget.prefs,
+                            query: widget.query,
+                            system: mode == 1 ? 'TRTC' : 'TRA',
+                            station: station == 'ALL' ? 'BL12' : station,
+                            label: station == 'ALL' ? '臺北車站 · 板南線' : boardName,
+                            directories: widget.owner.directories,
+                            afterLast: widget.owner.afterLast,
+                            snapshot: rows,
+                            received: result == null
+                                ? DateTime.now()
+                                : receivedAt,
+                          )
+                        : _DepartureList(
+                            title: boardName,
+                            rows: rows,
+                            demo: true,
+                            metro: mode == 1,
+                            receivedAt: receivedAt,
+                          ),
                   ),
                 ),
               ),
@@ -1797,14 +2198,28 @@ class _BoardState extends State<_Board> {
             if (error != null) ...[
               Text(error!),
               TextButton(onPressed: load, child: const Text('重新載入')),
-              if (!widget.owner.preview)
-                OutlinedButton(
-                  onPressed: () => widget.owner.setPreview(true),
-                  child: const Text('離線預覽 · 使用模擬資料'),
-                ),
             ] else if (result == null)
               const LinearProgressIndicator()
             else ...[
+              if (!bus && pendingAlerts.isNotEmpty)
+                _InfoStrip(
+                  '尚無已核實的替代方案，保留原候選供確認。\n${pendingAlerts.take(3).join("、")}',
+                ),
+              if (result['excluded'] case final Map excluded
+                  when !bus && excluded.isNotEmpty)
+                _InfoStrip(
+                  '${rows.isEmpty ? "目前沒有替代方案" : "已重新規劃"} · 排除${excluded.values.toSet().take(3).join("、")}',
+                ),
+              if (result['uncheckedSystems'] case final List systems
+                  when !bus && systems.isNotEmpty)
+                _InfoStrip(
+                  '部分營運公告尚未核實（${systems.map((s) => switch (s) {
+                    "Taipei" => "臺北公車",
+                    "NewTaipei" => "新北公車",
+                    "NTMC" => "環狀線",
+                    _ => s,
+                  }).join("、")}），請留意現場資訊。',
+                ),
               if (bus ||
                   result['source'] == 'Demo' ||
                   stale ||
@@ -1814,6 +2229,8 @@ class _BoardState extends State<_Board> {
                       ? '示範資料 · 僅供功能驗證'
                       : stale
                       ? '資料延遲 · 請下拉更新'
+                      : result['retryAfterSeconds'] != null
+                      ? 'TDX 查詢額度暫時用完，部分資料待更新。'
                       : result['fallback'] == true
                       ? (!bus &&
                                 rows.isNotEmpty &&
@@ -1826,7 +2243,9 @@ class _BoardState extends State<_Board> {
                       : null,
                 ),
               const SizedBox(height: 6),
-              if (rows.isEmpty && !bus)
+              if (rows.isEmpty && !bus && result['retryAfterSeconds'] != null)
+                TextButton(onPressed: load, child: const Text('重新載入'))
+              else if (rows.isEmpty && !bus)
                 _CaptainPanel('查無符合條件的路線', '已保留起點和終點，可以調整出發時間或運具再搜尋。', [
                   if (filter != 0)
                     FilledButton(
@@ -1862,14 +2281,22 @@ class _BoardState extends State<_Board> {
                 _InfoStrip(mode == 0 ? '沒有可用班次' : '本站暫無即時資料，請稍後更新或切換車站。'),
               for (final row in rows)
                 !bus
-                    ? option(row)
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: option(row),
+                      )
                     : mode == 0
                     ? busRow(row)
                     : railRow(row),
               if (!bus && rows.isNotEmpty && result['source'] != 'Demo')
-                Text(
-                  'TDX · MaaS 表定規劃與公車即時直達 · ${_hm(receivedAt)} 更新',
-                  style: Theme.of(context).textTheme.bodySmall,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+                  child: Text(
+                    rows.every((r) => r['liveBoard'] == true)
+                        ? 'TDX 公車即時資料 · ${_hm(receivedAt)} 更新'
+                        : 'TDX · MaaS 表定規劃與公車即時直達 · ${_hm(receivedAt)} 更新',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
             ],
           ],

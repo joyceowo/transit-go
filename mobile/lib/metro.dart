@@ -56,16 +56,34 @@ Map<String, List<(String, String, int)>> _makeTrack() {
 
 // Keep the arriving service in the search state so a closed interchange
 // can still be passed without changing trains.
-(int, List<MetroLeg>)? metroRoute(String a, String b, Set<String> avoid) =>
-    _route(a, b, avoid, _track, 300);
+(int, List<MetroLeg>)? metroRoute(
+  String a,
+  String b,
+  Set<String> avoid, {
+  Map<String, LiftReport> reports = const {},
+}) => _route(
+  a,
+  b,
+  avoid,
+  _track,
+  300,
+  noStop: (service, n) {
+    final report = reports[n];
+    return report != null &&
+        (n != a && n != b || _usableExits(n, service, report).isEmpty);
+  },
+);
 
 (int, List<MetroLeg>)? _route(
   String a,
   String b,
   Set<String> avoid,
   Map<String, List<(String, String, int)>> track,
-  int transferCost,
-) {
+  int transferCost, {
+  bool Function(String service, String station)? closed,
+  bool Function(String service, String from, String to)? blocked,
+  bool Function(String service, String station)? noStop,
+}) {
   if (a == b || avoid.contains(a) || avoid.contains(b)) return null;
   final start = (a, '');
   final cost = {start: 0}, parent = <_Node, _Node>{};
@@ -91,6 +109,16 @@ Map<String, List<(String, String, int)>> _makeTrack() {
     for (final e in track[u.$1] ?? const <(String, String, int)>[]) {
       final change = u != start && e.$2 != u.$2;
       if (change && avoid.contains(u.$1)) continue;
+      if (blocked?.call(e.$2, u.$1, e.$1) == true) continue;
+      if (closed != null && (closed(e.$2, u.$1) || closed(e.$2, e.$1))) {
+        continue;
+      }
+      if (noStop != null &&
+          ((change && noStop(u.$2, u.$1)) ||
+              ((change || u == start) && noStop(e.$2, u.$1)) ||
+              (e.$1 == b && noStop(e.$2, b)))) {
+        continue;
+      }
       final v = (e.$1, e.$2);
       final next = cost[u]! + e.$3 + (change ? transferCost : 0);
       if (next < (cost[v] ?? 1 << 30)) {
@@ -124,31 +152,11 @@ class _MetroPlannerState extends State<MetroPlanner> {
   String status = '離線規劃 · 尚未查詢停機，請確認現場動線';
   Future<void> refresh() async {
     setState(() => busy = true);
-    final day = DateTime.now().toUtc().add(const Duration(hours: 8));
-    List<Json>? notices, plans;
-    try {
-      notices = await _liftRows(_noticesId);
-    } catch (_) {}
-    try {
-      final id = liftMonthId(await _liftGet(Uri.parse(_schedulePage)), day);
-      if (id != null) plans = await _liftRows(id);
-    } catch (_) {}
+    final message = await _updateLiftReports(reports);
     if (!mounted) return;
     setState(() {
       busy = false;
-      final incomplete = notices == null || plans == null;
-      final previous = Map.of(reports);
-      reports.clear();
-      for (final n in _names) {
-        final r = liftReport(n, notices ?? [], plans ?? [], day);
-        if (incomplete && previous.containsKey(n)) {
-          r.blocked.addAll(previous[n]!.blocked);
-          r.uncertain = r.uncertain || previous[n]!.uncertain;
-        }
-        if (r.uncertain || r.blocked.isNotEmpty) reports[n] = r;
-      }
-      status =
-          '${day.toIso8601String().substring(5, 16).replaceAll("T", " ")} · ${notices == null ? "公告未知" : "已查公告"} · ${plans == null ? "保養未知" : "已查今日保養"}${incomplete && previous.isNotEmpty ? "，保留前次排除" : ""}\n異常或位置不明時避開該站轉乘。部分出口停用請查看車站。';
+      status = message;
     });
   }
 
@@ -221,7 +229,7 @@ class _MetroPlannerState extends State<MetroPlanner> {
     if (mounted && n != null) setState(() => choose(n));
   }
 
-  Widget station(String n, String role) {
+  Widget station(String n, String role, {String? before, String? after}) {
     final r = reports[n];
     return Card(
       elevation: 0,
@@ -236,6 +244,13 @@ class _MetroPlannerState extends State<MetroPlanner> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _access(context, [], n, reports[n]),
           ),
+          if (before != null || after != null)
+            ExpansionTile(
+              title: const Text('分段核對無障礙動線'),
+              children: [
+                ListTile(title: Text(accessSteps(n, before, after, r))),
+              ],
+            ),
           if (role == '轉乘')
             TextButton(
               onPressed: () => setState(() => manual.add(n)),
@@ -256,7 +271,7 @@ class _MetroPlannerState extends State<MetroPlanner> {
             e.value.blocked.containsAll(_exits[e.key]!))
           e.key,
     };
-    final route = metroRoute(a, b, avoid);
+    final route = metroRoute(a, b, avoid, reports: reports);
     return Scaffold(
       appBar: AppBar(title: const Text('捷運選站與無障礙改道')),
       body: SafeArea(
@@ -324,10 +339,16 @@ class _MetroPlannerState extends State<MetroPlanner> {
               ),
               const Text('轉乘每次估 5 分，不含候車。排除站可搭車通過。未核實全程無階梯，請先確認月臺連通。'),
             ],
-            station(a, '起點'),
+            station(a, '起點', after: route?.$2.first.service),
             if (route != null)
-              for (final leg in route.$2) ...[
-                if (leg.stops.first != a) station(leg.stops.first, '轉乘'),
+              for (final (index, leg) in route.$2.indexed) ...[
+                if (index > 0)
+                  station(
+                    leg.stops.first,
+                    '轉乘',
+                    before: route.$2[index - 1].service,
+                    after: leg.service,
+                  ),
                 ExpansionTile(
                   leading: const Icon(Icons.train, color: blue),
                   title: Text(leg.service),
@@ -343,7 +364,7 @@ class _MetroPlannerState extends State<MetroPlanner> {
                   ],
                 ),
               ],
-            station(b, '終點'),
+            station(b, '終點', before: route?.$2.last.service),
             const Text('資料來源　臺北市資料大平臺 · 北捷設施、票價及相鄰站行駛時間'),
           ],
         ),

@@ -225,6 +225,7 @@ class _NetworkPageState extends State<NetworkPage> {
                                 'direction': entry.key.$1,
                                 'pattern': entry.key.$2,
                                 'uid': stop['stopUid'],
+                                'seq': stop['seq'],
                                 'stopName': stop['name'],
                               }),
                             ),
@@ -268,6 +269,19 @@ class _NetworkPageState extends State<NetworkPage> {
       return Column(
         children: [
           Padding(padding: const EdgeInsets.all(12), child: sections),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.bus_alert_outlined),
+            label: const Text('跨路線找站牌'),
+            onPressed: () async {
+              final selected = await Navigator.push<Json>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => _StopSearch(directories.query),
+                ),
+              );
+              if (mounted && selected != null) openBusRoute(selected);
+            },
+          ),
           Expanded(
             child: _TransitDirectoryList(
               directories: directories,
@@ -283,6 +297,15 @@ class _NetworkPageState extends State<NetworkPage> {
       children: [
         sections,
         const SizedBox(height: 8),
+        if (section == 0 || section == 2)
+          OutlinedButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => _RailAtlas(widget)),
+            ),
+            icon: const Icon(Icons.linear_scale),
+            label: const Text('各線完整站序'),
+          ),
         if (section == 0) ...[
           const _NetworkDiagram(),
           const _InfoStrip('雙指可放大，點車站查詢起訖與票價。路網圖標示主要車站與轉乘點。'),
@@ -295,6 +318,7 @@ class _NetworkPageState extends State<NetworkPage> {
               context,
               MaterialPageRoute(
                 builder: (_) => RegionalNetwork(
+                  query: widget.directories?.query,
                   plan: plan,
                   openOfficial: widget.openRegionalOfficial,
                 ),
@@ -458,6 +482,7 @@ class _CommutePage extends StatelessWidget {
                     MaterialPageRoute(
                       builder: (_) => CommuteTools(
                         prefs: owner.widget.prefs,
+                        nightServices: owner.nightServices,
                         section: tool,
                       ),
                     ),
@@ -506,6 +531,14 @@ class _CommutePage extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => _open(context, '離線資料', [
                 const _SectionBand('此裝置上的資料'),
+                if (owner.widget.prefs case final SharedPreferences prefs)
+                  ListTile(
+                    leading: const _ModeIcon(Icons.download_done),
+                    title: const Text('已下載班表'),
+                    subtitle: const Text('TDX 官方全日班表'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _openDownloads(context, prefs, owner),
+                  ),
                 Card(
                   child: ListTile(
                     leading: const _ModeIcon(Icons.map_outlined),
@@ -535,6 +568,7 @@ class _CommutePage extends StatelessWidget {
                       MaterialPageRoute(
                         builder: (_) => CommuteTools(
                           prefs: owner.widget.prefs,
+                          nightServices: owner.nightServices,
                           section: CommuteSection.schedule,
                         ),
                       ),
@@ -543,6 +577,8 @@ class _CommutePage extends StatelessWidget {
                 ),
               ]),
             ),
+            const Divider(height: 1),
+            const _PrivacyTile(),
             const Divider(height: 1),
             ListTile(
               leading: const _ModeIcon(Icons.info_outline),
@@ -629,6 +665,25 @@ class _CommutePage extends StatelessWidget {
                             ),
                           ),
                           const _SectionBand('顯示'),
+                          if (Platform.isAndroid)
+                            ListTile(
+                              leading: const _ModeIcon(Icons.format_size),
+                              title: const Text('系統字體大小'),
+                              subtitle: const Text(
+                                '跟隨 Android 設定，變更會套用到其他應用程式。',
+                              ),
+                              trailing: const Icon(Icons.open_in_new),
+                              onTap: () async {
+                                if (!await _nativeJourney('fontSettings') &&
+                                    ctx.mounted) {
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('請到 Android 設定搜尋「字體大小」。'),
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
                           SwitchListTile(
                             title: const Text('深色模式'),
                             value: owner.dark,
@@ -654,10 +709,22 @@ class _CommutePage extends StatelessWidget {
     VoidCallback? afterChange,
   }) {
     final s = jsonDecode(key) as Json;
+    final prefs = owner.widget.prefs;
+    final sequence = prefs == null ? null : readStopSequence(prefs, s);
     return ListTile(
-      leading: const Icon(Icons.directions_bus, color: blue),
+      leading: sequence == null
+          ? const Icon(Icons.directions_bus, color: blue)
+          : Builder(
+              builder: (ctx) => IconButton(
+                tooltip: '離線站序',
+                icon: const Icon(Icons.format_list_numbered, color: blue),
+                onPressed: () => _openSequence(ctx, s, sequence),
+              ),
+            ),
       title: Text("${s['route'].split('/').last} · ${s['name']}"),
-      subtitle: Text("${s['direction'] == 0 ? '去程' : '返程'} ${s['pattern']}"),
+      subtitle: Text(
+        "${s['direction'] == 0 ? '去程' : '返程'} ${s['pattern']} · ${sequence == null ? '連線開啟後保存站序' : '點左側看離線站序'}",
+      ),
       onTap:
           onOpen ??
           () {
@@ -751,37 +818,38 @@ class _RelayHome extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 16),
       children: [
-        const _StationHeader(
+        _ReturnNotice(owner),
+        _StationHeader(
           title: '你每天怎麼通勤？',
           detail: '填入住家和公司，搭搭虎會找出每一段都接得上的搭法。',
-        ),
-        Stack(
-          children: [
-            ColoredBox(
-              color: owner.dark ? _relayDarkBar : teal,
-              child: const SizedBox(height: 44, width: double.infinity),
-            ),
-            Card(
-              margin: const EdgeInsets.symmetric(horizontal: 12),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _ShortcutSettings(owner: owner, compact: true),
-                    if (shortcuts['住家'] != null && shortcuts['公司'] != null)
-                      const Text('住家與公司相同，請選擇不同地點。'),
-                    const SizedBox(height: 10),
-                    FilledButton.icon(
-                      icon: const Icon(Icons.alt_route),
-                      label: const Text('找出我的接力'),
-                      onPressed: () => _setUpCommute(context),
-                    ),
-                  ],
+          below: Stack(
+            children: [
+              ColoredBox(
+                color: owner.dark ? _relayDarkBar : teal,
+                child: const SizedBox(height: 44, width: double.infinity),
+              ),
+              Card(
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _ShortcutSettings(owner: owner, compact: true),
+                      if (shortcuts['住家'] != null && shortcuts['公司'] != null)
+                        const Text('住家與公司相同，請選擇不同地點。'),
+                      const SizedBox(height: 10),
+                      FilledButton.icon(
+                        icon: const Icon(Icons.alt_route),
+                        label: const Text('找出我的接力'),
+                        onPressed: () => _setUpCommute(context),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         const _SectionBand('還不想設定？'),
         ListTile(
@@ -811,8 +879,8 @@ void _relayHelp(BuildContext context) {
     const _StationHeader(
       title: '公車、臺鐵、捷運\n接成一條路',
       detail: '看每一段的即時到站時間，就知道下一班接不接得上。',
+      below: _SectionBand('轉乘之間會看到三種結論'),
     ),
-    const _SectionBand('轉乘之間會看到三種結論'),
     for (final entry in [
       (Icons.check_circle_outline, '接得上', '步行至上車點後，發車前仍有緩衝時間。'),
       (Icons.directions_walk, '需快步', '緩衝時間短，請留意月臺與現場班次。'),

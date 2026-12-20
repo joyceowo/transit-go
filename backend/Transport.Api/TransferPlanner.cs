@@ -1,10 +1,11 @@
 namespace GreenWay;
 
 public record TransferService(string Mode, string Name, string? Headsign, string? ServiceNumber,
-    Point Board, Point Alight, DateTimeOffset Departure, DateTimeOffset? Arrival = null);
+    Point Board, Point Alight, DateTimeOffset Departure, DateTimeOffset? Arrival = null, string? City = null);
 public record TransferRequest(Point? Origin, Point? Destination, TransferService? Connection,
     int SecondsToAlight = 0, int WalkSeconds = 0, bool Missed = false,
-    string WalkSpeedMode = "STANDARD", string[]? Modes = null, bool FindAlternatives = true);
+    string WalkSpeedMode = "STANDARD", string[]? Modes = null, bool FindAlternatives = true,
+    TransferService? Incoming = null);
 public record TransferObservation(DateTimeOffset Departure, DateTimeOffset ObservedAt, string Source, bool Exact,
     string? ServiceNumber = null);
 public record TransferAssessment(string Status, int BufferSeconds, DateTimeOffset EffectiveDeparture,
@@ -29,10 +30,35 @@ public sealed class TransferPlanner(IFeed feed, Boards buses, RailBoards rails, 
             connection.Departure < now.AddHours(-8) || connection.Departure > now.AddDays(2))
             return Results.BadRequest();
         if (feed is not TdxFeed) return Results.StatusCode(503);
+        if (request.Incoming is { } incoming && (incoming.Mode != "TRA" || !ValidPoint(incoming.Board) ||
+            !ValidPoint(incoming.Alight) || incoming.Arrival is not { } arrival || arrival < incoming.Departure ||
+            incoming.Departure < now.AddHours(-12) || arrival > now.AddHours(3))) return Results.BadRequest();
 
         var verification = new TransferAvailability(official, log, ct);
         TransferObservation? observation = null;
+        Board? observedBus = null;
+        var ended = false;
         TransferRailMatch? train = null;
+        TransferObservation? inbound = null;
+        DateTimeOffset? scheduledArrival = null;
+        if (!request.Missed && request.Incoming is { } current && request.SecondsToAlight > 0)
+        {
+            try
+            {
+                var trip = await verification.MatchTrain(current);
+                if (trip is { AlightId: { Length: > 0 } id, AlightDeparture: { } departure,
+                    AlightArrival: { } arrivalTime, Suspended: false })
+                {
+                    scheduledArrival = arrivalTime;
+                    var (rows, _, fallback) = await rails.Snapshot("TRA", id, ct);
+                    if (!fallback) inbound = ArrivalEstimate(trip with { BoardId = id, Departure = departure },
+                        arrivalTime, rows, clock.GetUtcNow());
+                }
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or
+                InvalidDataException or TaskCanceledException or System.Text.Json.JsonException)
+            { log.LogWarning("Incoming train unavailable ({Reason})", e.GetType().Name); }
+        }
         if (!request.Missed && connection.Departure <= now.AddMinutes(18))
         {
             try
@@ -46,6 +72,23 @@ public sealed class TransferPlanner(IFeed feed, Boards buses, RailBoards rails, 
                         if (!fallback) observation = TransferRailTimetable.Live(train, rows, clock.GetUtcNow());
                     }
                 }
+                else if (connection.Mode == "BUS")
+                {
+                    var number = string.IsNullOrWhiteSpace(connection.ServiceNumber) ? connection.Name : connection.ServiceNumber;
+                    var city = connection.City?.ToUpperInvariant() switch
+                    {
+                        "TAIPEI" or "TPE" or "臺北市" or "台北市" => "Taipei",
+                        "NEWTAIPEI" or "NWT" or "NTPC" or "新北市" => "NewTaipei",
+                        _ => Route.Supported.FirstOrDefault(r => r.Number == number)?.City
+                    };
+                    var route = Route.Supported.FirstOrDefault(r => r.City == city && r.Number == number);
+                    if (city != null) route ??= await official.FindBus(city,number,ct);
+                    if (route != null)
+                    {
+                        observedBus = await buses.Get(route,ct);
+                        observation = ObserveBus(connection,observedBus);
+                    }
+                }
                 else observation = await Observe(connection, ct);
             }
             catch (Exception e) when (!ct.IsCancellationRequested &&
@@ -55,17 +98,38 @@ public sealed class TransferPlanner(IFeed feed, Boards buses, RailBoards rails, 
                     (e as HttpRequestException)?.StatusCode?.ToString() ?? e.GetType().Name);
             }
         }
+        var blockedConnection = false;
+        string? precaution = null, suspensionDetail = null;
+        if (!request.Missed && connection.Departure <= now.AddMinutes(18) &&
+            (connection.Mode is "BUS" or "TRA" || connection.Mode == "METRO" && connection.Name.Contains("環狀線")))
+        {
+            static TripStop Endpoint(Point p) => new(p.Label ?? "", p.Lat, p.Lng, "stop");
+            var leg = new Leg(connection.Mode, connection.Name, connection.Board.Label ?? "",
+                connection.Alight.Label ?? "", connection.Headsign ?? "", connection.Departure,
+                connection.Arrival ?? connection.Departure, 0, 0,
+                [Endpoint(connection.Board), Endpoint(connection.Alight)], connection.ServiceNumber, City: connection.City);
+            ended = observedBus != null && Planner.ServiceEnded(leg,[observedBus],clock.GetUtcNow());
+            var check = await verification.Check(leg, 0, matched: train);
+            blockedConnection = check.Status == "SUSPENDED";
+            if (blockedConnection) suspensionDetail = check.Detail;
+            if (check.Status == "AVOID") precaution = check.Detail;
+        }
         now = clock.GetUtcNow();
-        var assessment = Assess(connection.Departure, now, request.SecondsToAlight + request.WalkSeconds,
+        if (inbound != null && !Fresh(inbound.ObservedAt, now)) inbound = null;
+        var remaining = Math.Max(request.SecondsToAlight,
+            inbound == null ? 0 : (int)Math.Ceiling((inbound.Departure - now).TotalSeconds));
+        var assessment = Assess(connection.Departure, now, remaining + request.WalkSeconds,
             request.Missed, observation);
-        if (train?.Suspended == true)
-            assessment = assessment with { Status = "MISSED", Basis = "TDX_SUSPENDED" };
+        if (train?.Suspended == true || blockedConnection)
+            assessment = assessment with { Status = "MISSED", Basis = "TDX_SUSPENDED", Live = null };
+        else if (ended) assessment = assessment with { Status = "MISSED", Basis = "TDX_SERVICE_ENDED" };
         var status = "NOT_NEEDED";
         Plan[] candidates = [];
         var excludedSuspended = 0;
-        if (assessment.Status == "MISSED" && request.FindAlternatives)
+        var reroute = assessment.Status == "MISSED" || precaution != null;
+        if (reroute && request.FindAlternatives)
         {
-            var ready = now.AddSeconds(request.SecondsToAlight);
+            var ready = now.AddSeconds(remaining);
             // Round up so repeated requests within the minute can share the upstream cache.
             var departure = DateTimeOffset.FromUnixTimeSeconds((ready.ToUnixTimeSeconds() / 60 + 1) * 60);
             var journey = new JourneyRequest(request.Origin, request.Destination, MaxWalkMeters: 500,
@@ -80,11 +144,14 @@ public sealed class TransferPlanner(IFeed feed, Boards buses, RailBoards rails, 
                 var usable = new List<Plan>();
                 foreach (var option in options)
                 {
+                    if (observedBus != null && option.Legs.Any(l => l.Mode == "BUS" &&
+                        Planner.ServiceEnded(l,[observedBus],clock.GetUtcNow()))) continue;
                     var checks = new List<TransferLegCheck>();
                     foreach (var (leg, index) in option.Legs.Select((leg, index) => (leg, index)).Where(pair => IsRide(pair.leg)))
                         checks.Add(await verification.Check(leg, index));
                     if (checks.Any(check => check.Status == "SUSPENDED")) excludedSuspended++;
-                    else if (CanOffer(option, connection, ready, clock.GetUtcNow(), speed))
+                    else if (!checks.Any(check => check.Status == "AVOID") &&
+                        CanOffer(option, connection, ready, clock.GetUtcNow(), speed))
                         usable.Add(option with { LegChecks = checks.ToArray() });
                 }
                 candidates = usable.ToArray();
@@ -99,10 +166,23 @@ public sealed class TransferPlanner(IFeed feed, Boards buses, RailBoards rails, 
                     ? "RATE_LIMITED" : "UNAVAILABLE";
             }
         }
-        else if (assessment.Status == "MISSED") status = "NOT_REQUESTED";
+        else if (reroute) status = "NOT_REQUESTED";
 
-        return Results.Ok(new { source = "Tdx", assessment, alternativesStatus = status, candidates,
+        return Results.Ok(new { source = "Tdx", assessment, precaution, suspensionDetail, alternativesStatus = status, candidates,
+            incomingArrival = inbound?.Departure, incomingObservedAt = inbound?.ObservedAt,
+            connectingDelayMinutes = assessment.Basis == "TDX_TRA" ?
+                (int?)Math.Round((assessment.EffectiveDeparture - train!.Departure).TotalMinutes) : null,
+            incomingDelayMinutes = inbound == null ? (int?)null :
+                (int)(inbound.Departure - scheduledArrival!.Value).TotalMinutes,
             trainNo = train?.TrainNo, excludedSuspended, checkedAt = clock.GetUtcNow() });
+    }
+
+    internal static TransferObservation? ArrivalEstimate(TransferRailMatch atAlight,
+        DateTimeOffset scheduledArrival, IEnumerable<RailRow> rows, DateTimeOffset now)
+    {
+        var live = TransferRailTimetable.Live(atAlight, rows, now);
+        if (live == null || Math.Abs((live.Departure - now).TotalHours) > 3) return null;
+        return live with { Departure = scheduledArrival + (live.Departure - atAlight.Departure) };
     }
 
     static bool ValidPoint(Point? point) => point != null && Geo.Valid(point.Lat, point.Lng) &&
@@ -136,13 +216,16 @@ public sealed class TransferPlanner(IFeed feed, Boards buses, RailBoards rails, 
         var board = first.Waypoints.FirstOrDefault();
         var sameStop = Normalize(first.From) == Normalize(missed.Board.Label) ||
             (board?.Lat is double lat && board.Lng is double lng && Near(new(lat, lng), missed.Board, 120));
+        if (first.Mode == "TRA" && missed.Mode == "TRA" &&
+            int.TryParse(first.ServiceNumber, out var nextNo) && nextNo > 0 &&
+            int.TryParse(missed.ServiceNumber, out var oldNo) && oldNo > 0 &&
+            nextNo != oldNo) return true;
         return first.Mode != missed.Mode || Normalize(first.Name) != Normalize(missed.Name) || !sameStop ||
             Math.Abs((first.Depart - missed.Departure).TotalSeconds) > 60;
     }
 
     async Task<TransferObservation?> Observe(TransferService service, CancellationToken ct)
     {
-        if (service.Mode == "BUS") return await ObserveBus(service, ct);
         if (service.Mode != "METRO" || string.IsNullOrWhiteSpace(service.Headsign)) return null;
         var stationIds = (await official.Stations("TRTC", ct))
             .Where(s => Normalize(s.Name) == Normalize(service.Board.Label) &&
@@ -159,11 +242,8 @@ public sealed class TransferPlanner(IFeed feed, Boards buses, RailBoards rails, 
         return next?.Due is { } due ? new(due, next.UpdatedAt, "TDX_METRO", false) : null;
     }
 
-    async Task<TransferObservation?> ObserveBus(TransferService service, CancellationToken ct)
+    TransferObservation? ObserveBus(TransferService service, Board board)
     {
-        var route = Route.Supported.FirstOrDefault(r => r.Number == service.Name || r.Number == service.ServiceNumber);
-        if (route == null) return null;
-        var board = await buses.Get(route, ct);
         if (board.Fallback) return null;
         var starts = board.Stops.Where(row => Normalize(row.Name) == Normalize(service.Board.Label) &&
             Near(new(row.Lat, row.Lng), service.Board, 120)).Where(start => board.Stops.Any(end =>

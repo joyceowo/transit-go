@@ -1,3 +1,7 @@
+import java.util.Properties
+import java.util.Base64
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -5,10 +9,39 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Keep emulator upgrades on the existing development certificate. Store signing
+// is explicit and must never fall back to the debug keystore.
+val storeBuild = providers.gradleProperty("transitStore").orNull == "true"
+
 android {
+    if (storeBuild) {
+        val defines = providers.gradleProperty("dart-defines").orNull.orEmpty()
+            .split(",").filter { it.isNotBlank() }
+            .map { String(Base64.getDecoder().decode(it), Charsets.UTF_8) }
+        val api = defines.lastOrNull { it.startsWith("API_BASE=") }?.substringAfter("=")
+        val uri = api?.let { URI(it) }
+        require(uri?.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null) {
+            "Store signing requires --dart-define=API_BASE=https://..."
+        }
+        val keys = Properties()
+        val keyFile = rootProject.file("key.properties")
+        require(keyFile.isFile) { "Missing android/key.properties for store signing" }
+        keyFile.inputStream().use { keys.load(it) }
+        fun requiredKey(name: String) = keys.getProperty(name)?.takeIf { it.isNotBlank() }
+            ?: error("Missing $name in android/key.properties")
+        signingConfigs.create("upload") {
+            storeFile = rootProject.file(requiredKey("storeFile"))
+            storePassword = requiredKey("storePassword")
+            keyAlias = requiredKey("keyAlias")
+            keyPassword = requiredKey("keyPassword")
+        }
+    }
     namespace = "tw.greenway.greenway"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+
+    // Keep DEX page-aligned and directly mappable on first launch.
+    packaging.dex.useLegacyPackaging = false
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -20,8 +53,9 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "tw.greenway.greenway"
+        manifestPlaceholders["transitApp"] = ".TransitApplication"
+        manifestPlaceholders["transitLabel"] = "搭搭虎"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -30,11 +64,34 @@ android {
         versionName = flutter.versionName
     }
 
+    // A dedicated x64 emulator APK can use Skia without changing ARM or
+    // universal builds. Keep the normal release network policy on both.
+    if (project.findProperty("target-platform") == "android-x64") {
+        sourceSets.getByName("release").manifest.srcFile("src/x64/AndroidManifest.xml")
+    }
+
     buildTypes {
+        debug {
+            if (project.findProperty("target").toString().endsWith("widget_probe.dart")) {
+                applicationIdSuffix = ".widgetprobe"
+                manifestPlaceholders["transitApp"] = ".WidgetProbeApplication"
+                manifestPlaceholders["transitLabel"] = "站牌驗證"
+            }
+            if (project.findProperty("target").toString().endsWith("offline_probe.dart")) {
+                applicationIdSuffix = ".offlineprobe"
+                manifestPlaceholders["transitLabel"] = "離線更新觀測"
+            }
+            if (project.findProperty("target").toString().endsWith("transfer_probe.dart")) {
+                applicationIdSuffix = ".transferprobe"
+                manifestPlaceholders["transitApp"] = ".ProbeApplication"
+            }
+        }
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // A clean-install benchmark must never replace the normal app or its data.
+            if (project.findProperty("target").toString().endsWith("startup_probe.dart")) {
+                applicationIdSuffix = ".startupprobe"
+            }
+            signingConfig = signingConfigs.getByName(if (storeBuild) "upload" else "debug")
         }
     }
 }

@@ -23,6 +23,27 @@ public static class Infrastructure
             FROM unified_stops WHERE stop_uid='CHECK:100'
             """;
         if (await cmd.ExecuteScalarAsync() is not true) throw new Exception("PostGIS check failed");
+        cmd.CommandText = "CREATE TEMP TABLE unified_stops (LIKE public.unified_stops INCLUDING ALL) ON COMMIT DROP";
+        await cmd.ExecuteNonQueryAsync();
+        var sample = Enumerable.Range(1,10).Select(n =>
+            new Stop($"TEST:{n}", $"Stop {n}", 25, 121.5, "BUS", "TPE", "")).ToArray();
+        async Task<(int,int,int)> Import(Stop[] stops)
+        {
+            var result = await StationImport.Sync(conn, tx, stops, default);
+            cmd.CommandText = "DROP TABLE pg_temp.station_snapshot";
+            await cmd.ExecuteNonQueryAsync();
+            return result;
+        }
+        if (await Import(sample) != (10,0,0) || await Import(sample) != (0,0,0) ||
+            await Import(sample[..9]) != (0,1,0) || await Import(sample[..9]) != (0,0,1) ||
+            await Import(sample) != (1,0,0)) throw new Exception("Station lifecycle failed");
+        try
+        {
+            await Import(sample[..5]);
+            throw new Exception("Truncated import accepted");
+        }
+        catch (InvalidDataException) { }
+        Console.WriteLine("PASS station sync, repeated omission, reactivation and partial feed rejection");
         await tx.RollbackAsync();
         Console.WriteLine("PASS PostGIS distance and survey queue");
         using var mux = await ConnectionMultiplexer.ConnectAsync(cache);

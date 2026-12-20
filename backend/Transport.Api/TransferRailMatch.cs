@@ -4,7 +4,8 @@ using System.Text.Json;
 namespace GreenWay;
 
 public sealed record TransferRailMatch(string TrainNo, string BoardId, DateTimeOffset Departure,
-    bool? Suspended, int Direction);
+    bool? Suspended, int Direction, string? AlightId = null, DateTimeOffset? AlightDeparture = null,
+    DateTimeOffset? AlightArrival = null, DateOnly? OriginDay = null);
 
 public static class TransferRailTimetable
 {
@@ -39,7 +40,8 @@ public static class TransferRailTimetable
                 {
                     var flags = new[] { Number(info, "SuspendedFlag"), boardFlag, Number(stop, "SuspendedFlag") };
                     bool? suspended = flags.Contains(1) ? true : flags.All(flag => flag == 0) ? false : null;
-                    matches.Add(new(trainNo, station!, board.Value, suspended, Number(info, "Direction") ?? -1));
+                    matches.Add(new(trainNo, station!, board.Value, suspended, Number(info, "Direction") ?? -1,
+                        Text(stop, "StationID"), departure, arrival, day));
                     break;
                 }
                 if (departure.HasValue && SameMinute(departure.Value, service.Departure) &&
@@ -71,7 +73,7 @@ public static class TransferRailTimetable
 
     static bool SameMinute(DateTimeOffset a, DateTimeOffset b) => a.ToUnixTimeSeconds() / 60 == b.ToUnixTimeSeconds() / 60;
 
-    static DateTimeOffset? StopTime(string text, DateTimeOffset start, DateTimeOffset? previous)
+    internal static DateTimeOffset? StopTime(string text, DateTimeOffset start, DateTimeOffset? previous)
     {
         if (text.Length is not (5 or 8) || text[2] != ':' ||
             !int.TryParse(text.AsSpan(0, 2), NumberStyles.None, CultureInfo.InvariantCulture, out var hour) ||
@@ -81,7 +83,7 @@ public static class TransferRailTimetable
         return previous.HasValue && previous.Value - value > TimeSpan.FromHours(12) ? value.AddDays(1) : value;
     }
 
-    static bool Station(string official, string? planned)
+    internal static bool Station(string official, string? planned)
     {
         static string Normalize(string? value) => (value ?? "").Trim().Replace('台', '臺')
             .Replace("臺鐵", "").Replace("車站", "").Replace(" ", "").TrimEnd('站');

@@ -15,7 +15,7 @@ const _common = [
 const _regional = {
   '淡海輕軌 · 綠山線': [..._common, 'V10 淡海新市鎮', 'V11 崁頂'],
   '淡海輕軌 · 藍海線': [..._common, 'V28 台北海洋大學', 'V27 沙崙', 'V26 淡水漁人碼頭'],
-  '機場捷運 · 普通車 A1–A9': [
+  '機場捷運 · 普通車 A1–A22': [
     'A1 台北車站',
     'A2 三重',
     'A3 新北產業園區',
@@ -25,6 +25,19 @@ const _regional = {
     'A7 體育大學',
     'A8 長庚醫院',
     'A9 林口',
+    'A10 山鼻',
+    'A11 坑口',
+    'A12 機場第一航廈',
+    'A13 機場第二航廈',
+    'A14a 機場旅館',
+    'A15 大園',
+    'A16 橫山',
+    'A17 領航',
+    'A18 高鐵桃園',
+    'A19 桃園體育園區',
+    'A20 興南',
+    'A21 環北',
+    'A22 老街溪',
   ],
   '安坑輕軌': [
     'K01 雙城',
@@ -37,17 +50,35 @@ const _regional = {
     'K08 新和國小',
     'K09 十四張',
   ],
+  '臺鐵 · 汐止–樹林': [
+    '0960 汐止',
+    '0970 汐科',
+    '0980 南港',
+    '0990 松山',
+    '1000 台北車站',
+    '1010 萬華',
+    '1020 板橋',
+    '1030 浮洲',
+    '1040 樹林',
+  ],
 };
-final _codes = <String, String>{
-  for (final s in metroStations.entries) s.key: s.value[0] as String,
-  for (final line in _regional.values)
-    for (final stop in line)
-      _stopName(stop): [
+final _codes = _stationCodes();
+Map<String, String> _stationCodes() {
+  final codes = <String, String>{
+    for (final s in metroStations.entries) s.key: s.value[0] as String,
+  };
+  for (final line in _regional.values) {
+    for (final stop in line) {
+      final n = _stopName(stop);
+      codes[n] = {
+        ...?codes[n]?.split(' / '),
         stop.split(' ').first,
-        if (metroStations.containsKey(_stopName(stop)))
-          metroStations[_stopName(stop)]![0],
-      ].join(' / '),
-};
+      }.join(' / ');
+    }
+  }
+  return codes;
+}
+
 String _stopName(String stop) => stop.split(' ').last;
 
 // Each edge costs one stop. Keep this separate from timed metro edges.
@@ -68,11 +99,17 @@ Map<String, List<(String, String, int)>> _buildRegional() {
   return track;
 }
 
-List<MetroLeg> regionalRoute(String a, String b) =>
-    _route(a, b, {}, _regionalTrack, 4)?.$2 ?? [];
-
 class RegionalNetwork extends StatefulWidget {
-  const RegionalNetwork({super.key, required this.plan, this.openOfficial});
+  const RegionalNetwork({
+    super.key,
+    required this.plan,
+    this.initialFrom = '紅樹林',
+    this.initialTo = '崁頂',
+    this.openOfficial,
+    this.query,
+  });
+  final String initialFrom, initialTo;
+  final Query? query;
   final void Function(int, int) plan;
   final void Function(BuildContext, int, String, String)? openOfficial;
   @override
@@ -80,7 +117,125 @@ class RegionalNetwork extends StatefulWidget {
 }
 
 class _RegionalNetworkState extends State<RegionalNetwork> {
-  String from = '紅樹林', to = '崁頂';
+  late String from = widget.initialFrom, to = widget.initialTo;
+  bool access = false, busy = false;
+  final reports = <String, LiftReport>{};
+  final avoid = <String>{};
+  final alerts = <String, List<Json>>{};
+  final alertClocks = <String, Duration>{};
+  String liftStatus = '尚未查詢停機', alertStatus = '';
+  Timer? monitor;
+  void watch(bool enabled) {
+    monitor?.cancel();
+    setState(() {
+      monitor = enabled
+          ? Timer.periodic(const Duration(minutes: 2), (_) {
+              if (!busy &&
+                  ModalRoute.of(context)?.isCurrent == true &&
+                  WidgetsBinding.instance.lifecycleState ==
+                      AppLifecycleState.resumed) {
+                refresh();
+              }
+            })
+          : null;
+    });
+    if (enabled) refresh();
+  }
+
+  @override
+  void dispose() {
+    monitor?.cancel();
+    super.dispose();
+  }
+
+  (String, String, bool, String)? checkedRoute;
+  (String, String, bool, String) get selection =>
+      (from, to, access, avoid.join('/'));
+  RailClosures restrictions() {
+    final result = RailClosures();
+    for (final entry in alerts.entries) {
+      final now = DateTime.now().add(alertClocks[entry.key] ?? Duration.zero);
+      for (final row in entry.value) {
+        result.add(entry.key, row, now);
+      }
+    }
+    return result;
+  }
+
+  List<MetroLeg> route(RailClosures rules) => regionalRoute(
+    from,
+    to,
+    avoid: avoid,
+    reports: access ? reports : const {},
+    restrictions: rules,
+  );
+  Future<void> refresh() async {
+    if (busy) return;
+    setState(() => busy = true);
+    final checked = <String>{}, unknown = <String>{};
+    final pair = (from, to);
+    try {
+      final lifts = access ? _updateLiftReports(reports) : null;
+      if (lifts != null) liftStatus = await lifts;
+      if (!mounted || pair != (from, to)) return;
+      if (widget.query == null) {
+        checkedRoute = selection;
+        alertStatus = '離線模式，無法核對營運公告';
+        return;
+      }
+      // Check the original path as well as each replacement, once per operator.
+      while (mounted && pair == (from, to)) {
+        final systems = {
+          for (final leg in [
+            ...route(RailClosures()),
+            ...route(restrictions()),
+          ])
+            _operator(leg.service),
+        }.difference(checked);
+        if (systems.isEmpty) break;
+        checked.addAll(systems);
+        await Future.wait(
+          systems.map((system) async {
+            try {
+              final data = await widget.query!('official/alerts/$system', null);
+              if (data['source'] != (system == 'NTMC' ? 'NTMC' : 'Tdx') ||
+                  data['rows'] is! List) {
+                throw const FormatException();
+              }
+              alerts[system] = (data['rows'] as List).cast<Json>().toList();
+              alertClocks[system] = RailClosures.clockOffset(
+                data,
+                DateTime.now(),
+              );
+              if (system == 'NTMC' &&
+                  alerts[system]!.any(
+                    (row) =>
+                        row['restriction'] == null &&
+                        row['avoidIfPossible'] != true,
+                  )) {
+                unknown.add('環狀線（${alerts[system]!.first['description']}）');
+              }
+            } catch (_) {
+              unknown.add(system == 'NTMC' ? '環狀線' : system);
+            }
+          }),
+        );
+      }
+      if (pair == (from, to)) {
+        checkedRoute = selection;
+        final count = checked.fold<int>(
+          0,
+          (n, s) => n + (alerts[s]?.length ?? 0),
+        );
+        alertStatus =
+            '${taipei(DateTime.now().toUtc().toIso8601String())} · 公告 $count 則 · 依有效公告檢查路線'
+            '${unknown.isEmpty ? "" : "\n${unknown.join("、")} 狀態未知，保留上次限制"}';
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> pick(bool start) async {
     var query = '';
     final result = await showModalBottomSheet<String>(
@@ -142,20 +297,37 @@ class _RegionalNetworkState extends State<RegionalNetwork> {
 
   @override
   Widget build(BuildContext context) {
-    final legs = regionalRoute(from, to);
+    final rules = restrictions();
+    final legs = route(rules);
+    final changed =
+        legs.map((l) => '${l.service}${l.stops}').join('|') !=
+        route(RailClosures()).map((l) => '${l.service}${l.stops}').join('|');
     final busStops = {'板橋車站': '板橋', '臺北車站': '台北車站'};
     final count = legs.fold<int>(0, (n, l) => n + l.stops.length - 1);
     return Scaffold(
-      appBar: AppBar(title: const Text('整合路網')),
+      appBar: AppBar(
+        title: const Text('整合路網'),
+        actions: [
+          IconButton(
+            tooltip: '無障礙動線',
+            isSelected: access,
+            icon: const Icon(Icons.accessible),
+            onPressed: busy ? null : () => setState(() => access = !access),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const _SectionBand('軌道站序'),
-          const _InfoStrip('離線示意 · 機捷僅含 A1 至 A9 普通車。未計候車、步行與票價，請另查即時班次。'),
+          const Text('依站數與轉乘次數規劃，未計步行、候車及票價。請核對班次。'),
           Wrap(
             spacing: 6,
             children: [
-              for (final line in _regional.entries)
+              for (final line in [
+                ..._regional.entries.where((e) => !e.key.startsWith('機場')),
+                const MapEntry('機場捷運 · 普通車 A1–A9', ['A1 台北車站', 'A9 林口']),
+                ..._regional.entries.where((e) => e.key.startsWith('機場')),
+              ])
                 ActionChip(
                   label: Text(line.key),
                   onPressed: () => setState(() {
@@ -190,10 +362,55 @@ class _RegionalNetworkState extends State<RegionalNetwork> {
               ),
             ],
           ),
+          if (busy) const LinearProgressIndicator(),
+          if (access) ...[
+            Text('北捷無障礙動線 · $liftStatus'),
+            const Text('樓層資料供參考，轉乘與站外連通性須現場確認。'),
+          ],
+          if (!busy)
+            TextButton.icon(
+              onPressed: refresh,
+              icon: const Icon(Icons.sync),
+              label: Text(access ? '更新電梯與公告並改道' : '更新公告並自動改道'),
+            ),
+          if (checkedRoute == selection)
+            Text(alertStatus)
+          else if (checkedRoute != null)
+            const Text('路徑已變更，請重新更新公告。'),
+          if (widget.query != null && checkedRoute != null)
+            SwitchListTile(
+              value: monitor != null,
+              onChanged: watch,
+              title: const Text('停留本頁時每兩分鐘自動檢查改道'),
+            ),
+          if (access && reports.isNotEmpty)
+            for (final n in {
+              from,
+              to,
+              ...regionalRoute(from, to).skip(1).map((l) => l.stops.first),
+            })
+              if (reports.containsKey(n)) Text('$n 電梯或出口受限，請向站務確認。'),
+          for (final reason in rules.reasons) Text(reason),
+          if (rules.avoidCircular &&
+              legs.any((l) => _operator(l.service) == 'NTMC'))
+            const _InfoStrip('查無繞開環狀線的方案。以下站序可能受影響，請先向站務確認。')
+          else if (changed && legs.isNotEmpty)
+            const _InfoStrip('已依營運公告自動改道'),
+          for (final n in avoid)
+            ActionChip(
+              label: Text('恢復 $n 轉乘'),
+              onPressed: () => setState(() => avoid.remove(n)),
+            ),
           if (legs.isEmpty)
-            const Text('此區間無可用站序')
+            const Text('目前限制下無可用站序，請改選鄰站或其他交通方式')
           else ...[
             _InfoStrip('$count 站 · 轉乘 ${legs.length - 1} 次', icon: Icons.route),
+            if (access)
+              for (var i = 0; i <= legs.length; i++)
+                _accessTile(
+                  i == 0 ? null : legs[i - 1],
+                  i == legs.length ? null : legs[i],
+                ),
             for (final (index, leg) in legs.indexed)
               Card(
                 child: ExpansionTile(
@@ -225,6 +442,7 @@ class _RegionalNetworkState extends State<RegionalNetwork> {
                               .split(' ')
                               .first;
                           final mode = switch (fromCode[0]) {
+                            '0' || '1' => 2,
                             'K' => 4,
                             'A' => 5,
                             _ => 3,
@@ -260,6 +478,38 @@ class _RegionalNetworkState extends State<RegionalNetwork> {
           ],
         ],
       ),
+    );
+  }
+
+  Widget _accessTile(MetroLeg? before, MetroLeg? after) {
+    final n = before?.stops.last ?? after!.stops.first;
+    return ExpansionTile(
+      leading: const Icon(Icons.elevator_outlined),
+      title: Text(
+        '${before == null
+            ? "進站"
+            : after == null
+            ? "出站"
+            : "轉乘"} · $n',
+      ),
+      subtitle: Text(
+        [
+          if (before != null) _railLine(before.service),
+          if (after != null) _railLine(after.service),
+        ].join(' → '),
+      ),
+      children: [
+        ListTile(
+          title: Text(
+            accessSteps(n, before?.service, after?.service, reports[n]),
+          ),
+        ),
+        if (before != null && after != null)
+          TextButton(
+            onPressed: () => setState(() => avoid.add(n)),
+            child: Text('避開 $n 轉乘'),
+          ),
+      ],
     );
   }
 

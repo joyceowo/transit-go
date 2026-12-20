@@ -201,7 +201,18 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
                   selected: v == active,
                   leading: const _ModeIcon(Icons.directions_bus),
                   title: Text(v['plate']),
-                  subtitle: Text('${coords(v)} · ${taipei(v["updatedAt"])}'),
+                  subtitle: Text(
+                    [
+                      [
+                        if (v['lowFloor'] == true) '低地板',
+                        if (v['lowFloor'] == false) '非低地板',
+                        if (v['lowFloor'] == null) '低地板資訊未提供',
+                        if (v['liftOrRamp'] == true) '升降或坡板設備',
+                        if (v['electric'] == true) '電動車',
+                      ].join(' · '),
+                      '${coords(v)} · ${taipei(v["updatedAt"])}',
+                    ].join('\n'),
+                  ),
                   trailing: const Icon(Icons.my_location),
                   onTap: () =>
                       setState(() => plate = v == active ? null : v['plate']),

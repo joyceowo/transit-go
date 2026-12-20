@@ -3,18 +3,74 @@ import 'package:flutter/material.dart';
 import 'package:greenway/main.dart';
 
 void main() {
-  testWidgets('小螢幕離線預覽、行程明細、收藏與路網捷徑', (tester) async {
-    tester.view.physicalSize = const Size(360, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  test('線上查詢拒絕整批或混入的測試資料', () {
+    expect(
+      () => checkOnlineResponse({'source': 'Demo'}),
+      throwsFormatException,
+    );
+    expect(
+      () => checkOnlineResponse({
+        'source': 'Tdx',
+        'candidates': [
+          {'demo': true},
+        ],
+      }),
+      throwsFormatException,
+    );
+    final empty = <String, dynamic>{'source': 'Tdx', 'candidates': []};
+    expect(checkOnlineResponse(empty), same(empty));
+    expect(
+      () => checkOnlineResponse({
+        ...empty,
+        'fallback': true,
+        'maasStatus': 'AUTH_FAILED',
+      }),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('TDX 驗證失敗'),
+        ),
+      ),
+    );
+    expect(
+      () => checkOnlineResponse({
+        ...empty,
+        'fallback': true,
+        'maasStatus': 'RATE_LIMITED',
+      }),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('上限'),
+        ),
+      ),
+    );
+  });
+
+  testWidgets('正式查詢失敗時保留錯誤且不提供模擬行程', (tester) async {
     await tester.pumpWidget(
       GreenWay(query: (path, body) async => throw Exception('offline')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('規劃'));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('離線預覽'));
+    await tester.tap(find.text('搜尋路線'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('無法取得交通資料'), findsWidgets);
+    expect(find.textContaining('離線預覽'), findsNothing);
+    expect(find.textContaining('示範線'), findsNothing);
+  });
+
+  testWidgets('小螢幕離線預覽、行程明細、收藏與路網捷徑', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const GreenWay(previewFirst: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('規劃'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('收藏起訖點'));
     await tester.pumpAndSettle();
@@ -24,14 +80,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('行程詳情'), findsOneWidget);
     expect(find.textContaining('候車'), findsWidgets);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('我的'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('我的收藏'));
     await tester.pumpAndSettle();
     expect(find.text('臺北車站 → 台北101／世貿'), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('路線'));
     await tester.pumpAndSettle();
@@ -163,9 +219,11 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     List<dynamic>? modes;
+    var searches = 0;
     await tester.pumpWidget(
       GreenWay(
         query: (path, body) async {
+          if (path == 'journey/realtime-board') searches++;
           modes = body?['modes'] as List?;
           return {'source': 'Tdx', 'candidates': []};
         },
@@ -179,11 +237,16 @@ void main() {
     }
 
     await tester.pumpAndSettle();
+    final initial = searches;
     await tap('規劃');
+    await tester.tap(find.byTooltip('交換起訖點'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('運具篩選：全部運具'));
     await tester.pumpAndSettle();
     await tap('僅公車');
+    expect(searches, initial);
     await tap('搜尋路線');
+    expect(searches, initial + 1);
     expect(modes, ['BUS']);
     expect(find.text('僅公車'), findsOneWidget);
     expect(find.text('查無符合條件的路線'), findsOneWidget);

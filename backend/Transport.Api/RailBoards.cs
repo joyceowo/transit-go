@@ -12,7 +12,7 @@ public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoard
     public static bool Valid(string system, string id) => system switch
     {
         "TRTC" => id is "ALL" or "BL12" or "R10" or "BL07" or "BL11" or "R03" or "G09" or "BL22",
-        "TRA" => id is "1000" or "1020" or "1010" or "0990" or "0980" or "1040" or "0960",
+        "TRA" => id is "ALL" or "1000" or "1020" or "1010" or "0990" or "0980" or "1040" or "0960" or "0970" or "1030",
         _ => false
     };
 
@@ -37,6 +37,8 @@ public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoard
             station = id,
             fetched = snapshot.Fetched,
             fallback = snapshot.Failed,
+            retryAfterSeconds = snapshot.Failed && feed is TdxFeed { RetrySeconds: > 0 } live
+                ? live.RetrySeconds : (int?)null,
             stops = snapshot.Rows.Select(r => Project(r, clock.GetUtcNow())).ToArray()
         };
     }
@@ -46,27 +48,33 @@ public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoard
     {
         var metro = system == "TRTC";
         var live = feed as TdxFeed;
-        // One system-wide request serves all TRTC station selectors.
-        var key = metro && live != null ? system : system + id;
+        // Board selectors and transfer checks share the same time-stamped network snapshot.
+        var key = live != null ? system : system + id;
         var e = cache.GetOrAdd(key, _ => new());
         await e.Gate.WaitAsync(ct);
         try
         {
             var now = clock.GetUtcNow();
-            if (now - e.Attempt >= TimeSpan.FromSeconds(30))
+            if (live is { RetrySeconds: > 0 } && e.Rows != null && now - e.Fetched >= TimeSpan.FromSeconds(30))
+                e.Failed = true;
+            else if (now - e.Attempt >= TimeSpan.FromSeconds(30))
             {
-                e.Attempt = now;
                 try
                 {
                     var path = metro ? "api/basic/v2/Rail/Metro/LiveBoard/TRTC?$format=JSON" :
-                        $"api/basic/v3/Rail/TRA/StationLiveBoard/Station/{id}?$format=JSON";
+                        "api/basic/v3/Rail/TRA/StationLiveBoard?$format=JSON";
                     e.Rows = live == null ? DemoRows(id, metro, now) : Parse(await live.Read(path, ct), metro);
-                    e.Fetched = clock.GetUtcNow();
+                    e.Attempt = e.Fetched = clock.GetUtcNow();
                     e.Failed = false;
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or
                     TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
                 {
+                    // The shared TDX gate already knows the reset deadline. A second
+                    // fixed retry timer here would keep stations offline after reset.
+                    var throttled = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests };
+                    if (!throttled) e.Attempt = clock.GetUtcNow();
+                    if (throttled && e.Rows == null) throw;
                     logger.LogWarning("Rail query failed: {System} {Type}", system, ex.GetType().Name);
                     e.Failed = true;
                 }
@@ -79,14 +87,24 @@ public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoard
 
     public static object Project(RailRow row, DateTimeOffset now)
     {
-        var stale = now - row.UpdatedAt > TimeSpan.FromSeconds(90);
+        var stale = now - row.UpdatedAt > TimeSpan.FromSeconds(90) || row.UpdatedAt > now.AddSeconds(15);
         int? eta = !stale && row.Due >= now.AddSeconds(-15)
             ? Math.Max(0, (int)Math.Ceiling((row.Due.Value - now).TotalSeconds)) : null;
+        string? estimated = null;
+        if (!stale && row.DelayMinutes is >= 0 and < 1440 &&
+            TransferRailTimetable.StopTime(row.Scheduled ?? "", DateTimeOffset.UnixEpoch, null) is { } scheduled)
+        {
+            var time = scheduled.AddMinutes(row.DelayMinutes.Value);
+            estimated = (time.Day > 1 ? "次日 " : "") + time.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        }
         return new
         {
+            estimatedDeparture = estimated,
             row.StationId,
             row.Name,
             row.Service,
+            row.TrainNo,
+            row.Direction,
             row.Destination,
             row.UpdatedAt,
             row.Scheduled,
@@ -116,7 +134,8 @@ public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoard
                 var due = Number(r, "ServiceStatus") == 0 && seconds is >= 0 and <= 86400 ?
                     updated.AddSeconds(seconds.Value) : (DateTimeOffset?)null;
                 rows.Add(new(id, Zh(r, "StationName"), Zh(r, "LineName"), Zh(r, "DestinationStationName"),
-                    updated, due, null, null, null));
+                    updated, due, null, null, Text(r,"Platform") ?? Number(r,"Platform")?.ToString(),
+                    Direction: Number(r,"Direction")));
             }
             else
             {
@@ -131,6 +150,7 @@ public sealed class RailBoards(IFeed feed, TimeProvider clock, ILogger<RailBoard
     static RailRow[] DemoRows(string id, bool metro, DateTimeOffset now)
     {
         var time = now.ToOffset(TimeSpan.FromHours(8));
+        if (id == "ALL" && !metro) return [];
         if (id == "ALL") return [
             new("BL12","臺北車站","板南線","頂埔",now,now.AddMinutes(3),null,null,"1"),
             new("R03","台北101／世貿","淡水信義線","淡水",now,now.AddMinutes(6),null,null,"2")

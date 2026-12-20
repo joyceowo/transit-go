@@ -5,6 +5,26 @@ import 'package:greenway/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('同班臺鐵晚點只延後轉乘，已下車或資料過期時不套用', () {
+    final now = DateTime.utc(2026, 12, 15);
+    final live = {
+      'incomingArrival': now.add(const Duration(minutes: 5)).toIso8601String(),
+      'incomingObservedAt': now.toIso8601String(),
+    };
+    expect(remainingToTransfer(120, live, now, onboard: true), 300);
+    expect(remainingToTransfer(0, live, now, onboard: true), 300);
+    expect(remainingToTransfer(0, live, now, onboard: false), 0);
+    expect(remainingToTransfer(400, live, now, onboard: true), 400);
+    expect(
+      remainingToTransfer(
+        120,
+        live,
+        now.add(const Duration(seconds: 91)),
+        onboard: true,
+      ),
+      120,
+    );
+  });
   test('步道保留中間轉折、道路名稱，拒絕偏離端點', () {
     final a = place('甲', 25.04, 121.51), b = place('乙', 25.041, 121.511);
     final response = <String, dynamic>{

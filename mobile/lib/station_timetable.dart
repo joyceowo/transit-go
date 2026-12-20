@@ -1,0 +1,691 @@
+part of 'main.dart';
+
+// Store Taiwan wall-clock components in UTC so device timezone/DST never shift a service date.
+DateTime _wallNow() => DateTime.now().toUtc().add(const Duration(hours: 8));
+DateTime operatingDay(DateTime wall) {
+  final shifted = wall.subtract(const Duration(hours: 4));
+  return DateTime.utc(shifted.year, shifted.month, shifted.day);
+}
+
+String _ymd(DateTime day) => day.toIso8601String().substring(0, 10);
+int? timetableMinute(String? time, {bool train = false, int offset = 0}) {
+  final m = RegExp(r'^(\d\d):([0-5]\d)(?::[0-5]\d)?$').firstMatch(time ?? '');
+  if (m == null) return null;
+  final h = int.parse(m[1]!);
+  if (h > 29) return null;
+  return (h % 24 + (h >= 24 || offset == 1 || !train && h < 4 ? 24 : 0)) * 60 +
+      int.parse(m[2]!);
+}
+
+String serviceClock(int minutes) =>
+    '${minutes >= 1440 ? "次日 " : ""}${_clockText(minutes % 1440)}';
+
+String? railDirection(String station, Json row) {
+  // Keep the destination on other lines where the same direction code has a different meaning.
+  if (!_BoardState.stations[2].containsKey(station)) return null;
+  return switch (row['direction']) {
+    0 => '北上',
+    1 => '南下',
+    _ => null,
+  };
+}
+
+class StationTimetable extends StatefulWidget {
+  const StationTimetable({
+    super.key,
+    required this.query,
+    required this.system,
+    required this.station,
+    required this.label,
+    this.directories,
+    this.snapshot = const [],
+    this.prefs,
+    this.wallClock,
+    this.received,
+    this.openBoard,
+    this.afterLast,
+  });
+  final Query query;
+  final SharedPreferences? prefs;
+  final DateTime Function()? wallClock;
+  final String station, system, label;
+  final TransitDirectories? directories;
+  final List<Json> snapshot;
+  final DateTime? received;
+  final VoidCallback? openBoard;
+  final WidgetBuilder? afterLast;
+  @override
+  State<StationTimetable> createState() => _StationTimetableState();
+}
+
+class _StationTimetableState extends State<StationTimetable> {
+  bool get train => widget.system == 'TRA';
+  bool get bus => widget.system == 'BUS';
+  late String station = widget.station, label = widget.label;
+  String? direction;
+  bool holiday = false, upcoming = true;
+  late DateTime day;
+  late Future<List<Json>> pending;
+  late Timer timer;
+  late List<Json> live = widget.snapshot;
+  late DateTime received = widget.received ?? DateTime.now();
+  DateTime get wall => widget.wallClock?.call() ?? _wallNow();
+  bool partial = false;
+  final offlineDates = <String>{};
+  DateTime? alertsRead;
+  bool alertsUnknown = false;
+  bool get expiredAlerts =>
+      alertsRead != null &&
+      DateTime.now().difference(alertsRead!) >= const Duration(minutes: 2);
+  Timer? retry;
+  int serial = 0;
+  @override
+  void initState() {
+    super.initState();
+    reload();
+    timer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      setState(() {
+        if (day != operatingDay(wall)) reload();
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    timer.cancel();
+    retry?.cancel();
+    super.dispose();
+  }
+
+  void reload({bool refresh = false}) {
+    retry?.cancel();
+    retry = null;
+    offlineDates.clear();
+    alertsRead = null;
+    alertsUnknown = false;
+    day = operatingDay(wall);
+    direction = null;
+    partial = false;
+    final token = ++serial;
+    // FutureBuilder subscribes next frame. Handle immediate network errors
+    // until it attaches, keeping the original error available to the builder.
+    pending = read(day, station, token)..ignore();
+    if (refresh && !bus) unawaited(refreshBoard(token));
+  }
+
+  Future<void> refreshBoard(int token) async {
+    try {
+      final data = await widget.query('rail/${widget.system}/$station', null);
+      if (mounted && serial == token && data['source'] == 'Tdx') {
+        setState(() {
+          live = (data['stops'] as List).cast<Json>();
+          received = DateTime.now();
+        });
+      }
+    } catch (_) {
+      /* Timetable remains usable when the board is unavailable. */
+    }
+  }
+
+  Future<List<Json>> read(DateTime date, String id, int token) async {
+    final rows = <Json>[];
+    final prefix = bus ? 'bus/${_busPath(id)}' : 'rail/${widget.system}/$id';
+    final count = train ? 2 : 1;
+    for (var i = 0; i < count; i++) {
+      final when = _ymd(date.add(Duration(days: i)));
+      try {
+        Json data;
+        try {
+          final value = await widget.query(
+            'official/$prefix/schedule?date=$when${bus ? "" : "&holiday=$holiday"}${train ? "&checkAlerts=true" : ""}',
+            null,
+          );
+          if (value['source'] != 'Tdx' ||
+              value['rows'] is! List ||
+              value['fallback'] == true ||
+              value['date'] != null && value['date'] != when) {
+            throw const FormatException();
+          }
+          data = value;
+        } on Exception {
+          if (serial != token || !mounted) return [];
+          final prefs = widget.prefs;
+          final cached = prefs == null
+              ? null
+              : _unpackSchedule(
+                  prefs,
+                  _scheduleKey(widget.system, id, when, holiday),
+                );
+          if (cached == null ||
+              cached['date'] != when ||
+              (cached['holiday'] == true) != holiday) {
+            rethrow;
+          }
+          offlineDates.add(when);
+          data = cached;
+        }
+        if (serial != token || !mounted) return [];
+        final verified =
+            train &&
+            data['alertsChecked'] == true &&
+            !offlineDates.contains(when);
+        if (train) {
+          if (verified) {
+            alertsRead ??= DateTime.now();
+          } else {
+            alertsUnknown = true;
+          }
+        }
+        for (final row in (data['rows'] as List).whereType<Json>()) {
+          final m = timetableMinute(
+            row['time'],
+            train: train,
+            offset: row['dayOffset'] ?? 0,
+          );
+          if (m == null) continue;
+          final at = m + 1440 * i;
+          if (train && (at < 240 || at >= 1680)) continue;
+          final end = timetableMinute(row['end']);
+          rows.add({
+            ...row,
+            'trainAlert': verified ? row['trainAlert'] : null,
+            'minute': at,
+            'until': end == null
+                ? at
+                : end < at
+                ? end + 1440
+                : end,
+          });
+        }
+      } on _QuotaDelay catch (e) {
+        if (mounted &&
+            serial == token &&
+            e.seconds > 0 &&
+            e.seconds <= 90 &&
+            retry == null) {
+          retry = Timer(Duration(seconds: e.seconds + 1), () {
+            if (mounted &&
+                serial == token &&
+                ModalRoute.of(context)?.isCurrent == true) {
+              setState(() {
+                partial = false;
+                direction = null;
+                offlineDates.clear();
+                alertsRead = null;
+                alertsUnknown = false;
+                pending = read(date, id, token)..ignore();
+              });
+            }
+          });
+        }
+        if (rows.isEmpty) rethrow;
+        partial = true;
+        break;
+      } catch (_) {
+        if (count == 1 || i == 1 && rows.isEmpty && partial) rethrow;
+        if (serial == token) partial = true;
+      }
+    }
+    rows.sort((a, b) => (a['minute'] as int).compareTo(b['minute']));
+    return rows;
+  }
+
+  String group(Json row) => train
+      ? railDirection(station, row) ?? '往 ${row["destination"]}'
+      : bus
+      ? '${row["destination"]}'
+      : '往 ${row["destination"]}';
+  bool fresh(Json r) {
+    final time = DateTime.tryParse('${r["updatedAt"]}');
+    return r['stationId'] == station &&
+        time != null &&
+        r['status'] != 'STALE' &&
+        DateTime.now().difference(time).inSeconds < 90 &&
+        !time.isAfter(DateTime.now().add(const Duration(seconds: 15)));
+  }
+
+  Json? observation(Json row) {
+    if (!train || row['trainNo'] == null || row['suspended'] == true) {
+      return null;
+    }
+    return live
+        .where(
+          (r) =>
+              fresh(r) &&
+              r['trainNo'] == row['trainNo'] &&
+              (r['direction'] == null ||
+                  row['direction'] == null ||
+                  r['direction'] == row['direction']) &&
+              timetableMinute(r['scheduled'], train: true)?.remainder(1440) ==
+                  row['minute'] % 1440,
+        )
+        .firstOrNull;
+  }
+
+  int until(Json row) {
+    final delay = observation(row)?['delayMinutes'];
+    return row['until'] +
+            (delay is int && delay >= 0 && delay < 1440 ? delay : 0)
+        as int;
+  }
+
+  Future<void> pick() async {
+    final choice = await _pickTransit(
+      context,
+      widget.directories!,
+      widget.system,
+    );
+    if (!mounted || choice == null) return;
+    setState(() {
+      station = choice['id'];
+      label = _directoryLabel(choice);
+      live = [];
+      reload(refresh: true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(
+        bus
+            ? '夜間公車班次'
+            : train
+            ? '臺鐵班次時刻'
+            : '月臺時刻表',
+      ),
+      actions: [
+        IconButton(
+          tooltip: '更新班次',
+          onPressed: () => setState(() => reload(refresh: true)),
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      child: FutureBuilder<List<Json>>(
+        future: pending,
+        builder: (context, snapshot) {
+          final rows = snapshot.connectionState == ConnectionState.done
+              ? snapshot.data ?? <Json>[]
+              : <Json>[];
+          final groups = rows.map(group).toSet();
+          final now = wall.difference(day).inMinutes;
+          final selected = rows
+              .where((r) => direction == null || direction == group(r))
+              .toList();
+          final stale = expiredAlerts;
+          bool cancelled(Json r) =>
+              r['suspended'] == true ||
+              (!stale && r['trainAlert']?['status'] == 'SUSPENDED');
+          final usable = selected.where((r) => !cancelled(r)).toList();
+          final cancelledAhead = selected.where(
+            (r) => cancelled(r) && r['minute'] >= now,
+          );
+          final next = usable
+              .where(
+                (r) =>
+                    until(r) >= now &&
+                    (stale || r['trainAlert']?['status'] != 'AVOID'),
+              )
+              .firstOrNull;
+          final last = usable.fold<int>(
+            -1,
+            (m, r) => r['until'] > m ? r['until'] : m,
+          );
+          final visible = selected
+              .where((r) => !upcoming || until(r) >= now)
+              .toList();
+          final arrivals = live.where(
+            (r) =>
+                fresh(r) &&
+                !(train &&
+                    selected.any(
+                      (s) => cancelled(s) && identical(observation(s), r),
+                    )) &&
+                r['etaSeconds'] is int &&
+                (direction == null || group(r) == direction) &&
+                received
+                    .add(Duration(seconds: r['etaSeconds']))
+                    .isAfter(DateTime.now()),
+          );
+          return ListView.builder(
+            padding: const EdgeInsets.all(14),
+            itemCount: visible.length + 1,
+            itemBuilder: (ctx, i) {
+              if (i == 0) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.directories != null)
+                      OutlinedButton.icon(
+                        onPressed: pick,
+                        icon: const Icon(Icons.search),
+                        label: Text('$label · $station'),
+                      )
+                    else
+                      _SectionBand(label),
+                    Text('${_ymd(day)} 營運日 · 臺灣時間 04:00 換日'),
+                    if (bus) const Text('起站表定發車，班距結束時間不代表末班發車。'),
+                    if (widget.openBoard != null)
+                      OutlinedButton.icon(
+                        onPressed: widget.openBoard,
+                        icon: const Icon(Icons.radar),
+                        label: const Text('查看各站即時到站'),
+                      ),
+                    if (!bus && !train)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('採用國定假日班表'),
+                        value: holiday,
+                        onChanged: (v) => setState(() {
+                          holiday = v!;
+                          reload();
+                        }),
+                      ),
+                    if (groups.length > 1)
+                      DropdownButton<String>(
+                        isExpanded: true,
+                        value: direction ?? '',
+                        items: [
+                          const DropdownMenuItem(
+                            value: '',
+                            child: Text('全部方向'),
+                          ),
+                          for (final g in groups)
+                            DropdownMenuItem(value: g, child: Text(g)),
+                        ],
+                        onChanged: (v) =>
+                            setState(() => direction = v == '' ? null : v),
+                      ),
+                    if (!train && !bus)
+                      for (final r in arrivals)
+                        Text(
+                          '即時預估 · 往 ${r["destination"]} · ${taipei(received.add(Duration(seconds: r["etaSeconds"])).toIso8601String())}${_platform(r)}',
+                        ),
+                    if (snapshot.connectionState != ConnectionState.done)
+                      const LinearProgressIndicator()
+                    else if (snapshot.hasError && retry?.isActive == true)
+                      const _InfoStrip('查詢額度暫時用完，稍後自動補查。')
+                    else if (snapshot.hasError)
+                      const _InfoStrip('暫時無法取得官方班表，請稍後更新。')
+                    else if (rows.isEmpty)
+                      const _InfoStrip('官方未提供本站當日發車時間，請查即時看板。')
+                    else ...[
+                      if (offlineDates.isNotEmpty)
+                        _InfoStrip(
+                          '離線班表 · ${offlineDates.join("、")} · 請核對臨時異動',
+                        ),
+                      if (train && (alertsUnknown || stale))
+                        _InfoStrip(
+                          stale ? '車次公告已過期，請更新班次再確認。' : '部分車次公告無法核對，請確認車站資訊。',
+                        ),
+                      if (train && cancelledAhead.isNotEmpty && !partial)
+                        _InfoStrip(
+                          next == null
+                              ? '有班次停駛或取消停靠，請確認其他路線。'
+                              : '有班次停駛或取消停靠。${direction == null && groups.length > 1 ? "請先選擇方向。" : "其他表定班次 · ${serviceClock(next['minute'])} ${next['service']} 往 ${next['destination']}，請確認沿途停靠。"}',
+                        ),
+                      if (partial) const _InfoStrip('跨日班表未完整取得，請再更新。'),
+                      if (last >= 0 && !partial)
+                        _InfoStrip(
+                          '表定首班 ${serviceClock(usable.first["minute"])} · ${usable.any((r) => r["end"] != null) ? "班距截止" : "末班"} ${serviceClock(last)}\n${last > now
+                              ? "距表定結束 ${last - now} 分"
+                              : last == now
+                              ? "已到表定結束時間"
+                              : "表定時間已過，請核對即時班次"}',
+                        ),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          ChoiceChip(
+                            label: const Text('後續班次'),
+                            selected: upcoming,
+                            onSelected: (_) => setState(() => upcoming = true),
+                          ),
+                          ChoiceChip(
+                            label: const Text('全日班表'),
+                            selected: !upcoming,
+                            onSelected: (_) => setState(() => upcoming = false),
+                          ),
+                        ],
+                      ),
+                      if (visible.isEmpty) const Text('目前查無後續班次'),
+                      if (upcoming &&
+                          !partial &&
+                          (last >= 0 || cancelledAhead.isNotEmpty) &&
+                          last < now &&
+                          arrivals.isEmpty &&
+                          !usable.any((r) => until(r) >= now) &&
+                          widget.afterLast != null)
+                        widget.afterLast!(context),
+                    ],
+                  ],
+                );
+              }
+              final row = visible[i - 1];
+              final obs = cancelled(row) ? null : observation(row);
+              final platform = _platform(obs ?? row);
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  '${serviceClock(row["minute"])}${row["end"] == null ? "" : "–${serviceClock(row["until"])}"}  ${row["service"]}',
+                ),
+                subtitle: Text(
+                  [
+                    group(row),
+                    if (bus && (row['note'] ?? '').isNotEmpty)
+                      '起站 ${row["note"]}',
+                    if (train && railDirection(station, row) != null)
+                      '往 ${row["destination"]}',
+                    if (!bus)
+                      platform.isEmpty ? '月臺未提供' : platform.substring(3),
+                    if (row['minMinutes'] != null)
+                      '每 ${row["minMinutes"]}–${row["maxMinutes"] ?? row["minMinutes"]} 分',
+                    if (cancelled(row))
+                      '停駛或取消停靠'
+                    else if (obs?['estimatedDeparture'] != null)
+                      '預估 ${serviceClock(until(row))} 發車'
+                    else
+                      '表定',
+                    if (!stale && row['trainAlert']?['detail'] is String)
+                      row['trainAlert']['detail'],
+                  ].join(' · '),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    ),
+  );
+  String _platform(Json r) =>
+      '${r["platform"] ?? ""}'.trim().isEmpty ? '' : ' · ${r["platform"]} 月臺';
+}
+
+extension on _GreenWayState {
+  Widget nightServices(bool missed) => preview
+      ? const Text('線上模式可查夜間公車與替代路線')
+      : _NightServices(owner: this, missed: missed);
+  Widget afterLast(BuildContext context) =>
+      _NightServices(owner: this, missed: true, alternativesOnly: true);
+}
+
+class _NightServices extends StatefulWidget {
+  const _NightServices({
+    required this.owner,
+    required this.missed,
+    this.alternativesOnly = false,
+  });
+  final _GreenWayState owner;
+  final bool missed;
+  final bool alternativesOnly;
+  @override
+  State<_NightServices> createState() => _NightServicesState();
+}
+
+class _NightServicesState extends State<_NightServices> {
+  _GreenWayState get owner => widget.owner;
+  late final Json from = owner.origin, to = owner.destination;
+  late final Json request = {
+    'origin': requestPoint(from, '起點'),
+    'destination': requestPoint(to, '終點'),
+    'maxWalkMeters': 500,
+    'modes': ['BUS', 'TRA', 'METRO', 'LIGHT_RAIL'],
+    'walkSpeedMode': ['SLOW', 'STANDARD', 'FAST'][owner.speed],
+    'sortBy': 'FASTEST',
+  };
+  Future<Json>? search;
+  Future<Json> routes() =>
+      owner.widget.query('journey/realtime-board', request);
+  @override
+  void initState() {
+    super.initState();
+    if (widget.missed) search = routes();
+  }
+
+  @override
+  void didUpdateWidget(_NightServices oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.missed && widget.missed) search = routes();
+  }
+
+  void refresh() => setState(() => search = routes());
+
+  void open(String route) {
+    final id = 'Taipei/$route';
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StationTimetable(
+          prefs: owner.widget.prefs,
+          system: 'BUS',
+          station: id,
+          label: route,
+          query: owner.widget.query,
+          afterLast: owner.afterLast,
+          openBoard: () {
+            owner.navigator.currentState!.popUntil((r) => r.isFirst);
+            owner.openBusRoute({'id': id, 'name': route});
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (!widget.alternativesOnly) ...[
+        const _SectionBand('夜間公車 · 起站班次與即時站牌'),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final route in ['212夜', '265夜', '39夜'])
+              ActionChip(
+                label: Text(route),
+                avatar: const Icon(Icons.nightlight_outlined),
+                onPressed: () => open(route),
+              ),
+          ],
+        ),
+        const Divider(),
+      ],
+      Text('目前規劃 · ${from["label"]} → ${to["label"]}'),
+      if (widget.missed)
+        Text(
+          widget.alternativesOnly
+              ? '已依目前規劃的起迄點另查替代路線。'
+              : '自訂末班時間已過，依目前規劃的起迄點查詢。',
+        ),
+      OutlinedButton.icon(
+        onPressed: refresh,
+        icon: const Icon(Icons.alt_route),
+        label: const Text('重新查詢現在可搭的路線'),
+      ),
+      if (search != null)
+        FutureBuilder<Json>(
+          future: search,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const LinearProgressIndicator();
+            }
+            final data = snapshot.data;
+            if (data == null || data['source'] != 'Tdx') {
+              return const Text('暫時無法查詢，請稍後重試。');
+            }
+            final generated = _time(data['generatedAt']);
+            if (generated == null ||
+                DateTime.now().difference(generated).inSeconds >= 90) {
+              return const Text('方案已逾時，請重新查詢。');
+            }
+            final plans =
+                [
+                      for (final row
+                          in (data['candidates'] as List).whereType<Json>())
+                        if (row['legs'] != null ||
+                            row['liveBoard'] == true &&
+                                !_expiredBoard(row['catchability']) &&
+                                [
+                                  'CATCHABLE',
+                                  'TIGHT',
+                                ].contains(row['catchability']?['status']))
+                          _normalizePlan(row, from, to, owner.speed, generated),
+                    ]
+                    .where(
+                      (p) =>
+                          p.rides.isNotEmpty &&
+                          p.issue < 0 &&
+                          (p.margin(0) ?? 0) >= 1,
+                    )
+                    .toList();
+            return Column(
+              children: [
+                if ((data['uncheckedSystems'] as List? ?? []).isNotEmpty)
+                  const Text('部分營運公告待確認'),
+                if (plans.isEmpty)
+                  Text(
+                    data['fallback'] == true
+                        ? '目前資料不完整，請稍後重查。'
+                        : '查無可接續班次，請選擇其他交通方式。',
+                  ),
+                for (final p in plans.take(3))
+                  ListTile(
+                    title: Text(p.row['routeTitle']),
+                    subtitle: Text(
+                      '上車 ${_hm(_time(p.rides.first["depart"]))} · ${p.rides.first["from"]}',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      if (DateTime.now().difference(generated).inSeconds >=
+                          90) {
+                        refresh();
+                        return;
+                      }
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => _JourneyDetail(
+                            owner: owner,
+                            query: owner.widget.query,
+                            origin: from,
+                            destination: to,
+                            request: request,
+                            initial: p,
+                            pool: plans.where((o) => o != p).toList(),
+                            demo: false,
+                            received: generated,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            );
+          },
+        ),
+    ],
+  );
+}

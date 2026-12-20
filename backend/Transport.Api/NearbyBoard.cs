@@ -42,26 +42,28 @@ public static class NearbyBoard
                 .OrderBy(r => r.Visits.Min(v => Distance(v.Stop.Lat, v.Stop.Lng))).ToArray();
             if (nearby.Length > 40) partial = true;
             var groups = new List<Group>();
-            foreach (var batch in nearby.Take(40).Chunk(20))
+            var selected = nearby.Take(40).ToArray();
+            OfficialTransit.BusTimes? times = null;
+            if (!demo && selected.Length > 0)
+            {
+                try
+                {
+                    times = await official.PlanningBusArrivals(city, selected.Select(r => r.Route.Number), ct);
+                    if (times.Fallback) partial = true;
+                }
+                catch (Exception e) when (!ct.IsCancellationRequested && Planner.IsFeedFailure(e)) { partial = true; }
+            }
+            foreach (var (route, visits) in selected)
             {
                 var now = clock.GetUtcNow();
-                Dictionary<string, Arrival[]> times = new();
-                if (!demo)
+                var board = demo ? await buses.Get(route, ct) :
+                    Boards.Project(route, visits, new Snapshot(times?.UpdatedAt ?? now, times?.Routes.GetValueOrDefault(route.Number) ?? []),
+                        now, times == null || times.Fallback, buses.Source);
+                foreach (var row in board.Stops.DistinctBy(s => (s.StopUid, s.Direction)))
                 {
-                    try { times = (await official.PlanningBusArrivals(city, batch.Select(r => r.Route.Number), ct)).Routes; }
-                    catch (Exception e) when (!ct.IsCancellationRequested && Planner.IsFeedFailure(e)) { partial = true; }
-                }
-                foreach (var (route, visits) in batch)
-                {
-                    var board = demo ? await buses.Get(route, ct) :
-                        Boards.Project(route, visits, new Snapshot(now, times.GetValueOrDefault(route.Number) ?? []),
-                            clock.GetUtcNow(), false, buses.Source);
-                    foreach (var row in board.Stops.DistinctBy(s => (s.StopUid, s.Direction)))
-                    {
-                        var meters = Distance(row.Lat, row.Lng);
-                        if (meters <= area.Radius)
-                            groups.Add(new("BUS", $"{city}/{route.Number}", route.Number, meters, [row]));
-                    }
+                    var meters = Distance(row.Lat, row.Lng);
+                    if (meters <= area.Radius)
+                        groups.Add(new("BUS", $"{city}/{route.Number}", route.Number, meters, [row]));
                 }
             }
             return groups.ToArray();

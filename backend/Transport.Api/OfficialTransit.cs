@@ -6,22 +6,38 @@ namespace GreenWay;
 
 public sealed record OfficialStation(string Id, string Name, double? Lat, double? Lng);
 public sealed record OfficialDeparture(string Service, string Destination, string Time, string? End = null,
-    int? MinMinutes = null, int? MaxMinutes = null, string? Note = null, bool Suspended = false);
+    int? MinMinutes = null, int? MaxMinutes = null, string? Note = null, bool Suspended = false,
+    int? Direction = null, string? Platform = null, string? TrainNo = null, int DayOffset = 0)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string BoardName { get; init; } = "";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TransferLegCheck? TrainAlert { get; init; }
+}
 public sealed record OfficialFare(string Service, decimal Price, string? Note = null);
 public sealed record OfficialArrival(string Service, string Destination, int? EtaSeconds, DateTimeOffset UpdatedAt);
+public sealed record RailRestriction(string Kind, string[] Lines, string[] Stations);
 public sealed record OfficialAlert(string Title, string Description, DateTimeOffset? StartsAt,
     DateTimeOffset? EndsAt, DateTimeOffset? UpdatedAt, string? Url, string[] Affected)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     internal JsonElement Scope { get; init; }
+    public RailRestriction? Restriction { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AvoidIfPossible { get; init; }
 }
-public sealed record TransferBusStop(string Id, string Name, double Lat, double Lng, int Sequence);
+public sealed record TransferBusStop(string Id, string Name, double Lat, double Lng, int Sequence, string Uid = "");
 public sealed record TransferBusPattern(int Direction, TransferBusStop[] Stops);
 public sealed record TransitChoice(string Id, string Name, string? Detail = null);
 public sealed record TransitDirectory(DateTimeOffset UpdatedAt, TransitChoice[] Rows);
 
-public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposable
+public sealed class OfficialTransit(IFeed feed, TimeProvider clock, CircularLine? circular = null) : IDisposable
 {
+    internal int RetrySeconds => feed is TdxFeed tdx ? tdx.RetrySeconds : 0;
+    int activeSearches;
+    internal bool ConcurrentSearch => Volatile.Read(ref activeSearches) > 1;
+    internal void BeginSearch() => Interlocked.Increment(ref activeSearches);
+    internal void EndSearch() => Interlocked.Decrement(ref activeSearches);
     readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 48 });
     readonly SemaphoreSlim[] gates = Enumerable.Range(0, 8).Select(_ => new SemaphoreSlim(1)).ToArray();
     public static bool IsRegionalRail(string system) => system is "NTDLRT" or "NTALRT" or "TYMC";
@@ -29,6 +45,7 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
     public static bool IsStation(string system, string id) =>
         IsRail(system) && id.Length is >= 2 and <= 6 && id.All(char.IsAsciiLetterOrDigit);
     public DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(8)).DateTime);
+    public DateOnly ServiceDay => DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(8)).AddHours(-4).DateTime);
 
     sealed record CachedFeed<T>(T Data, DateTimeOffset UpdatedAt);
 
@@ -39,14 +56,13 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
         ReadFeed(path, ttl, refresh, ct, static data => data);
 
     async Task<CachedFeed<T>> ReadFeed<T>(string path, TimeSpan ttl, bool refresh, CancellationToken ct,
-        Func<JsonElement, T> project, DateTimeOffset? minimumUpdatedAt = null)
+        Func<JsonElement, T> project)
     {
         var gate = gates[(int)(unchecked((uint)path.GetHashCode()) % gates.Length)];
         await gate.WaitAsync(ct);
         try
         {
             if (cache.TryGetValue<CachedFeed<T>>(path, out var cached) && cached != null &&
-                (minimumUpdatedAt == null || cached.UpdatedAt >= minimumUpdatedAt) &&
                 (!refresh || clock.GetUtcNow() - cached.UpdatedAt < TimeSpan.FromMinutes(1))) return cached;
             if (feed is not TdxFeed tdx) throw new InvalidDataException("Official feed not configured");
             try
@@ -117,6 +133,22 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
 
     internal static IReadOnlyList<string> BusCities { get; } = ["Taipei", "NewTaipei"];
 
+    internal async Task<Dictionary<string, Equipment>> Fleet(string city, CancellationToken ct) =>
+        (await ReadFeed($"v2/Bus/Vehicle/City/{city}?$select=PlateNumb,IsLowFloor,HasLiftOrRamp,IsElectric&$format=JSON",
+            TimeSpan.FromHours(6), false, ct, ParseFleet)).Data;
+
+    internal static Dictionary<string, Equipment> ParseFleet(JsonElement json)
+    {
+        static bool? Flag(JsonElement row, string name) => Int(row, name) switch { 0 => false, 1 => true, _ => null };
+        return Items(json).GroupBy(r => Text(r, "PlateNumb"), StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Key.Length > 0 && group.Count() == 1)
+            .ToDictionary(group => group.Key, group =>
+            {
+                var row = group.First();
+                return new Equipment(Flag(row, "IsLowFloor"), Flag(row, "HasLiftOrRamp"), Flag(row, "IsElectric"));
+            }, StringComparer.OrdinalIgnoreCase);
+    }
+
     public async Task<TransitDirectory> Directory(string system, bool refresh, CancellationToken ct)
     {
         if (system != "BUS")
@@ -130,6 +162,8 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
         var cities = await Task.WhenAll(BusCities.Select(async city =>
         {
             var feed = await BusDirectory(city, refresh, ct);
+            if (refresh && cache.TryGetValue<CachedFeed<(Route, Visit[])[]>>(BusStopsPath(city), out var stops) &&
+                stops != null && stops.UpdatedAt < feed.UpdatedAt) cache.Remove(BusStopsPath(city));
             var rows = Items(feed.Data).Select(row =>
             {
                 var number = Text(row, "RouteName");
@@ -145,9 +179,46 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
             .OrderBy(r => r.Name, StringComparer.Ordinal).ToArray());
     }
 
+    internal async Task<double[][]> BusShape(Route route, string pattern, int direction, CancellationToken ct)
+    {
+        var rows = await Read($"v2/Bus/Shape/City/{route.City}/{Uri.EscapeDataString(route.Number)}?$format=JSON",
+            TimeSpan.FromHours(6), ct);
+        return ParseShape(rows, route.Number, pattern, direction);
+    }
+
+    internal static double[][] ParseShape(JsonElement rows, string number, string pattern, int direction)
+    {
+        var candidates = Items(rows).Where(r => Text(r, "RouteName") == number &&
+            Int(r, "Direction") == direction &&
+            (Text(r, "SubRouteUID") is { Length: > 0 } sub ? sub : Text(r, "RouteUID")) == pattern)
+            .Select(r => Text(r, "Geometry")).Distinct().ToArray();
+        if (candidates.Length != 1) return [];
+        var wkt = candidates[0];
+        var open = wkt.IndexOf('(');
+        if (open < 0 || !wkt[..open].Trim().Equals("LINESTRING", StringComparison.OrdinalIgnoreCase)
+            || !wkt.EndsWith(')')) return [];
+        var result = new List<double[]>();
+        foreach (var pair in wkt[(open + 1)..^1].Split(','))
+        {
+            var parts = pair.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 2 ||
+                !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var lng) ||
+                !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ||
+                !double.IsFinite(lat) || !double.IsFinite(lng) ||
+                lat is < 21 or > 27 || lng is < 118 or > 123) return [];
+            result.Add([lng, lat]);
+        }
+        return result.Count >= 2 ? result.ToArray() : [];
+    }
+
+    static string BusStopsPath(string city) =>
+        $"v2/Bus/StopOfRoute/City/{city}?$select=RouteName,SubRouteUID,Direction,Stops&$format=JSON";
+
+    static string BusDirectoryPath(string city) =>
+        $"v2/Bus/Route/City/{city}?$select=RouteName,DepartureStopNameZh,DestinationStopNameZh";
+
     Task<CachedFeed<JsonElement>> BusDirectory(string city, bool refresh, CancellationToken ct) =>
-        ReadFeed($"v2/Bus/Route/City/{city}?$select=RouteName,DepartureStopNameZh,DestinationStopNameZh",
-            TimeSpan.FromHours(6), refresh, ct);
+        ReadFeed(BusDirectoryPath(city), TimeSpan.FromHours(6), refresh, ct);
 
     internal async Task<Route?> FindBus(string city, string number, CancellationToken ct)
     {
@@ -156,11 +227,9 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
         return Items(rows).Any(row => Text(row, "RouteName") == number) ? new Route(city, number) : null;
     }
 
-    internal async Task<(Route Route, Visit[] Visits)[]> PlanningBusStops(string city, CancellationToken ct)
+    internal async Task<(Route Route, Visit[] Visits)[]> BusPatterns(string city, CancellationToken ct)
     {
-        var directory = await BusDirectory(city, false, ct);
-        var routeNames = Items(directory.Data).Select(row => Text(row, "RouteName")).ToHashSet(StringComparer.Ordinal);
-        var patterns = await ReadFeed($"v2/Bus/StopOfRoute/City/{city}?$select=RouteName,SubRouteUID,Direction,Stops&$format=JSON",
+        var patterns = await ReadFeed(BusStopsPath(city),
             TimeSpan.FromHours(6), false, ct, data =>
             {
                 var routes = Items(data).GroupBy(row => Text(row, "RouteName"))
@@ -168,19 +237,80 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
                     .Select(group => (Route: new Route(city, group.Key), Visits: TdxFeed.ParseVisits(city, group)))
                     .Where(route => route.Visits.Length != 0).ToArray();
                 return routes.Length != 0 ? routes : throw new InvalidDataException("TDX city bus stops unavailable");
-            }, minimumUpdatedAt: directory.UpdatedAt);
-        return patterns.Data.Where(x => routeNames.Contains(x.Route.Number)).ToArray();
+            });
+        return patterns.Data;
     }
 
-    internal async Task<(DateTimeOffset UpdatedAt, Dictionary<string, Arrival[]> Routes)> PlanningBusArrivals(
-        string city, IEnumerable<string> routeNames, CancellationToken ct)
+    internal Visit[]? CachedVisits(Route route)
     {
-        var filter = string.Join(" or ", routeNames.Order(StringComparer.Ordinal)
-            .Select(name => $"RouteName/Zh_tw eq '{name.Replace("'", "''")}'"));
-        var feed = await ReadFeed($"v2/Bus/EstimatedTimeOfArrival/City/{city}?$filter={Uri.EscapeDataString(filter)}&$select=RouteName,EstimateTime,StopStatus,UpdateTime,StopUID,Direction&$format=JSON",
-            TimeSpan.FromSeconds(15), false, ct, data => Items(data).GroupBy(row => Text(row, "RouteName"))
-                .ToDictionary(group => group.Key, group => TdxFeed.ParseArrivals(group), StringComparer.Ordinal));
-        return (feed.UpdatedAt, feed.Data);
+        if (!cache.TryGetValue<CachedFeed<(Route Route, Visit[] Visits)[]>>(BusStopsPath(route.City), out var city)
+            || city == null) return null;
+        return city.Data.FirstOrDefault(x => x.Route.Number == route.Number).Visits;
+    }
+
+    internal async Task<HashSet<string>?> ListedRoutes(string city, bool cachedOnly, CancellationToken ct)
+    {
+        cache.TryGetValue<CachedFeed<JsonElement>>(BusDirectoryPath(city), out var directory);
+        if (directory == null && (cachedOnly || cache.TryGetValue(CityTimesPath(city), out _) ||
+            feed is TdxFeed { RetrySeconds: > 0 })) return null;
+        directory ??= await BusDirectory(city, false, ct);
+        return Items(directory.Data).Select(row => Text(row, "RouteName")).ToHashSet(StringComparer.Ordinal);
+    }
+
+    internal async Task<(Route Route, Visit[] Visits)[]> PlanningBusStops(string city, CancellationToken ct)
+    {
+        var patterns = await BusPatterns(city, ct);
+        var listed = await ListedRoutes(city, false, ct);
+        if (listed != null) return patterns.Where(x => listed.Contains(x.Route.Number)).ToArray();
+        var times = await PlanningBusArrivals(city, [], ct, true);
+        return patterns.Where(x => times.Routes.ContainsKey(x.Route.Number)).ToArray();
+    }
+
+    internal record BusTimes(DateTimeOffset UpdatedAt, Dictionary<string, Arrival[]> Routes, bool Fallback = false);
+
+    static string CityTimesPath(string city) =>
+        $"v2/Bus/EstimatedTimeOfArrival/City/{city}?$select=RouteName,EstimateTime,StopStatus,UpdateTime,StopUID,Direction&$format=JSON";
+
+    internal async Task<BusTimes> PlanningBusArrivals(string city, IEnumerable<string> routeNames,
+        CancellationToken ct, bool citywide = false)
+    {
+        var names = routeNames.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var path = CityTimesPath(city);
+        // Share a city snapshot across overlapping searches, regardless of the order of their routes.
+        var gate = gates[(int)((uint)path.GetHashCode() % gates.Length)];
+        await gate.WaitAsync(ct);
+        try
+        {
+            var now = clock.GetUtcNow();
+            var tdx = feed as TdxFeed ?? throw new InvalidDataException("Official feed not configured");
+            cache.TryGetValue<BusTimes>(path, out var previous);
+            if (!citywide && names.Length <= 20 && previous == null)
+            {
+                var filter = string.Join(" or ", names.Select(name => $"RouteName/Zh_tw eq '{name.Replace("'", "''")}'"));
+                path += "&$filter=" + Uri.EscapeDataString(filter);
+                cache.TryGetValue(path, out previous);
+            }
+            if (previous != null && now - previous.UpdatedAt < TimeSpan.FromSeconds(90))
+            {
+                if (now - previous.UpdatedAt < TimeSpan.FromSeconds(30)) return previous;
+                if (tdx.RetrySeconds > 0) return previous with { Fallback = true };
+            }
+            try
+            {
+                var data = await tdx.Read("api/basic/" + path, ct);
+                var routes = Items(data).GroupBy(row => Text(row, "RouteName"))
+                    .ToDictionary(group => group.Key, group => TdxFeed.ParseArrivals(group), StringComparer.Ordinal);
+                var result = new BusTimes(clock.GetUtcNow(), routes);
+                cache.Set(path, result, new MemoryCacheEntryOptions().SetSize(1).SetAbsoluteExpiration(TimeSpan.FromSeconds(90)));
+                return result;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && Planner.IsFeedFailure(ex) &&
+                previous != null && clock.GetUtcNow() - previous.UpdatedAt < TimeSpan.FromSeconds(90))
+            {
+                return previous with { Fallback = true };
+            }
+        }
+        finally { gate.Release(); }
     }
 
     public async Task<OfficialDeparture[]> RailSchedule(string system, string station, DateOnly date, bool holiday, CancellationToken ct)
@@ -222,7 +352,7 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
                     let sequence = Int(stop, "StopSequence")
                     where lat.HasValue && lng.HasValue && sequence.HasValue
                     select new TransferBusStop(Text(stop, "StopID"), Text(stop, "StopName"),
-                        lat.Value, lng.Value, sequence.Value)).ToArray())).ToArray();
+                        lat.Value, lng.Value, sequence.Value, Text(stop, "StopUID"))).ToArray())).ToArray();
     }
 
     public static OfficialDeparture[] ParseMetroSchedule(JsonElement json, DateOnly date, bool holiday = false) =>
@@ -231,7 +361,9 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
                where HasDay(service, holiday ? "NationalHolidays" : Day(date))
                from train in Array(route, "Timetables")
                select new OfficialDeparture(Text(route, "RouteID"), Text(route, "DestinationStationName"),
-                   Text(train, "DepartureTime"), Note: Text(service, "ServiceTag")));
+                   Text(train, "DepartureTime"), Note: Text(service, "ServiceTag"),
+                   Direction: Int(route,"Direction"), Platform: Text(train,"Platform") is {Length: > 0} p
+                       ? p : Text(route,"Platform"))).OrderBy(r => OperatingTime(r.Time)).ToArray();
 
     static string MetroStationPath(string method, string system, string station) =>
         $"v2/Rail/Metro/{method}/{system}?$filter=" + Uri.EscapeDataString($"StationID eq '{station}'");
@@ -265,7 +397,7 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
 
     public async Task<OfficialDeparture[]> FirstLast(string system, string station, DateOnly date, bool holiday, CancellationToken ct)
     {
-        if (system != "NTALRT" && system != "NTDLRT")
+        if (system == "TYMC")
         {
             var json = await Read(MetroStationPath("FirstLastTimetable", system, station), TimeSpan.FromHours(12), ct);
             return ParseFirstLast(json, system, station, date, holiday);
@@ -283,7 +415,7 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
 
     public static OfficialDeparture[] FirstLastFromSchedule(OfficialDeparture[] departures) =>
         Sorted(from row in departures
-               where row.Destination.Length > 0 && IsTime(row.Time)
+               where !row.Suspended && row.Destination.Length > 0 && IsTime(row.Time)
                group row by (row.Service, row.Destination) into direction
                let times = direction.OrderBy(r => OperatingTime(r.Time)).ToArray()
                select times[0] with { End = times[^1].Time, Note = "依官方車站表定班次整理" });
@@ -323,23 +455,70 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
         return value >= 0 && value <= 86400 / secondsPerUnit ? value * secondsPerUnit : null;
     }
 
-    public static OfficialDeparture[] ParseTrainSchedule(JsonElement json, string station) =>
-        Sorted(from train in Items(Field(json, "TrainTimetables"))
-               let info = Field(train, "TrainInfo")
-               from stop in Array(train, "StopTimes")
-               where Text(stop, "StationID") == station
-               select new OfficialDeparture($"{Text(info, "TrainTypeName")} {Text(info, "TrainNo")}".Trim(),
-                   Text(info, "EndingStationName"), Text(stop, "DepartureTime"), Note: Text(info, "Note"),
-                   Suspended: Int(info, "SuspendedFlag") == 1 || Int(stop, "SuspendedFlag") == 1));
+    public static OfficialDeparture[] ParseTrainSchedule(JsonElement json, string station)
+    {
+        // TrainDate belongs to the originating station. Follow the stop sequence
+        // to distinguish a midnight crossing from a train starting after midnight.
+        var rows = new List<OfficialDeparture>();
+        var start = DateTimeOffset.UnixEpoch;
+        foreach (var train in Items(Field(json, "TrainTimetables")))
+        {
+            var info = Field(train, "TrainInfo");
+            DateTimeOffset? last = null;
+            foreach (var stop in Array(train, "StopTimes"))
+            {
+                var arrival = TransferRailTimetable.StopTime(Text(stop,"ArrivalTime"),start,last);
+                var time = Text(stop,"DepartureTime");
+                var departure = TransferRailTimetable.StopTime(time,start,arrival ?? last);
+                last = departure ?? arrival ?? last;
+                if (Text(stop,"StationID") != station || departure == null ||
+                    Text(info,"EndingStationID") == station) continue;
+                var number = Text(info,"TrainNo");
+                rows.Add(new($"{Text(info,"TrainTypeName")} {number}".Trim(),
+                    Text(info,"EndingStationName"), time, Note: Text(info,"Note"),
+                    Suspended: Int(info,"SuspendedFlag") == 1 || Int(stop,"SuspendedFlag") == 1,
+                    Direction: Int(info,"Direction"), Platform: Text(stop,"Platform"), TrainNo: number,
+                    DayOffset: (departure.Value - start).Days) { BoardName = Text(stop, "StationName") });
+            }
+        }
+        return Sorted(rows).OrderBy(r => r.DayOffset).ThenBy(r =>
+            int.Parse(r.Time[..2],CultureInfo.InvariantCulture) % 24 * 60 +
+            int.Parse(r.Time.Substring(3,2),CultureInfo.InvariantCulture)).ToArray();
+    }
+
+    // Only opt-in station screens receive current notices. Downloaded
+    // timetables retain the published schedule, never a temporary disruption.
+    internal static OfficialDeparture[] CheckDepartures(OfficialDeparture[] rows,
+        OfficialAlert[] notices, DateOnly day, string station)
+    {
+        var scoped = notices.Where(a => Array(a.Scope, "Trains").Length > 0).ToArray();
+        if (scoped.Length == 0) return rows;
+        var start = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(8));
+        return rows.Select((row, i) =>
+        {
+            if (row.Suspended || string.IsNullOrEmpty(row.TrainNo) ||
+                TransferRailTimetable.StopTime(row.Time, start, null) is not { } at) return row;
+            if (row.DayOffset == 1 && at.Date == start.Date) at = at.AddDays(1);
+            var match = new TransferRailMatch(row.TrainNo, station, at, false, row.Direction ?? -1,
+                station, OriginDay: day);
+            var leg = new Leg("TRA", row.Service, row.BoardName, row.BoardName, row.Destination,
+                at, at, 0, 0, [], row.TrainNo);
+            return row with { TrainAlert = TransferAvailability.TrainAlert(scoped, leg, match, i) };
+        }).ToArray();
+    }
 
     public async Task<OfficialDeparture[]> BusSchedule(Route route, DateOnly date, CancellationToken ct)
     {
         var json = await Read($"v2/Bus/Schedule/City/{route.City}/{Uri.EscapeDataString(route.Number)}",
             TimeSpan.FromHours(6), ct);
-        return Sorted(Items(json).Where(r => Text(r, "RouteName") == route.Number).SelectMany(r =>
+        return ParseBusSchedule(json,route.Number,date);
+    }
+
+    internal static OfficialDeparture[] ParseBusSchedule(JsonElement json,string number,DateOnly date) =>
+        Sorted(Items(json).Where(r => Text(r, "RouteName") == number).SelectMany(r =>
         {
             var service = Text(r, "SubRouteName");
-            var direction = Int(r, "Direction") == 0 ? "去程" : "返程";
+            var direction = Int(r, "Direction") switch { 0 => "去程", 1 => "返程", _ => "方向未提供" };
             var times = from item in Array(r, "Timetables")
                         where HasDay(Field(item, "ServiceDay"), Day(date))
                         let first = Array(item, "StopTimes").OrderBy(s => Int(s, "StopSequence") ?? int.MaxValue).FirstOrDefault()
@@ -351,8 +530,7 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
                               select new OfficialDeparture(service, direction, Text(item, "StartTime"),
                                   Text(item, "EndTime"), Int(item, "MinHeadwayMins"), Int(item, "MaxHeadwayMins"));
             return times.Concat(frequencies);
-        }));
-    }
+        })).OrderBy(r => OperatingTime(r.Time)).ToArray();
 
     public async Task<OfficialFare[]> RailFares(string system, string from, string to, CancellationToken ct)
     {
@@ -417,6 +595,7 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
 
     public async Task<OfficialAlert[]> Alerts(string system, CancellationToken ct)
     {
+        if (system == "NTMC") return await (circular ?? throw new InvalidDataException("NTMC unavailable")).Read(ct);
         var path = system switch
         {
             "TRTC" or "NTDLRT" or "NTALRT" or "TYMC" => $"v2/Rail/Metro/Alert/{system}",
@@ -439,8 +618,25 @@ public sealed class OfficialTransit(IFeed feed, TimeProvider clock) : IDisposabl
          orderby updated descending
          select new OfficialAlert(title, Text(row, "Description"), starts, ends, updated,
              Uri.TryCreate(link, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps ? link : null,
-             Affected(Field(row, "Scope"))) { Scope = Field(row, "Scope") })
+             Affected(Field(row, "Scope"))) { Scope = Field(row, "Scope"),
+                 Restriction = wrapped && starts != null ? RestrictionFor(title, Field(row, "Scope")) : null })
         .Distinct().ToArray();
+
+    static RailRestriction? RestrictionFor(string title, JsonElement scope)
+    {
+        if (!TransferAvailability.IsBlockingTitle(title) || Array(scope, "Trains").Length != 0 ||
+            Array(scope, "Stops").Length != 0 || Array(scope, "Routes").Length != 0 ||
+            new[] { "單向", "區間", "列次", "班次", "預計", "未停駛", "無停駛", "解除" }.Any(title.Contains)) return null;
+        var lines = Array(scope, "Lines");
+        var stations = Array(scope, "Stations");
+        if (lines.Concat(stations).Any(x => Int(x, "Direction") is 0 or 1)) return null;
+        var names = lines.Select(x => Text(x, "LineName")).ToArray();
+        var stops = stations.Select(x => Text(x, "StationName")).ToArray();
+        var skip = title.Contains("停靠");
+        if (names.Concat(stops).Any(string.IsNullOrWhiteSpace) ||
+            (stops.Length == 0 && (skip || names.Length == 0))) return null;
+        return new(skip ? "skip" : "closed", names, stops);
+    }
 
     static string[] Affected(JsonElement scope) =>
         (from category in new[] { ("Routes", "RouteName"), ("Lines", "LineName"), ("Trains", "TrainNo"),

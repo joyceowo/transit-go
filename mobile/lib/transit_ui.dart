@@ -60,7 +60,13 @@ enum _TransitStatus {
 }
 
 class _InfoStrip extends StatelessWidget {
-  const _InfoStrip(this.text, {this.icon = Icons.info_outline, this.status});
+  const _InfoStrip(
+    this.text, {
+    this.icon = Icons.info_outline,
+    this.status,
+    this.highlight = false,
+  });
+  final bool highlight;
   final _TransitStatus? status;
   final String text;
   final IconData icon;
@@ -73,7 +79,10 @@ class _InfoStrip extends StatelessWidget {
       decoration: BoxDecoration(
         color:
             status?.background(c.brightness) ??
-            Color.alphaBlend(c.primary.withAlpha(22), c.surface),
+            Color.alphaBlend(
+              c.primary.withAlpha(highlight ? 38 : 22),
+              c.surface,
+            ),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
@@ -87,7 +96,10 @@ class _InfoStrip extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: TextStyle(fontSize: 13, color: c.onSurface),
+              style: TextStyle(
+                fontSize: 13,
+                color: highlight ? c.primary : c.onSurface,
+              ),
             ),
           ),
         ],
@@ -430,6 +442,7 @@ Future<bool> _permissionGuide(
                       ],
                     ),
                   ),
+                  const _PrivacyTile(),
                 ],
               ),
             ),

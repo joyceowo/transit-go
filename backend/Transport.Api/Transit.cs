@@ -2,8 +2,8 @@ namespace GreenWay;
 
 public record Stop(string StopUid, string Name, double Lat, double Lng, string Mode, string OperatorCode,
     string DirectionHint, bool? HasElevator = null);
-public record Visit(string Pattern, int Direction, int Seq, Stop Stop);
-public record Arrival(string StopUid, int Direction, DateTimeOffset Due, DateTimeOffset Updated);
+public record Visit(string Pattern, int Direction, int Seq, Stop Stop, string? StopId = null);
+public record Arrival(string StopUid, int Direction, DateTimeOffset? Due, DateTimeOffset Updated, int StopStatus = 0);
 public record Snapshot(DateTimeOffset Fetched, Arrival[] Arrivals);
 public record Nearby(Stop Stop, int WalkMeters, string[]? MemberStopUids = null);
 public record Route(string City, string Number)

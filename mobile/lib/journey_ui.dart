@@ -8,6 +8,10 @@ class _JourneyPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     margin: const EdgeInsets.only(bottom: 12),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(20),
+      side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+    ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: onTap,
@@ -23,16 +27,55 @@ class _JourneyPanel extends StatelessWidget {
   );
 }
 
+class _StationMaster extends StatelessWidget {
+  const _StationMaster({required this.width});
+
+  final double width;
+
+  // The chin ends at y=1010 in the 1478 × 1064 asset.
+  double get overlap => width * 54 / 1478;
+
+  @override
+  Widget build(BuildContext context) => Transform.translate(
+    offset: Offset(0, overlap),
+    child: Image.asset(
+      'assets/mascot/station_master.png',
+      cacheWidth: (width * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(
+        1,
+        1478,
+      ),
+      width: width,
+      height: width * 1064 / 1478,
+      excludeFromSemantics: true,
+    ),
+  );
+}
+
 class _CaptainPanel extends StatelessWidget {
   const _CaptainPanel(this.title, this.detail, this.actions);
   final String title, detail;
   final List<Widget> actions;
   @override
   Widget build(BuildContext context) => _JourneyPanel([
-    Image.asset(
-      'assets/mascot/station_master.png',
-      height: 96,
-      excludeFromSemantics: true,
+    Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: Theme.of(context).colorScheme.outline,
+            ),
+          ),
+          const _StationMaster(width: 133),
+        ],
+      ),
     ),
     Text(
       title,
@@ -43,96 +86,6 @@ class _CaptainPanel extends StatelessWidget {
     const SizedBox(height: 6),
     ...actions,
   ]);
-}
-
-class _PathNode extends StatelessWidget {
-  const _PathNode(
-    this.name, {
-    this.first = false,
-    this.last = false,
-    this.past = false,
-    this.current = false,
-    this.currentIcon = Icons.radio_button_checked,
-    this.label,
-  });
-  final String name;
-  final bool first, last, past, current;
-  final IconData currentIcon;
-  final String? label;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    final active = past || current;
-    Widget line(bool visible, bool filled) => Expanded(
-      child: Container(
-        width: 2,
-        color: !visible
-            ? null
-            : filled
-            ? c.primary
-            : c.outlineVariant,
-      ),
-    );
-    return IntrinsicHeight(
-      child: Row(
-        children: [
-          SizedBox(
-            width: 24,
-            child: Column(
-              children: [
-                line(!first, active),
-                Icon(
-                  past
-                      ? Icons.check_circle
-                      : current
-                      ? currentIcon
-                      : last
-                      ? Icons.flag
-                      : Icons.circle_outlined,
-                  size: active ? 20 : 16,
-                  color: active || last ? c.primary : c.outline,
-                ),
-                line(!last, past),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: label == null ? 5 : 11),
-              child: Text(
-                name,
-                style: TextStyle(
-                  fontSize: current ? 17 : 15,
-                  color: current
-                      ? c.primary
-                      : past
-                      ? c.onSurfaceVariant
-                      : c.onSurface,
-                  fontWeight: current || last
-                      ? FontWeight.bold
-                      : FontWeight.w500,
-                ),
-              ),
-            ),
-          ),
-          if (label != null)
-            Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: Text(
-                label!,
-                style: TextStyle(
-                  color: c.primary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
 }
 
 bool _expiredBoard(Json? info) {
@@ -174,68 +127,185 @@ class _LiveBusCard extends StatelessWidget {
               (info['status'] == 'CATCHABLE' && info['etaSeconds'] == null)
         ? '到站時間未知'
         : info['note'] as String? ?? '到站時間未知';
+
+    final c = theme.colorScheme;
+    final name = route.first.replaceFirst(RegExp(r'^公車 +'), '');
+    final label = switch (status) {
+      _TransitStatus.ready => '可趕上',
+      _TransitStatus.tight => '時間緊迫',
+      _TransitStatus.missed => '恐趕不上',
+      _TransitStatus.unknown => note,
+    };
+    final chip = _JourneyTag(
+      label,
+      status: status,
+      icon: status == _TransitStatus.ready ? Icons.check : Icons.schedule,
+    );
+    final detail = note.replaceFirst(RegExp(r' · (可趕上|時間緊迫)$'), '');
+    final eta = info['etaSeconds'] as int?;
+    final updated =
+        _time(info['calculatedAt']) ??
+        _time(info['updatedAt']) ??
+        _time(row['departure']);
+    final arrival = expired || eta == null || updated == null
+        ? null
+        : updated.add(Duration(seconds: eta));
+    final small = theme.textTheme.bodySmall!.copyWith(
+      color: c.onSurfaceVariant,
+      fontSize: 13,
+    );
     return _JourneyPanel([
       Row(
         children: [
-          Icon(Icons.directions_bus_rounded, color: theme.colorScheme.primary),
-          const SizedBox(width: 8),
+          Icon(Icons.directions_bus_outlined, color: c.primary, size: 20),
+          const SizedBox(width: 7),
           Expanded(
-            child: Text(route.first, style: theme.textTheme.titleMedium),
+            child: Text(
+              name,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
           ),
-          if (onDetails != null) const Icon(Icons.chevron_right),
+          if (summary)
+            Flexible(
+              child: Align(alignment: Alignment.centerRight, child: chip),
+            )
+          else if (onDetails != null)
+            const Icon(Icons.chevron_right, size: 20),
         ],
       ),
-      if (route.length > 1)
-        Text(route.skip(1).join(' · '), style: theme.textTheme.bodySmall),
-      if (!summary)
-        Column(
+      if (route.length > 1) Text(route.skip(1).join(' · '), style: small),
+      if (summary) ...[
+        const Divider(height: 18),
+        IntrinsicHeight(
+          child: Row(
+            children: [
+              for (final (i, (key, value, unit)) in [
+                ('預估進站', arrival == null ? '—' : _hm(arrival), ''),
+                ('步行約', distance?.toString() ?? '—', 'm'),
+                ('搭乘', row['stopCount']?.toString() ?? '—', '站'),
+              ].indexed) ...[
+                if (i > 0) const VerticalDivider(width: 24),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(key, style: small),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text.rich(
+                          TextSpan(
+                            text: value,
+                            children: [
+                              if (unit.isNotEmpty)
+                                TextSpan(
+                                  text: ' $unit',
+                                  style: const TextStyle(fontSize: 15),
+                                ),
+                            ],
+                          ),
+                          style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ] else ...[
+        const SizedBox(height: 3),
+        IntrinsicHeight(
+          child: Row(
+            children: [
+              SizedBox(
+                width: 12,
+                child: Column(
+                  children: [
+                    const SizedBox(height: 5),
+                    Icon(Icons.circle_outlined, size: 12, color: c.primary),
+                    Expanded(
+                      child: CustomPaint(
+                        size: const Size(2, double.infinity),
+                        painter: _DottedRoute(c.primary),
+                      ),
+                    ),
+                    Icon(Icons.circle, size: 12, color: c.primary),
+                    const SizedBox(height: 5),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(start['name'], style: const TextStyle(fontSize: 15)),
+                    const SizedBox(height: 6),
+                    Text(end['name'], style: const TextStyle(fontSize: 15)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 6,
+          runSpacing: 4,
           children: [
-            _PathNode(start['name'], first: true),
-            _PathNode(end['name'], last: true),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 5,
+              children: [
+                const Icon(Icons.directions_walk, size: 18),
+                Text(
+                  distance == null ? '步行距離未知' : '$distance m',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 22,
+                    color: c.primary,
+                  ),
+                ),
+                if (start['walkMeters'] != null && end['walkMeters'] != null)
+                  Text(
+                    "約 ${start['walkMeters']} + ${end['walkMeters']} m",
+                    style: small,
+                  ),
+              ],
+            ),
+            if (row['stopCount'] != null)
+              _JourneyTag("直達 · ${row['stopCount']} 站"),
           ],
         ),
-      Wrap(
-        spacing: 12,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text(
-            distance == null ? '步行距離未知' : '步行合計約 $distance m',
-            style: TextStyle(
-              fontWeight: FontWeight.w900,
-              fontSize: 19,
-              color: theme.colorScheme.primary,
-            ),
-          ),
-          Text("直達 · ${row['stopCount']} 站"),
-        ],
-      ),
-      if (start['walkMeters'] != null && end['walkMeters'] != null)
-        Text(
-          "兩端直線估算 · 上車前 ${start['walkMeters']} m ＋ 下車後 ${end['walkMeters']} m",
-          style: theme.textTheme.bodySmall,
+        const Divider(height: 11),
+        Wrap(
+          spacing: 6,
+          runSpacing: 5,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            chip,
+            if (status != _TransitStatus.unknown && detail != label)
+              Text(
+                detail,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              )
+            else if (onDetails != null)
+              Text(
+                '查看沿途站點 ›',
+                style: TextStyle(color: c.primary, fontWeight: FontWeight.bold),
+              ),
+          ],
         ),
-      const Divider(height: 10),
-      Wrap(
-        spacing: 8,
-        runSpacing: 5,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        alignment: WrapAlignment.spaceBetween,
-        children: [
-          Text(
-            note,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: status.foreground(theme.brightness),
-            ),
-          ),
-          if (onDetails != null)
-            Text(
-              '逐站詳情與步行導引',
-              style: TextStyle(color: theme.colorScheme.primary, fontSize: 13),
-            ),
-        ],
-      ),
+      ],
     ], onTap: onDetails);
   }
 }
@@ -306,7 +376,7 @@ class _SelectionBar extends StatelessWidget {
     final c = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: c.surfaceContainerHighest,
+        color: c.surfaceContainerLow,
         borderRadius: BorderRadius.circular(13),
       ),
       child: LayoutBuilder(
@@ -338,13 +408,201 @@ class _SelectionBar extends StatelessWidget {
                         ),
                       ),
                       onPressed: () => select(i),
-                      child: Text(label, textAlign: TextAlign.center),
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontWeight: i == index
+                              ? FontWeight.bold
+                              : FontWeight.w500,
+                        ),
+                      ),
                     ),
                   ),
                 ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _DottedRoute extends CustomPainter {
+  const _DottedRoute(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()..color = color;
+    for (double y = 2; y < size.height; y += 4) {
+      canvas.drawCircle(Offset(size.width / 2, y), .85, pen);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DottedRoute oldDelegate) => oldDelegate.color != color;
+}
+
+class _JourneyTag extends StatelessWidget {
+  const _JourneyTag(this.text, {this.status, this.icon});
+  final String text;
+  final _TransitStatus? status;
+  final IconData? icon;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final neutral = status == null || status == _TransitStatus.unknown;
+    final ink = neutral ? c.onSurfaceVariant : status!.foreground(c.brightness);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: neutral
+            ? c.surfaceContainerLow
+            : status!.background(c.brightness),
+        borderRadius: BorderRadius.circular(18),
+        border: neutral ? Border.all(color: c.outlineVariant) : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Icon(icon, size: 14, color: ink),
+            ),
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: ink,
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StationStep extends StatelessWidget {
+  const _StationStep(
+    this.name, {
+    this.description,
+    this.first = false,
+    this.last = false,
+    this.past = false,
+    this.active = false,
+    this.icon,
+    this.trailing,
+    this.onTap,
+  });
+  final String name;
+  final String? description;
+  final bool first, last, past, active;
+  final IconData? icon;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final walk = icon == Icons.directions_walk;
+    Widget line(bool show, bool filled) => Expanded(
+      child: Container(
+        width: 1.6,
+        color: !show
+            ? null
+            : filled
+            ? c.primary
+            : c.outlineVariant,
+      ),
+    );
+    return InkWell(
+      onTap: onTap,
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            SizedBox(
+              width: 26,
+              child: Column(
+                children: [
+                  line(!first, past || active),
+                  Container(
+                    width: 21,
+                    height: 21,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: active
+                          ? [
+                              BoxShadow(
+                                color: c.primary.withAlpha(36),
+                                spreadRadius: 4,
+                              ),
+                            ]
+                          : null,
+                      border: icon == null && !past
+                          ? Border.all(color: c.outlineVariant, width: 1.5)
+                          : null,
+                      color: past || active
+                          ? c.primary
+                          : walk
+                          ? c.primary.withAlpha(36)
+                          : icon == null
+                          ? c.surface
+                          : c.onSurface,
+                    ),
+                    child: past || icon != null
+                        ? Icon(
+                            past ? Icons.check : icon,
+                            color: walk
+                                ? c.primary
+                                : past || active
+                                ? c.onPrimary
+                                : c.surface,
+                            size: 14,
+                          )
+                        : null,
+                  ),
+                  line(!last, past),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      name,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: active ? 17 : 15,
+                        color: active
+                            ? c.primary
+                            : past
+                            ? c.onSurfaceVariant
+                            : c.onSurface,
+                      ),
+                    ),
+                    if (description != null)
+                      Text(
+                        description!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: c.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            ?trailing,
+          ],
+        ),
       ),
     );
   }

@@ -1,0 +1,156 @@
+part of 'main.dart';
+
+class _StopSearch extends StatefulWidget {
+  const _StopSearch(this.query);
+  final Query query;
+  @override
+  State<_StopSearch> createState() => _StopSearchState();
+}
+
+class _StopSearchState extends State<_StopSearch> {
+  final input = TextEditingController();
+  int revision = 0;
+  bool loading = false;
+  Json? data;
+  String? error;
+
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
+  void reset() {
+    revision++;
+    setState(() {
+      loading = false;
+      data = null;
+      error = null;
+    });
+  }
+
+  Future<void> search() async {
+    final text = input.text.trim();
+    if (loading) return;
+    reset();
+    if (text.length < 2 || text.length > 40) {
+      setState(() => error = '請輸入 2 至 40 個字的站名。');
+      return;
+    }
+    final ticket = revision;
+    setState(() => loading = true);
+    FocusScope.of(context).unfocus();
+    try {
+      final result = await widget.query(
+        'stops/search?q=${Uri.encodeQueryComponent(text)}',
+        null,
+      );
+      if (!mounted || ticket != revision) return;
+      if (result['rows'] is! List || result['total'] is! int) {
+        throw const FormatException();
+      }
+      setState(() => data = result);
+    } catch (e) {
+      if (mounted && ticket == revision) {
+        setState(
+          () => error = e is _QuotaDelay
+              ? '查詢次數已達上限，請稍後再試。'
+              : '無法取得站牌清單，請確認連線後重試。',
+        );
+      }
+    } finally {
+      if (mounted && ticket == revision) setState(() => loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = (data?['rows'] as List? ?? []).cast<Json>();
+    return Scaffold(
+      appBar: AppBar(title: const Text('跨路線找站牌')),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: TextField(
+                controller: input,
+                autofocus: true,
+                onChanged: (_) => reset(),
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => search(),
+                decoration: InputDecoration(
+                  labelText: '站牌名稱，例如台北車站',
+                  suffixIcon: IconButton(
+                    tooltip: '查詢站牌',
+                    icon: const Icon(Icons.search),
+                    onPressed: loading ? null : search,
+                  ),
+                ),
+              ),
+            ),
+            if (loading) const LinearProgressIndicator(),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                itemCount: rows.length + 1,
+                itemBuilder: (ctx, index) {
+                  if (index == 0) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (data == null && !loading && input.text.isEmpty)
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              for (final name in ['捷運市政府站', '台北車站', '板橋車站'])
+                                ActionChip(
+                                  label: Text(name),
+                                  onPressed: () {
+                                    input.text = name;
+                                    search();
+                                  },
+                                ),
+                            ],
+                          ),
+                        if (data?['partial'] == true)
+                          const _InfoStrip('部分縣市清單暫時無法取得，僅列出可查到的站牌。'),
+                        if (error != null)
+                          _InfoStrip(error!)
+                        else if (!loading)
+                          _InfoStrip(
+                            data == null
+                                ? '搜尋雙北各路線的沿途站名。選擇路線與方向後查看即時到站。'
+                                : rows.isEmpty
+                                ? '目前清單查無符合的站牌。'
+                                : data!['total'] > rows.length
+                                ? "共 ${data!['total']} 筆，顯示前 ${rows.length} 筆。請輸入更完整的站名。"
+                                : '找到 ${rows.length} 筆站牌，請核對方向與站序。',
+                          ),
+                      ],
+                    );
+                  }
+                  final row = rows[index - 1];
+                  final city = (row['id'] as String).startsWith('Taipei/')
+                      ? '臺北市'
+                      : '新北市';
+                  return ListTile(
+                    title: Text("${row['name']} · ${row['stopName']}"),
+                    subtitle: Text(
+                      "$city · ${row['directionHint']} · 第 ${row['seq']} 站\n${row['pattern']}",
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.pop(ctx, <String, dynamic>{
+                      ...row,
+                      'detail': city,
+                    }),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

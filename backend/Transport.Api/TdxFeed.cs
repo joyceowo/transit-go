@@ -4,51 +4,124 @@ using System.Net;
 
 namespace GreenWay;
 
-public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider clock, ILogger<TdxFeed>? logger = null) : IFeed
+internal sealed class TdxAuthenticationException(HttpStatusCode status)
+    : HttpRequestException("TDX token request rejected", null, status);
+
+public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider clock, ILogger<TdxFeed>? logger = null,
+    TdxQuota? quota = null) : IFeed
 {
     readonly SemaphoreSlim gate = new(1);
     readonly SemaphoreSlim pacing = new(1);
-    DateTimeOffset nextRequest;
+    readonly TdxQuota budget = quota ?? new TdxQuota("local");
+    readonly int limit = Math.Max(1, config.GetValue("Tdx:RequestsPerMinute", 5));
+    readonly int spacingMs = Math.Clamp(config.GetValue("Tdx:MinIntervalMilliseconds", 100), 0, 1000);
     long blockedUntilTicks;
+    internal int RetrySeconds => (int)Math.Max(0, Math.Ceiling(TimeSpan.FromTicks(
+        Interlocked.Read(ref blockedUntilTicks) - clock.GetUtcNow().UtcTicks).TotalSeconds));
+    long dataRequests, upstream429, suppressed, coalesced;
+    internal object Usage => new
+    {
+        quotaStore = budget.Mode,
+        retrySeconds = RetrySeconds,
+        requests = Interlocked.Read(ref dataRequests),
+        throttled = Interlocked.Read(ref upstream429),
+        coalesced = Interlocked.Read(ref coalesced),
+        suppressed = Interlocked.Read(ref suppressed)
+    };
 
-    async Task Pace(CancellationToken ct)
+    internal async Task<TdxQuota.Day[]> Daily(CancellationToken ct)
     {
         await pacing.WaitAsync(ct);
         try
         {
-            var delay = nextRequest - clock.GetUtcNow();
-            if (delay > TimeSpan.Zero) await Task.Delay(delay, ct);
-            if (clock.GetUtcNow().UtcTicks < Interlocked.Read(ref blockedUntilTicks))
-                throw new HttpRequestException("TDX cooldown", null, HttpStatusCode.TooManyRequests);
-            nextRequest = clock.GetUtcNow().AddMilliseconds(550);
+            return await budget.Run((state, _) => Task.FromResult(state.Days.OrderBy(d => d.Date).ToArray()),
+                ct, false);
         }
         finally { pacing.Release(); }
     }
 
+    static int? Header(HttpResponseMessage response, string name) =>
+        response.Headers.TryGetValues(name, out var values) && int.TryParse(values.FirstOrDefault(), out var n)
+            ? n : null;
+
     async Task<HttpResponseMessage> Send(HttpRequestMessage request, CancellationToken ct)
     {
-        await Pace(ct);
-        var response = await http.SendAsync(request, ct);
-        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        await pacing.WaitAsync(ct);
+        try
         {
-            var retry = response.Headers.RetryAfter;
-            var now = clock.GetUtcNow();
-            var until = retry?.Date ?? now.Add(retry?.Delta ?? TimeSpan.FromSeconds(30));
-            long previous;
-            do
-            {
-                previous = Interlocked.Read(ref blockedUntilTicks);
-            } while (until.UtcTicks > previous &&
-                     Interlocked.CompareExchange(ref blockedUntilTicks, until.UtcTicks, previous) != previous);
+            return await budget.Run((window, save) => SendReserved(request, window, save, ct), ct, clock == TimeProvider.System);
         }
-        if (!response.IsSuccessStatusCode)
-            logger?.LogWarning("TDX {Operation} returned HTTP {StatusCode}",
-                request.Method == HttpMethod.Post ? "token" : "data", (int)response.StatusCode);
-        return response;
+        finally { pacing.Release(); }
+    }
+
+    async Task<HttpResponseMessage> SendReserved(HttpRequestMessage request, TdxQuota.Window window,
+        Func<Task> save, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow() + window.ClockOffset;
+        var until = window.Deadline(now.UtcTicks, limit);
+        Interlocked.Exchange(ref blockedUntilTicks, until - window.ClockOffset.Ticks);
+        if (until > now.UtcTicks)
+        {
+            Interlocked.Increment(ref suppressed);
+            window.Record(now).Suppressed++;
+            await save();
+            throw new HttpRequestException("TDX cooldown", null, HttpStatusCode.TooManyRequests);
+        }
+        var grant = request.Method == HttpMethod.Post;
+        var wait = grant ? 0 : window.NextSend - now.UtcTicks;
+        if (wait > 0) await Task.Delay(TimeSpan.FromTicks(Math.Min(wait, TimeSpan.TicksPerSecond)), ct);
+        now = clock.GetUtcNow() + window.ClockOffset;
+        // Reserve before sending so an interrupted worker cannot lose an attempt.
+        var day = window.Record(now);
+        if (grant) day.Tokens++;
+        else
+        {
+            day.Requests++;
+            window.NextSend = now.AddMilliseconds(spacingMs).UtcTicks;
+            window.Sent.Add(now.UtcTicks);
+            if (window.Remaining > 0) window.Remaining--;
+        }
+        await save();
+        if (!grant) Interlocked.Increment(ref dataRequests);
+        var response = await http.SendAsync(request, ct);
+        try
+        {
+            now = clock.GetUtcNow() + window.ClockOffset;
+            var throttled = response.StatusCode == HttpStatusCode.TooManyRequests;
+            if (throttled)
+            {
+                day.Throttled++;
+                Interlocked.Increment(ref upstream429);
+            }
+            var remaining = Header(response, "RateLimit-Remaining") ?? Header(response, "X-RateLimit-Remaining-Minute");
+            var reset = Header(response, "RateLimit-Reset");
+            if (!grant && reset is >= 0 and <= 86400)
+            {
+                window.Reset = now.AddSeconds(reset.Value + 1).UtcTicks;
+                if (remaining >= 0) window.Remaining = remaining;
+            }
+            if (throttled || (!grant && remaining == 0))
+            {
+                var retry = response.Headers.RetryAfter;
+                var deadline = retry?.Date ?? now.Add(retry?.Delta ?? TimeSpan.Zero);
+                if (reset is >= 0 and <= 86400 && now.AddSeconds(reset.Value + 1) > deadline)
+                    deadline = now.AddSeconds(reset.Value + 1);
+                window.BlockedUntil = (deadline > now ? deadline : now.AddMinutes(1)).UtcTicks;
+            }
+            Interlocked.Exchange(ref blockedUntilTicks, window.Deadline(now.UtcTicks, limit) - window.ClockOffset.Ticks);
+            await save();
+            if (!response.IsSuccessStatusCode)
+                logger?.LogWarning("TDX {Operation} returned HTTP {StatusCode}",
+                    grant ? "token" : "data", (int)response.StatusCode);
+            return response;
+        }
+        catch { response.Dispose(); throw; }
     }
 
     string? token;
     DateTimeOffset renew;
+    DateTimeOffset authRetryAt;
+    HttpStatusCode authFailure;
 
     async Task<string> Token(CancellationToken ct)
     {
@@ -56,6 +129,7 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
         try
         {
             if (token != null && clock.GetUtcNow() < renew) return token;
+            if (clock.GetUtcNow() < authRetryAt) throw new TdxAuthenticationException(authFailure);
             using var body = new FormUrlEncodedContent(new Dictionary<string, string>
             {
                 ["grant_type"] = "client_credentials",
@@ -64,6 +138,13 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
             });
             using var request = new HttpRequestMessage(HttpMethod.Post, "auth/realms/TDXConnect/protocol/openid-connect/token") { Content = body };
             using var response = await Send(request, ct);
+            if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                authFailure = response.StatusCode;
+                authRetryAt = clock.GetUtcNow().AddMinutes(1);
+                logger?.LogWarning("TDX authentication failed. Check Tdx:ClientId and Tdx:ClientSecret.");
+                throw new TdxAuthenticationException(authFailure);
+            }
             response.EnsureSuccessStatusCode();
             var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
             renew = clock.GetUtcNow().AddSeconds(Math.Max(0, json.GetProperty("expires_in").GetInt32() - 60));
@@ -78,7 +159,58 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
         return json.EnumerateArray().Where(r => r.GetProperty("RouteName").GetProperty("Zh_tw").GetString() == route.Number).ToArray();
     }
 
+    // Only overlap identical public reads. Never retain a completed response or
+    // share a passenger's MaaS request. Each caller can leave independently.
+    readonly Dictionary<string, Flight> pending = new(StringComparer.Ordinal);
+    sealed class Flight
+    {
+        public readonly CancellationTokenSource Stop = new();
+        public readonly Task<JsonElement> Result;
+        public Flight(TdxFeed feed, string url)
+        {
+            var token = Stop.Token;
+            Result = feed.budget.ReadPublic(url, () => feed.FetchJson(url, token), token);
+        }
+        public int Readers;
+    }
+
     internal async Task<JsonElement> Read(string url, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!url.StartsWith("api/basic/", StringComparison.Ordinal)) return await FetchJson(url, ct);
+        Flight flight;
+        lock (pending)
+        {
+            if (!pending.TryGetValue(url, out var current) || current.Result.IsCompleted)
+            {
+                flight = new Flight(this, url);
+                pending[url] = flight;
+            }
+            else
+            {
+                flight = current;
+                Interlocked.Increment(ref coalesced);
+            }
+            flight.Readers++;
+        }
+        try { return await flight.Result.WaitAsync(ct); }
+        finally
+        {
+            bool last;
+            lock (pending)
+            {
+                last = --flight.Readers == 0;
+                if (last && pending.GetValueOrDefault(url) == flight) pending.Remove(url);
+            }
+            if (last)
+            {
+                if (!flight.Result.IsCompleted) flight.Stop.Cancel();
+                flight.Stop.Dispose();
+            }
+        }
+    }
+
+    async Task<JsonElement> FetchJson(string url, CancellationToken ct)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -133,7 +265,7 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
                     !y.TryGetDouble(out double lat) || !x.TryGetDouble(out double lng) ||
                     !Geo.Valid(lat, lng) || lat == 0 || lng == 0) continue;
                 var stop = new Stop("TDX:BUS:" + id, name, lat, lng, "BUS", city == "Taipei" ? "TPE" : "NTPC", head);
-                results.Add(new Visit(pattern, direction, sequence, stop));
+                results.Add(new Visit(pattern, direction, sequence, stop, String(item, "StopID")));
             }
         }
         return results.ToArray();
@@ -150,12 +282,14 @@ public sealed class TdxFeed(HttpClient http, IConfiguration config, TimeProvider
         var results = new List<Arrival>();
         foreach (var row in rows)
         {
-            if (Number(row, "EstimateTime") is not int seconds || seconds < 0 ||
-                (row.TryGetProperty("StopStatus", out _) && Number(row, "StopStatus") != 0) ||
-                String(row, "StopUID") is not { Length: > 0 } id || Number(row, "Direction") is not int direction ||
+            if (String(row, "StopUID") is not { Length: > 0 } id || Number(row, "Direction") is not int direction ||
                 !row.TryGetProperty("UpdateTime", out var time) || time.ValueKind != JsonValueKind.String ||
                 !time.TryGetDateTimeOffset(out var updated)) continue;
-            results.Add(new Arrival("TDX:BUS:" + id, direction, updated.AddSeconds(seconds), updated));
+            var status = row.TryGetProperty("StopStatus", out _) ? Number(row, "StopStatus") : 0;
+            if (status is null or < 0 or > 5) continue;
+            DateTimeOffset? due = status == 0 && Number(row, "EstimateTime") is int seconds && seconds >= 0
+                ? updated.AddSeconds(seconds) : null;
+            results.Add(new Arrival("TDX:BUS:" + id, direction, due, updated, status.Value));
         }
         return results.ToArray();
     }

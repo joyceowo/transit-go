@@ -68,7 +68,7 @@ public sealed class PostgisStops(NpgsqlDataSource db) : IStops
                 SELECT stop_uid,name_zh,ST_Y(location::geometry) AS lat,ST_X(location::geometry) AS lng,
                     mode,operator_code,coalesce(direction_hint,'') AS hint,bearing,has_elevator,
                     ST_Distance(location,point) AS distance
-                FROM unified_stops,center WHERE ST_DWithin(location,point,$3)
+                FROM unified_stops,center WHERE missing_imports IS DISTINCT FROM 2 AND ST_DWithin(location,point,$3)
             )
             SELECT min(stop_uid),name_zh,lat,lng,mode,operator_code,hint,has_elevator,
                 min(distance),array_agg(stop_uid ORDER BY stop_uid)

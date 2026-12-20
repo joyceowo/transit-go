@@ -64,7 +64,7 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
     _ => null,
   };
   bool holiday = false;
-  late DateTime date = today;
+  late DateTime date = mode == 2 ? today : operatingDay(_wallNow());
   Future<Json>? result;
   String? direction;
   final names = <String, String>{};
@@ -110,7 +110,20 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
           };
     setState(() {
       direction = null;
-      result = query('official/$path', null);
+      // An offline failure can arrive before the next frame builds FutureBuilder.
+      final requestedDate = dateText;
+      final timetable = !fares && !live;
+      result = Future<Json>.sync(() => query('official/$path', null))
+          .then((data) {
+            if (data['fallback'] == true ||
+                (timetable &&
+                    data['date'] != null &&
+                    data['date'] != requestedDate)) {
+              return <String, dynamic>{};
+            }
+            return data;
+          })
+          .onError<Exception>((_, _) => <String, dynamic>{});
     });
     if (live) {
       livePoll?.cancel();
@@ -128,12 +141,12 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
   }
 
   Future<void> chooseDate() async {
-    final base = today;
+    final base = mode == 2 ? today : operatingDay(_wallNow());
     final chosen = await showDatePicker(
       context: context,
       initialDate: date.isBefore(base) ? base : date,
       firstDate: base,
-      lastDate: DateTime(base.year, base.month, base.day + 59),
+      lastDate: DateTime(today.year, today.month, today.day + 59),
     );
     if (mounted && chosen != null) {
       setState(() {
@@ -166,7 +179,17 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('官方班表與票價')),
+    appBar: AppBar(
+      title: const Text('官方班表與票價'),
+      actions: [
+        if (widget.owner.widget.prefs case final SharedPreferences prefs)
+          IconButton(
+            tooltip: '已下載班表',
+            icon: const Icon(Icons.download_done),
+            onPressed: () => _openDownloads(context, prefs, widget.owner),
+          ),
+      ],
+    ),
     body: SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -185,6 +208,10 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
                       selected: index == mode,
                       onSelected: (_) => setState(() {
                         mode = index;
+                        if (mode == 2 &&
+                            _ymd(date).compareTo(_ymd(today)) < 0) {
+                          date = today;
+                        }
                         from = _officialOrigins[mode];
                         to = _officialDestinations[mode];
                         if (!regional && (live || firstLast)) {
@@ -215,12 +242,17 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
                 )
               else
                 SegmentedButton<_OfficialView>(
-                  segments: const [
-                    ButtonSegment(
+                  segments: [
+                    const ButtonSegment(
                       value: _OfficialView.schedule,
                       label: Text('全日班表'),
                     ),
-                    ButtonSegment(
+                    if (mode == 1)
+                      const ButtonSegment(
+                        value: _OfficialView.firstLast,
+                        label: Text('首末班'),
+                      ),
+                    const ButtonSegment(
                       value: _OfficialView.fares,
                       label: Text('票價'),
                     ),
@@ -292,6 +324,7 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
                   child: _OfficialRows(
                     future: result!,
                     retry: load,
+                    cached: fares || live ? null : cachedSchedule,
                     empty: fares
                         ? '官方目前未提供此組票價。'
                         : live
@@ -312,6 +345,26 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
     result = null;
   });
 
+  Widget? cachedSchedule(BuildContext context) {
+    final prefs = widget.owner.widget.prefs;
+    if (prefs == null) return null;
+    final key = _scheduleKey(system, from, dateText, holiday);
+    final data = _unpackSchedule(prefs, key);
+    if (data == null ||
+        data['date'] != dateText ||
+        (data['holiday'] == true) != holiday) {
+      return null;
+    }
+    return OutlinedButton.icon(
+      icon: const Icon(Icons.offline_pin_outlined),
+      label: Text('查看 $dateText 離線班表'),
+      onPressed: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => _DownloadedSchedule(data, key)),
+      ),
+    );
+  }
+
   Widget renderResults(List<Json> rows) {
     final directions = rows
         .map((r) => r['destination'])
@@ -323,6 +376,27 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
         : rows.where((row) => row['destination'] == direction).toList();
     return Column(
       children: [
+        if (view == _OfficialView.schedule && widget.owner.widget.prefs != null)
+          TextButton.icon(
+            onPressed: () async {
+              final prefs = widget.owner.widget.prefs!;
+              final key = _scheduleKey(system, from, dateText, holiday);
+              final saved = await saveSchedule(prefs, key, {
+                'label': '${_officialModes[mode]} · ${name(from)}',
+                'date': dateText,
+                'holiday': holiday,
+                'savedAt': DateTime.now().toUtc().toIso8601String(),
+                'rows': rows,
+              });
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(saved ? '已儲存全日班表' : '無法儲存，請先移除舊班表')),
+                );
+              }
+            },
+            icon: const Icon(Icons.download_outlined),
+            label: const Text('下載全日班表'),
+          ),
         _InfoStrip(
           fares
               ? (mode == 0 ? 'TDX · 段次票價，總車資依搭乘區間計算。' : 'TDX · 官方站間單程全票。')
@@ -346,7 +420,7 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
             onChanged: (value) =>
                 setState(() => direction = value == '' ? null : value),
           ),
-        if (!fares && mode == 1)
+        if (view == _OfficialView.schedule && mode == 1)
           Expanded(
             child: ListView(
               children: [
@@ -369,6 +443,12 @@ class _OfficialTransitPageState extends State<_OfficialTransitPage> {
                     max = row['maxMinutes'];
                 final service = row['service'], time = row['time'];
                 final notes = [
+                  if (mode == 2 && !fares) ?railDirection(from, row),
+                  if (row['dayOffset'] == 1) '次日發車',
+                  if (firstLast &&
+                      mode == 1 &&
+                      (timetableMinute(end) ?? 0) >= 1440)
+                    '末班為次日凌晨',
                   if (!fares && row['destination'] != '') row['destination'],
                   if (firstLast) service,
                   if (min != null && max != null)
@@ -405,11 +485,13 @@ class _OfficialRows extends StatelessWidget {
   const _OfficialRows({
     required this.future,
     required this.retry,
+    this.cached,
     required this.empty,
     required this.render,
   });
   final Future<Json> future;
   final VoidCallback retry;
+  final Widget? Function(BuildContext)? cached;
   final String empty;
   final Widget Function(List<Json>) render;
 
@@ -428,6 +510,7 @@ class _OfficialRows extends StatelessWidget {
             children: [
               const Text('暫時無法取得 TDX 官方資料。'),
               TextButton(onPressed: retry, child: const Text('重新查詢')),
+              ?cached?.call(context),
             ],
           ),
         );

@@ -38,7 +38,12 @@ public sealed class Maas(IFeed feed, TimeProvider clock)
         if (feed is not TdxFeed tdx) return [];
         var now = clock.GetUtcNow();
         var queryTime = DateTimeOffset.FromUnixTimeSeconds(now.ToUnixTimeSeconds() / 60 * 60);
-        var json = await Read(tdx, Query(req, speed, queryTime), ct);
+        var query = Query(req, speed, queryTime);
+        // Immediate searches share a rolling 60-second entry across minute boundaries.
+        // Keep every other routing parameter, including the exact origin and destination.
+        var cacheKey = req.Depart == null && req.Arrival == null
+            ? query[..query.LastIndexOf("&depart=", StringComparison.Ordinal)] : query;
+        var json = await Read(tdx, query, ct, cacheKey);
         var plans = Parse(json, req, speed, clock.GetUtcNow());
         if (plans.Length != 0 || req.Depart is not { } departure ||
             json.GetProperty("data").GetProperty("routes").GetArrayLength() == 0)
@@ -51,15 +56,18 @@ public sealed class Maas(IFeed feed, TimeProvider clock)
         return Parse(later, req, speed, clock.GetUtcNow());
     }
 
-    async Task<JsonElement> Read(TdxFeed tdx, string key, CancellationToken ct)
+    async Task<JsonElement> Read(TdxFeed tdx, string query, CancellationToken ct, string? cacheKey = null)
     {
+        var key = cacheKey ?? query;
         var gate = gates[(int)((uint)key.GetHashCode() % gates.Length)];
         await gate.WaitAsync(ct);
         try
         {
             if (!cache.TryGetValue<JsonElement>(key, out var json))
             {
-                json = await tdx.Read(key, ct);
+                if (tdx.RetrySeconds > 0)
+                    throw new HttpRequestException("MaaS deferred", null, System.Net.HttpStatusCode.TooManyRequests);
+                json = await tdx.Read(query, ct);
                 if (!json.TryGetProperty("data", out var d) || d.ValueKind != JsonValueKind.Object ||
                     !d.TryGetProperty("routes", out var r) || r.ValueKind != JsonValueKind.Array) throw new InvalidDataException();
                 cache.Set(key, json, new MemoryCacheEntryOptions().SetSize(1).SetAbsoluteExpiration(TimeSpan.FromSeconds(60)));
