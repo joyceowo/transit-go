@@ -274,6 +274,7 @@ class TransitData {
       ...result,
       'candidates': options,
       'scenarioTitle': spec['title'],
+      if (spec['affectedLegs'] is List) 'affectedLegs': spec['affectedLegs'],
       'scenario': id,
       if (spec['alert'] == true) 'fallback': true,
     };

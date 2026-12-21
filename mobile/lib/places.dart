@@ -452,7 +452,7 @@ class _PlacePickerState extends State<_PlacePicker> {
       heightFactor: issue != null
           ? 1
           : shortcut
-          ? .91
+          ? .92
           : .856,
       child: Scaffold(
         backgroundColor: shortcut
@@ -956,7 +956,7 @@ Future<void> _commutePlaces(BuildContext context, _GreenWayState owner) async {
               children: [
                 if (located)
                   SizedBox(
-                    height: MediaQuery.sizeOf(ctx).height * .28,
+                    height: MediaQuery.sizeOf(ctx).height * .27,
                     child: _OfflineDiagram([
                       {
                         'mode': 'WALK',

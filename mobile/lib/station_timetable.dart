@@ -380,6 +380,7 @@ class _StationTimetableState extends State<StationTimetable> {
             }
           }
           final grouped = hours.entries.toList();
+          final matrix = grouped.isNotEmpty;
           final arrivals = live.where(
             (r) =>
                 fresh(r) &&
@@ -394,7 +395,7 @@ class _StationTimetableState extends State<StationTimetable> {
                     .isAfter(appNow()),
           );
           return ListView.builder(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             itemCount: (grouped.isEmpty ? visible.length : grouped.length) + 1,
             itemBuilder: (ctx, i) {
               if (i == 0) {
@@ -407,10 +408,11 @@ class _StationTimetableState extends State<StationTimetable> {
                         icon: const Icon(Icons.search),
                         label: Text('$label · $station'),
                       ),
-                    Text(
-                      '${_ymd(day)} 營運日 · 臺灣時間 04:00 換日',
-                      style: Theme.of(ctx).textTheme.bodySmall,
-                    ),
+                    if (!matrix)
+                      Text(
+                        '${_ymd(day)} 營運日 · 臺灣時間 04:00 換日',
+                        style: Theme.of(ctx).textTheme.bodySmall,
+                      ),
                     if (bus) const Text('起站表定發車，班距結束時間不代表末班發車。'),
                     if (widget.openBoard != null)
                       OutlinedButton.icon(
@@ -418,7 +420,25 @@ class _StationTimetableState extends State<StationTimetable> {
                         icon: const Icon(Icons.radar),
                         label: const Text('查看各站即時到站'),
                       ),
-                    if (!bus && !train)
+                    if (matrix)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${_ymd(day)}${demoSchedule ? ' · 示範班表' : ''}',
+                              style: Theme.of(ctx).textTheme.bodySmall,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => setState(() {
+                              holiday = !holiday;
+                              reload();
+                            }),
+                            child: Text(holiday ? '改用一般班表' : '採用國定假日班表'),
+                          ),
+                        ],
+                      )
+                    else if (!bus && !train)
                       CheckboxListTile(
                         dense: true,
                         visualDensity: VisualDensity.compact,
@@ -470,7 +490,7 @@ class _StationTimetableState extends State<StationTimetable> {
                     else if (rows.isEmpty)
                       const _InfoStrip('官方未提供本站當日發車時間，請查即時看板。')
                     else ...[
-                      if (demoSchedule)
+                      if (demoSchedule && !matrix)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 6),
                           child: Text(
@@ -499,7 +519,7 @@ class _StationTimetableState extends State<StationTimetable> {
                               : '有班次停駛或取消停靠。${direction == null && groups.length > 1 ? "請先選擇方向。" : "其他表定班次 · ${serviceClock(next['minute'])} ${next['service']} 往 ${next['destination']}，請確認沿途停靠。"}',
                         ),
                       if (partial) const _InfoStrip('跨日班表未完整取得，請再更新。'),
-                      if (last >= 0 && !partial)
+                      if (!matrix && last >= 0 && !partial)
                         Text(
                           '表定首班 ${serviceClock(usable.first["minute"])} · ${usable.any((r) => r["end"] != null) ? "班距截止" : "末班"} ${serviceClock(last)}\n${last > now
                               ? "距表定結束 ${last - now} 分"
@@ -507,27 +527,59 @@ class _StationTimetableState extends State<StationTimetable> {
                               ? "已到表定結束時間"
                               : "表定時間已過，請核對即時班次"}',
                         ),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          ChoiceChip(
-                            showCheckmark: false,
-                            shape: const StadiumBorder(),
-                            label: const Text('後續班次'),
-                            selected: upcoming,
-                            onSelected: (_) => setState(() => upcoming = true),
-                          ),
-                          ChoiceChip(
-                            showCheckmark: false,
-                            shape: const StadiumBorder(),
-                            label: const Text('全日班表'),
-                            selected: !upcoming,
-                            onSelected: (_) => setState(() => upcoming = false),
-                          ),
-                        ],
-                      ),
+                      if (matrix)
+                        _SelectionBar(
+                          const ['後續班次', '全日班表'],
+                          1,
+                          (i) => setState(() => upcoming = i == 0),
+                          inset: true,
+                        )
+                      else
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            ChoiceChip(
+                              showCheckmark: false,
+                              shape: const StadiumBorder(),
+                              label: const Text('後續班次'),
+                              selected: upcoming,
+                              onSelected: (_) =>
+                                  setState(() => upcoming = true),
+                            ),
+                            ChoiceChip(
+                              showCheckmark: false,
+                              shape: const StadiumBorder(),
+                              label: const Text('全日班表'),
+                              selected: !upcoming,
+                              onSelected: (_) =>
+                                  setState(() => upcoming = false),
+                            ),
+                          ],
+                        ),
+                      if (train &&
+                          offlineDates.isNotEmpty &&
+                          direction != null &&
+                          !upcoming &&
+                          usable.isNotEmpty &&
+                          usable.every((r) => r['minute'] < 1440)) ...[
+                        _SectionBand('${direction!} · 表定發車分鐘'),
+                        _HourGrid([
+                          for (final row in usable)
+                            (
+                              serviceClock(row['minute']),
+                              "${row['service']} 往 ${row['destination']}",
+                            ),
+                        ]),
+                        const _SectionBand('車次明細'),
+                      ],
                       if (grouped.isNotEmpty)
-                        Text('${visible.first['service']} · 表定發車分鐘'),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            '${direction ?? visible.first['service']} · 表定發車分鐘',
+                            style: Theme.of(ctx).textTheme.bodySmall,
+                          ),
+                        ),
                       if (visible.isEmpty) const Text('目前查無後續班次'),
                       if (upcoming &&
                           !partial &&
@@ -580,8 +632,8 @@ class _StationTimetableState extends State<StationTimetable> {
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
                             child: Wrap(
-                              spacing: 9,
-                              runSpacing: 8,
+                              spacing: 12,
+                              runSpacing: 4,
                               children: [
                                 for (final m in hour.value)
                                   Semantics(

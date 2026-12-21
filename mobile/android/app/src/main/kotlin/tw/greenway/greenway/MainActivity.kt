@@ -141,7 +141,8 @@ class MainActivity : FlutterActivity() {
                 "commutes" -> result.success(CommuteReceiver.schedule(this, call.argument("pins")))
                 "journeyNotice" -> result.success(RideReceiver.notice(this,
                     call.argument<String>("title") ?: "", call.argument<String>("body") ?: "",
-                    if (call.argument<Boolean>("resumeRide") == true) 722 else 721))
+                    if (call.argument<Boolean>("resumeRide") == true) 722 else 721,
+                    segment = call.argument<Int>("segment") ?: 0, segments = call.argument<Int>("segments") ?: 0))
                 "share" -> {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, call.argument<String>("text"))
@@ -331,13 +332,19 @@ class RideReceiver : BroadcastReceiver() {
         }
 
         @Suppress("DEPRECATION")
-        fun notice(c: Context, title: String, body: String, id: Int = 719, silentUpdate: Boolean = false): Boolean {
+        fun notice(c: Context, title: String, body: String, id: Int = 719, silentUpdate: Boolean = false, segment: Int = 0, segments: Int = 0): Boolean {
             if (!enabled(c)) return false
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else Notification.Builder(c)
             val open = PendingIntent.getActivity(c, id, Intent(c, MainActivity::class.java)
                 .apply { if (id == 722) action = "tw.greenway.RESUME_RIDE" }
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-            if (id == 722) addRideAction(builder, open)
+            if (id == 722) {
+                addRideAction(builder, open)
+                if (segment in 1..segments) {
+                    builder.setSubText("乘車進度 · 第 $segment / $segments 段")
+                        .setProgress(segments, segment, false)
+                }
+            }
             val notice = builder.setSmallIcon(R.drawable.ic_relay_notification).setColor(0xff00777f.toInt())
                 .setContentTitle(if (id == 719) "示範 · $title" else title).setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(open)

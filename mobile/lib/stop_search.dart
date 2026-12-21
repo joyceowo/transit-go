@@ -1,17 +1,23 @@
 part of 'main.dart';
 
-Future<Json?> _showStopSearch(BuildContext context, Query query) =>
-    showModalBottomSheet<Json>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      clipBehavior: Clip.antiAlias,
-      builder: (_) =>
-          FractionallySizedBox(heightFactor: .85, child: _StopSearch(query)),
-    );
+Future<Json?> _showStopSearch(
+  BuildContext context,
+  Query query, {
+  VoidCallback? openNetwork,
+}) => showModalBottomSheet<Json>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  clipBehavior: Clip.antiAlias,
+  builder: (_) => FractionallySizedBox(
+    heightFactor: .85,
+    child: _StopSearch(query, openNetwork),
+  ),
+);
 
 class _StopSearch extends StatefulWidget {
-  const _StopSearch(this.query);
+  const _StopSearch(this.query, this.openNetwork);
+  final VoidCallback? openNetwork;
   final Query query;
   @override
   State<_StopSearch> createState() => _StopSearchState();
@@ -151,11 +157,14 @@ class _StopSearchState extends State<_StopSearch> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (data != null && rows.isEmpty)
-                          SizedBox(height: MediaQuery.sizeOf(ctx).height * .07),
+                          SizedBox(
+                            height: MediaQuery.sizeOf(ctx).height * .085,
+                          ),
 
                         if (data != null && rows.isEmpty)
                           _StatePanel(
                             icon: Icons.search,
+                            largeIcon: true,
                             title: all.isEmpty
                                 ? '找不到「${input.text.trim()}」'
                                 : '$region 沒有符合站牌',
@@ -181,6 +190,19 @@ class _StopSearchState extends State<_StopSearch> {
                                   },
                                 ),
                             ],
+                          ),
+                        if (data != null && rows.isEmpty)
+                          Center(
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                Navigator.pop(ctx);
+                                widget.openNetwork?.call();
+                              },
+                              icon: const Icon(Icons.map_outlined, size: 17),
+                              label: Text(
+                                widget.openNetwork == null ? '返回看板' : '改用路網圖選站',
+                              ),
+                            ),
                           ),
                         if (data?['partial'] == true)
                           const _InfoStrip('部分縣市清單暫時無法取得，僅列出可查到的站牌。'),

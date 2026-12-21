@@ -48,7 +48,7 @@ class _ServiceNoticesState extends State<_ServiceNotices> {
           ),
           body: SafeArea(
             child: ListView(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
               children: [
                 ...[
                   _NoticesTabs(owner, favorites: false),
@@ -64,6 +64,16 @@ class _ServiceNoticesState extends State<_ServiceNotices> {
                       ])
                         ChoiceChip(
                           shape: const StadiumBorder(),
+                          selectedColor: Theme.of(context).colorScheme.primary,
+                          labelStyle: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: filter == key
+                                ? Theme.of(context).colorScheme.onPrimary
+                                : null,
+                          ),
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.surface,
                           showCheckmark: false,
                           label: Text(name),
                           selected: filter == key,
@@ -97,7 +107,19 @@ class _ServiceNoticesState extends State<_ServiceNotices> {
                                           : _TransitStatus.missed)
                                       .foreground(Theme.of(context).brightness),
                             ),
-                            title: Text(issue.title),
+                            title: Text(
+                              issue.title,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color:
+                                    (issue == _Disruption.offline
+                                            ? _TransitStatus.tight
+                                            : _TransitStatus.missed)
+                                        .foreground(
+                                          Theme.of(context).brightness,
+                                        ),
+                              ),
+                            ),
                             subtitle: Text(issue.note),
                             onTap: () => Navigator.push(
                               context,

@@ -275,7 +275,10 @@ class _RelayNavigation extends StatelessWidget {
         children: [
           NavigationBarTheme(
             data: theme.navigationBarTheme.copyWith(
-              height: 58,
+              height: child.selectedIndex == 2 ? 57 : 58,
+              labelPadding: child.selectedIndex == 2
+                  ? const EdgeInsets.only(bottom: 5)
+                  : null,
               indicatorColor: Colors.transparent,
               iconTheme: WidgetStateProperty.resolveWith(
                 (states) => IconThemeData(
@@ -291,7 +294,12 @@ class _RelayNavigation extends StatelessWidget {
                   color: states.contains(WidgetState.selected)
                       ? colors.primary
                       : colors.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
+                  height: child.selectedIndex == 2 ? 1.1 : null,
+                  fontWeight:
+                      child.selectedIndex == 2 &&
+                          !states.contains(WidgetState.selected)
+                      ? FontWeight.w400
+                      : FontWeight.w700,
                 ),
               ),
             ),
@@ -419,10 +427,81 @@ extension on _BoardState {
               ),
             ),
           ),
-          if (data?['fallback'] == true && data?['scenarioTitle'] is String)
+          if (data?['affectedLegs'] case final List affected) ...[
+            ColoredBox(
+              key: ValueKey('relay-${data!['scenario']}'),
+              color: bar,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 36),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '今天這條接力搭不了',
+                      style: TextStyle(
+                        fontSize: 23,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      '示範資料 · ${data?['scenarioTitle']}',
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Transform.translate(
+              offset: const Offset(0, -24),
+              child: Card(
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.cancel, color: Colors.red),
+                      title: Text(
+                        '${affected.length} 段中有 ${affected.where((r) => r[2] == true).length} 段停駛',
+                        style: const TextStyle(
+                          color: Colors.red,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      subtitle: const Text('請確認營運公告，再選擇替代方案。'),
+                    ),
+                    const Divider(height: 1),
+                    for (final (i, item) in affected.indexed)
+                      ListTile(
+                        leading: CircleAvatar(
+                          radius: 13,
+                          child: Text('${i + 1}'),
+                        ),
+                        title: Text(item[0]),
+                        subtitle: Text(item[1]),
+                        trailing: Text(
+                          item[2] ? '停駛' : '正常',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: item[2] ? Colors.red : colors.primary,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 18),
+              child: Text(
+                '其他可行路線',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ] else if (data?['fallback'] == true &&
+              data?['scenarioTitle'] is String)
             _InfoStrip(data!['scenarioTitle'], status: _TransitStatus.missed),
           _StationHeader(
-            key: data?['scenario'] == null
+            key: data?['scenario'] == null || data?['affectedLegs'] != null
                 ? null
                 : ValueKey('relay-${data!['scenario']}'),
             time: arrival,

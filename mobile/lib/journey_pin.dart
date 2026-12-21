@@ -20,10 +20,16 @@ Future<bool> _journeyNotice(
   String title,
   String body, {
   bool resumeRide = false,
+  int? segment,
+  int? segments,
 }) => _nativeJourney('journeyNotice', {
   'title': title,
   'body': body,
   if (resumeRide) 'resumeRide': true,
+  if (segment != null && segments != null) ...{
+    'segment': segment,
+    'segments': segments,
+  },
 });
 
 extension on _GreenWayState {

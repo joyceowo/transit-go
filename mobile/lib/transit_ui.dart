@@ -109,26 +109,103 @@ class _InfoStrip extends StatelessWidget {
 }
 
 class _TransportBadge extends StatelessWidget {
-  const _TransportBadge(this.mode);
+  const _TransportBadge(this.mode, {this.outlined = false});
+  final bool outlined;
   final int mode;
   @override
   Widget build(BuildContext context) => Container(
     width: 36,
     height: 36,
     decoration: BoxDecoration(
-      color: const [
-        Color(0xff40575b),
-        Color(0xff1264d7),
-        Color(0xff19345c),
-      ][mode],
+      color: outlined
+          ? const [
+              Color(0xff3f565c),
+              Color(0xff1763cf),
+              Color(0xff1f3b63),
+            ][mode]
+          : const [
+              Color(0xff40575b),
+              Color(0xff1264d7),
+              Color(0xff19345c),
+            ][mode],
       borderRadius: BorderRadius.circular(10),
     ),
-    child: Icon(
-      const [Icons.directions_bus, Icons.subway, Icons.train][mode],
-      color: Colors.white,
-      size: 20,
-    ),
+    child: outlined
+        ? CustomPaint(painter: _BoardVehiclePainter(mode))
+        : Icon(
+            const [Icons.directions_bus, Icons.subway, Icons.train][mode],
+            color: Colors.white,
+            size: 20,
+          ),
   );
+}
+
+class _BoardVehiclePainter extends CustomPainter {
+  const _BoardVehiclePainter(this.mode);
+  final int mode;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+    final fill = Paint()..color = Colors.white;
+    void line(double x, double y, double u, double v) =>
+        canvas.drawLine(Offset(x, y), Offset(u, v), pen);
+    if (mode == 0) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTRB(10, 12.5, 26, 22),
+          const Radius.circular(2),
+        ),
+        pen,
+      );
+      line(10, 17.5, 26, 17.5);
+      for (final x in [15.5, 20.5]) {
+        line(x, 12.5, x, 17.5);
+      }
+      for (final x in [14.0, 22.0]) {
+        canvas.drawCircle(Offset(x, 23), 1.5, fill);
+      }
+      return;
+    }
+    final metro = mode == 1;
+    final x = metro ? 12.5 : 13.0;
+    final top = metro ? 10.5 : 14.0;
+    final radius = Radius.circular(metro ? 4.5 : 1.5);
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        Rect.fromLTRB(x, top, 36 - x, 22),
+        topLeft: radius,
+        topRight: radius,
+        bottomLeft: const Radius.circular(2),
+        bottomRight: const Radius.circular(2),
+      ),
+      pen,
+    );
+    line(x, metro ? 17.5 : 18.5, 36 - x, metro ? 17.5 : 18.5);
+    if (!metro) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(15, 14)
+          ..lineTo(18, 10)
+          ..lineTo(21, 14)
+          ..close(),
+        fill,
+      );
+    }
+    for (final sign in [-1.0, 1.0]) {
+      canvas.drawCircle(Offset(18 + sign * 2.5, metro ? 20 : 20.25), 1.1, fill);
+      line(18 + sign * 2.5, 22, 18 + sign * 4.25, 25.5);
+    }
+    line(14.5, 24, 21.5, 24);
+  }
+
+  @override
+  bool shouldRepaint(_BoardVehiclePainter oldDelegate) =>
+      oldDelegate.mode != mode;
 }
 
 class _ModeIcon extends StatelessWidget {
@@ -191,12 +268,14 @@ class _StatePanel extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.detail,
+    this.largeIcon = false,
     this.status,
     this.action,
   });
 
   final IconData icon;
   final String title, detail;
+  final bool largeIcon;
   final _TransitStatus? status;
   final Widget? action;
 
@@ -210,7 +289,7 @@ class _StatePanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           CircleAvatar(
-            radius: 32,
+            radius: largeIcon ? 46 : 32,
             backgroundColor:
                 status?.background(colors.brightness) ??
                 Color.alphaBlend(colors.primary.withAlpha(24), colors.surface),

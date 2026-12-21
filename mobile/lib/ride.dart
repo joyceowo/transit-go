@@ -741,6 +741,8 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
               '轉乘接不上',
               "趕不上 ${next['name']}，請查看替代方案。",
               resumeRide: true,
+              segment: part + 1,
+              segments: rides.length,
             ),
           );
         }
@@ -1589,6 +1591,8 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
         compact || missedWhileWaiting || (!alert && onboard && missedConnection)
         ? 1
         : 0;
+    final waitingTransfer =
+        !onboard && !missedWhileWaiting && part > 0 && !walking && !done;
     final urgentTransfer =
         !onboard &&
         !missedWhileWaiting &&
@@ -1603,6 +1607,8 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
           ? '表定發車倒數'
           : transferError != null
           ? '依時刻表推估 · 距發車'
+          : urgentTransfer
+          ? '需快步 · 下一段表定發車倒數'
           : '下一段表定發車倒數',
       boardingMinutes,
       departure == null
@@ -1787,7 +1793,16 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       missedConnection && onboard ? part + 1 : part,
                       missedConnection,
                     ),
-                  if (urgentTransfer && !walking && !done) countdown,
+                  if (waitingTransfer) ...[
+                    countdown,
+                    Text(
+                      "第 ${part + 1} / ${rides.length} 段 · ${leg['name']}",
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
                   if (missedWhileWaiting &&
                       !walking &&
                       !done &&
@@ -2041,7 +2056,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       approachingPanel(times)
                     else if (onboard)
                       rideOverview(remains, atEnd)
-                    else if (!missedWhileWaiting)
+                    else if (!missedWhileWaiting && !waitingTransfer)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Text(
@@ -2097,11 +2112,41 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                             : _TransitStatus.ready,
                       ),
                     if (!onboard) ...[
-                      if (!missedWhileWaiting && !urgentTransfer) countdown,
-                      if (!missedWhileWaiting && stops.length >= 2)
+                      if (!missedWhileWaiting && !waitingTransfer) countdown,
+                      if (waitingTransfer && before.isNotEmpty)
+                        _JourneyPanel([
+                          for (final (i, l) in before.indexed)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              leading: CircleAvatar(
+                                radius: 13,
+                                child: Text('${i + 1}'),
+                              ),
+                              title: Text(
+                                '前往 ${_name(_points(l).last, "轉乘站")}',
+                              ),
+                              subtitle: Text(
+                                '步行約 ${(transferWalkSeconds(l) / 60).ceil()} 分${l["meters"] == null ? "" : " · ${l['meters']} m"}',
+                              ),
+                              trailing: const Icon(Icons.map_outlined),
+                              onTap: () =>
+                                  _showSegment(context, l, widget.demo),
+                            ),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            leading: const _ModeIcon(Icons.train_outlined),
+                            title: Text(_service(leg)),
+                            subtitle: Text('確認方向 · 往 $target'),
+                            trailing: Text(_hm(departure)),
+                          ),
+                        ])
+                      else if (!missedWhileWaiting && stops.length >= 2)
                         boardingStops(),
                       if (widget.demo) const _InfoStrip('示範行程 · 不可用於搭乘'),
-                      for (final l in before) walkTile(l),
+                      if (!waitingTransfer)
+                        for (final l in before) walkTile(l),
                       if (!missedWhileWaiting &&
                           (part + 1 < rides.length || stops.length < 2))
                         _JourneyPanel([

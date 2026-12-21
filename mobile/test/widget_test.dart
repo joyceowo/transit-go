@@ -84,6 +84,8 @@ void main() {
     expect(find.textContaining('候車'), findsWidgets);
     await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('修改搜尋條件'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('我的'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('我的收藏'));
@@ -203,6 +205,8 @@ void main() {
     await tester.tap(find.text('最省錢'));
     await tester.pumpAndSettle();
     expect(sort, 'CHEAPEST');
+    await tester.tap(find.byTooltip('修改搜尋條件'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('即時'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ActionChip, '公車'));

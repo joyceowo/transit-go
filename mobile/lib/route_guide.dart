@@ -314,17 +314,76 @@ class _RouteGuideState extends State<_RouteGuide> {
     final walks = steps.where((l) => l['mode'] == 'WALK');
     final meters = walks.fold<num>(0, (sum, l) => sum + (l['meters'] ?? 0));
     return [
-      heading(
-        duration == null ? '行程步驟' : '$duration 分鐘',
-        rides > 1 ? '轉乘 ${rides - 1} 次' : null,
-      ),
-      minor(
-        [
-          '${time(steps.first)} 出發 → ${time(steps.last, true)} 抵達',
-          if (meters > 0 && walks.every((l) => (l['meters'] ?? 0) > 0))
-            '步行共 $meters m',
-        ].join(' · '),
-      ),
+      if (!example &&
+          duration != null &&
+          rides > 0 &&
+          (fraction ?? 1) <= .35) ...[
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${time(steps.first)} → ${time(steps.last, true)}',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+            Text('$duration 分', style: Theme.of(context).textTheme.titleMedium),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final step in steps)
+              if (step['mode'] == 'WALK')
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.directions_walk, size: 16),
+                    Text('${minutes(step, step) ?? "—"}'),
+                  ],
+                )
+              else
+                Container(
+                  decoration: BoxDecoration(
+                    color: _lineInk(step),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  child: Text(
+                    _service(step),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        minor(
+          '${rides == 1 ? "直達" : "轉乘 ${rides - 1} 次"}${meters > 0 ? " · 步行 $meters m" : ""}',
+        ),
+      ] else ...[
+        heading(
+          duration == null ? '行程步驟' : '$duration 分鐘',
+          rides > 1 ? '轉乘 ${rides - 1} 次' : null,
+        ),
+        minor(
+          [
+            '${time(steps.first)} 出發 → ${time(steps.last, true)} 抵達',
+            if (meters > 0 && walks.every((l) => (l['meters'] ?? 0) > 0))
+              '步行共 $meters m',
+          ].join(' · '),
+        ),
+      ],
       const Divider(height: 19),
       for (int i = 0; i < steps.length; i++) row(i),
     ];

@@ -341,6 +341,13 @@ class _NetworkMapState extends State<_NetworkMap> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
+                                          if (row['platformLabel'] != null)
+                                            Text(
+                                              row['platformLabel'],
+                                              style: Theme.of(
+                                                ctx,
+                                              ).textTheme.bodySmall,
+                                            ),
                                           Text(
                                             "往 ${row['destination']}",
                                             style: Theme.of(
@@ -363,6 +370,13 @@ class _NetworkMapState extends State<_NetworkMap> {
                                                   fontWeight: FontWeight.bold,
                                                 ),
                                           ),
+                                          if (row['note'] != null)
+                                            Text(
+                                              row['note'],
+                                              style: Theme.of(
+                                                ctx,
+                                              ).textTheme.bodySmall,
+                                            ),
                                           if (row['platform'] != null)
                                             Text("${row['platform']} 月臺"),
                                         ],

@@ -79,7 +79,7 @@ class JourneyCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: onDetails,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -286,7 +286,7 @@ class JourneyCard extends StatelessWidget {
                 const SizedBox(height: 10),
               ] else if (buffer != null && !stale)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.only(bottom: 10),
                   child: Wrap(
                     spacing: 10,
                     children: [
@@ -310,50 +310,52 @@ class JourneyCard extends StatelessWidget {
                     ],
                   ),
                 ),
-              const Divider(height: 1),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  runSpacing: 4,
-                  spacing: 10,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      "${changes == 0 ? '直達' : '轉乘 $changes 次'} · 步行 ${row['walkMeters']} m",
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        Text(fare, style: theme.textTheme.labelLarge),
-                        if (row['fare']?['tpassIncluded'] == true)
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                color: theme.colorScheme.primary,
-                              ),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                              ),
-                              child: Text(
-                                'TPASS',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
+              if (!showTimetable) ...[
+                const Divider(height: 1),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    runSpacing: 4,
+                    spacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        "${changes == 0 ? '直達' : '轉乘 $changes 次'} · 步行 ${row['walkMeters']} m",
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          Text(fare, style: theme.textTheme.labelLarge),
+                          if (row['fare']?['tpassIncluded'] == true)
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(
                                   color: theme.colorScheme.primary,
                                 ),
                               ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                child: Text(
+                                  'TPASS',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+              ],
               if (hints.isNotEmpty)
                 Text(hints.join('\n'), style: const TextStyle(color: teal)),
               if (row['routeTitle'] != plan.rides.map(_service).join(' → '))
@@ -1614,6 +1616,10 @@ class _RelayHome extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 16),
       children: [
         _ReturnNotice(owner),
+        ColoredBox(
+          color: owner.dark ? _relayDarkBar : teal,
+          child: const SizedBox(height: 24),
+        ),
         _StationHeader(
           title: '你常去哪裡？',
           detail: '設定起點與終點，快速出發。',
@@ -1626,7 +1632,7 @@ class _RelayHome extends StatelessWidget {
               Card(
                 margin: const EdgeInsets.symmetric(horizontal: 12),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -1635,6 +1641,9 @@ class _RelayHome extends StatelessWidget {
                         const Text('起點與終點相同，請選擇不同地點。'),
                       const SizedBox(height: 10),
                       FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 50),
+                        ),
                         icon: const Icon(Icons.alt_route),
                         label: const Text('找出我的接力'),
                         onPressed: () => _setUpCommute(context),
@@ -1647,7 +1656,7 @@ class _RelayHome extends StatelessWidget {
           ),
         ),
         const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.fromLTRB(16, 9, 16, 0),
           child: _SectionBand('還不想設定？'),
         ),
         Card(
