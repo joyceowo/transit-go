@@ -67,22 +67,8 @@ class JourneyCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.route, size: 18, color: theme.colorScheme.primary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      row['routeTitle'],
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right),
-                ],
-              ),
-              const SizedBox(height: 8),
               Wrap(
-                spacing: 16,
+                spacing: 12,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
@@ -91,7 +77,10 @@ class JourneyCard extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  Text("${row['totalDurationMinutes']} 分鐘"),
+                  Text(
+                    "${row['totalDurationMinutes']} 分鐘",
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -128,15 +117,25 @@ class JourneyCard extends StatelessWidget {
               ),
               if (hints.isNotEmpty)
                 Text(hints.join('\n'), style: const TextStyle(color: teal)),
-              const Divider(),
-              Text(
-                row['demo'] == true
-                    ? '示範資料 · 查看行程'
-                    : stale
-                    ? '規劃已超過 90 秒，請更新'
-                    : 'MaaS 表定規劃 · 查看行程',
-                style: TextStyle(color: theme.colorScheme.primary),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      row['routeTitle'],
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right, size: 18),
+                ],
               ),
+              if (stale)
+                const Text('規劃已超過 90 秒，請更新')
+              else
+                Text(
+                  row['demo'] == true ? '示範資料 · 查看行程' : 'MaaS 表定規劃 · 查看行程',
+                  style: theme.textTheme.bodySmall,
+                ),
             ],
           ),
         ),
@@ -468,191 +467,320 @@ class _NetworkPageState extends State<NetworkPage> {
   }
 }
 
+Future<int?> _chooseSpeed(BuildContext context, int current) {
+  var index = current;
+  return showModalBottomSheet<int>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    clipBehavior: Clip.antiAlias,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, refresh) {
+        final speed = [60, 75, 90][index];
+        final theme = Theme.of(ctx);
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ColoredBox(
+                  color: theme.appBarTheme.backgroundColor ?? teal,
+                  child: ListTile(
+                    textColor: Colors.white,
+                    title: const Text('步行速度'),
+                    subtitle: const Text('用於計算轉乘與步行時間'),
+                    trailing: TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('關閉'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text('每分鐘'),
+                Text(
+                  '$speed 公尺',
+                  style: TextStyle(
+                    fontSize: 44,
+                    fontWeight: FontWeight.w900,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+                Text('時速 ${(speed * .06).toStringAsFixed(1)} 公里'),
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            children: [
+                              Slider(
+                                value: index.toDouble(),
+                                min: 0,
+                                max: 2,
+                                divisions: 2,
+                                semanticFormatterCallback: (v) =>
+                                    '${[60, 75, 90][v.round()]} 公尺／分',
+                                onChanged: (v) =>
+                                    refresh(() => index = v.round()),
+                              ),
+                              Wrap(
+                                spacing: 6,
+                                children: [
+                                  for (final (i, name) in [
+                                    '慢速 60',
+                                    '一般 75',
+                                    '快速 90',
+                                  ].indexed)
+                                    ChoiceChip(
+                                      showCheckmark: false,
+                                      label: Text(name),
+                                      selected: index == i,
+                                      onSelected: (_) => Navigator.pop(ctx, i),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const _SectionBand('對步行時間的影響'),
+                      Card(
+                        child: Column(
+                          children: [
+                            for (final meters in [150, 300, 600])
+                              ListTile(
+                                dense: true,
+                                leading: const Icon(Icons.directions_walk),
+                                title: Text('步行 $meters 公尺'),
+                                trailing: Text(
+                                  '約 ${(meters / speed).ceil()} 分鐘',
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, index),
+                        child: const Text('儲存'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
 class _CommutePage extends StatelessWidget {
   const _CommutePage({required this.owner});
   final _GreenWayState owner;
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(16),
-    children: [
-      _PageHero(
-        switch (owner.widget.prefs?.getInt('workTime')) {
-          final int t => _clockText(t),
-          _ => '設定抵達時間',
-        },
-        "${owner.shortcuts['住家']?['label'] ?? '常用起點'} → ${owner.shortcuts['公司']?['label'] ?? '常用終點'} · 目標抵達",
-      ),
-      const _SectionBand('常用行程'),
-      const SizedBox(height: 16),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: _ShortcutSettings(owner: owner),
+  Widget build(BuildContext context) {
+    final goal = owner.widget.prefs?.getInt('workTime');
+    final pin = _hasRelayRoute(owner.shortcuts)
+        ? owner.todayPin(
+            pairKey(owner.shortcuts['住家']!, owner.shortcuts['公司']!),
+          )
+        : null;
+    final leave = pin?['leave'] == true ? pin!['minute'] as int? : null;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+      children: [
+        _PageHero(
+          leave != null
+              ? _clockText(leave)
+              : goal != null
+              ? _clockText(goal)
+              : '設定抵達時間',
+          "${owner.shortcuts['住家']?['label'] ?? '常用起點'} → ${owner.shortcuts['公司']?['label'] ?? '常用終點'}${leave != null && goal != null ? ' · 目標 ${_clockText(goal)}' : ''}",
+          eyebrow: leave != null ? '今日出門提醒' : '目標抵達時間',
         ),
-      ),
-      Card(
-        child: Column(
-          children: [
-            for (final tool in CommuteSection.values)
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: _ShortcutSettings(owner: owner),
+          ),
+        ),
+        const _SectionBand('常用'),
+        Card(
+          child: Column(
+            children: [
               ListTile(
-                leading: _ModeIcon(tool.icon),
-                title: Text(tool.label),
+                leading: const _ModeIcon(Icons.star_outline),
+                title: const Text('我的收藏'),
+                subtitle: Text(
+                  '${owner.saved.length} 條接力 · ${owner.savedStops.length} 個站牌',
+                ),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => CommuteTools(
-                        prefs: owner.widget.prefs,
-                        nightServices: owner.nightServices,
-                        section: tool,
-                      ),
-                    ),
-                  );
-                  if (owner.mounted) owner.refreshCommute();
-                },
+                onTap: () => _openPersonal(context, '我的收藏', favorites: true),
               ),
-            ListTile(
-              leading: const _ModeIcon(Icons.campaign_outlined),
-              title: const Text('營運快訊'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => _ServiceNotices(owner: owner),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      const _SectionBand('收藏與偏好'),
-      Card(
-        child: Column(
-          children: [
-            ListTile(
-              leading: const _ModeIcon(Icons.star_outline),
-              title: const Text('我的收藏'),
-              subtitle: Text(
-                '${owner.saved.length} 條接力 · ${owner.savedStops.length} 個站牌',
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _openPersonal(context, '我的收藏', favorites: true),
-            ),
-            const Divider(height: 1),
-            ListTile(
-              leading: const _ModeIcon(Icons.tune),
-              title: const Text('偏好設定'),
-              subtitle: const Text('步行速度、深色模式'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _openPersonal(context, '偏好設定'),
-            ),
-            ExpansionTile(
-              leading: const _ModeIcon(Icons.download_outlined),
-              title: const Text('離線資料管理'),
-              children: [
-                const _SectionBand('此裝置上的資料'),
-                if (owner.widget.prefs case final SharedPreferences prefs)
-                  Builder(
-                    builder: (ctx) {
-                      final entries = prefs.getKeys().where(
-                        (k) => k.startsWith(_schedulePrefix),
-                      );
-                      final bytes = entries.fold<int>(
-                        0,
-                        (n, k) => n + (prefs.getString(k)?.length ?? 0),
-                      );
-                      return Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              '班表快取 · ${entries.length} 份',
-                              style: Theme.of(ctx).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 8),
-                            LinearProgressIndicator(
-                              minHeight: 8,
-                              borderRadius: BorderRadius.circular(8),
-                              value: (bytes / 1048576).clamp(0.0, 1.0),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              '已用 ${(bytes / 1024).toStringAsFixed(1)} KB ／ 1,024 KB',
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                if (owner.widget.prefs case final SharedPreferences prefs)
-                  ListTile(
-                    leading: const _ModeIcon(Icons.download_done),
-                    title: const Text('已下載班表'),
-                    subtitle: const Text('TDX 官方全日班表'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _openDownloads(context, prefs, owner),
-                  ),
-                Card(
-                  child: ListTile(
-                    leading: const _ModeIcon(Icons.map_outlined),
-                    title: const Text('整合路網圖'),
-                    subtitle: Text('內建軌道站序 · ${metroStations.length} 個捷運車站'),
-                  ),
-                ),
-                Card(
-                  child: ListTile(
-                    leading: const _ModeIcon(Icons.star_outline),
-                    title: const Text('我的接力與收藏'),
-                    subtitle: Text(
-                      '${owner.saved.length} 條接力 · ${owner.savedStops.length} 個站牌',
-                    ),
-                  ),
-                ),
-                Card(
-                  child: ListTile(
-                    leading: const _ModeIcon(Icons.schedule),
-                    title: const Text('離線時刻表'),
-                    subtitle: Text(
-                      "已存 ${owner.widget.prefs?.getStringList('myTimetable')?.length ?? 0} 筆",
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
+              const Divider(height: 1),
+              for (final tool in CommuteSection.values)
+                ListTile(
+                  leading: _ModeIcon(tool.icon),
+                  title: Text(tool.label),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    await Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (_) => CommuteTools(
                           prefs: owner.widget.prefs,
                           nightServices: owner.nightServices,
-                          section: CommuteSection.schedule,
+                          section: tool,
+                        ),
+                      ),
+                    );
+                    if (owner.mounted) owner.refreshCommute();
+                  },
+                ),
+              ListTile(
+                leading: const _ModeIcon(Icons.campaign_outlined),
+                title: const Text('營運快訊'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => _ServiceNotices(owner: owner),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const _SectionBand('偏好設定與資料'),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const _ModeIcon(Icons.tune),
+                title: const Text('偏好設定'),
+                subtitle: const Text('步行速度、深色模式'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _openPersonal(context, '偏好設定'),
+              ),
+              ExpansionTile(
+                leading: const _ModeIcon(Icons.download_outlined),
+                title: const Text('離線資料管理'),
+                children: [
+                  const _SectionBand('此裝置上的資料'),
+                  if (owner.widget.prefs case final SharedPreferences prefs)
+                    Builder(
+                      builder: (ctx) {
+                        final entries = prefs.getKeys().where(
+                          (k) => k.startsWith(_schedulePrefix),
+                        );
+                        final bytes = entries.fold<int>(
+                          0,
+                          (n, k) => n + (prefs.getString(k)?.length ?? 0),
+                        );
+                        return Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                '班表快取 · ${entries.length} 份',
+                                style: Theme.of(ctx).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 8),
+                              LinearProgressIndicator(
+                                minHeight: 8,
+                                borderRadius: BorderRadius.circular(8),
+                                value: (bytes / 1048576).clamp(0.0, 1.0),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '已用 ${(bytes / 1024).toStringAsFixed(1)} KB ／ 1,024 KB',
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  if (owner.widget.prefs case final SharedPreferences prefs)
+                    ListTile(
+                      leading: const _ModeIcon(Icons.download_done),
+                      title: const Text('已下載班表'),
+                      subtitle: const Text('TDX 官方全日班表'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _openDownloads(context, prefs, owner),
+                    ),
+                  Card(
+                    child: ListTile(
+                      leading: const _ModeIcon(Icons.map_outlined),
+                      title: const Text('整合路網圖'),
+                      subtitle: Text('內建軌道站序 · ${metroStations.length} 個捷運車站'),
+                    ),
+                  ),
+                  Card(
+                    child: ListTile(
+                      leading: const _ModeIcon(Icons.star_outline),
+                      title: const Text('我的接力與收藏'),
+                      subtitle: Text(
+                        '${owner.saved.length} 條接力 · ${owner.savedStops.length} 個站牌',
+                      ),
+                    ),
+                  ),
+                  Card(
+                    child: ListTile(
+                      leading: const _ModeIcon(Icons.schedule),
+                      title: const Text('離線時刻表'),
+                      subtitle: Text(
+                        "已存 ${owner.widget.prefs?.getStringList('myTimetable')?.length ?? 0} 筆",
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => CommuteTools(
+                            prefs: owner.widget.prefs,
+                            nightServices: owner.nightServices,
+                            section: CommuteSection.schedule,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            const Divider(height: 1),
-            const _PrivacyTile(),
-            const Divider(height: 1),
-            ListTile(
-              leading: const _ModeIcon(Icons.info_outline),
-              title: const Text('什麼是接力？'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _relayHelp(context),
-            ),
-          ],
+                ],
+              ),
+              const Divider(height: 1),
+              const _PrivacyTile(),
+              const Divider(height: 1),
+              ListTile(
+                leading: const _ModeIcon(Icons.info_outline),
+                title: const Text('什麼是接力？'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _relayHelp(context),
+              ),
+            ],
+          ),
         ),
-      ),
-      const Divider(),
-      const Text('收藏與偏好只保存在此裝置。'),
-    ],
-  );
+        const Divider(),
+        const Text('收藏與偏好只保存在此裝置。'),
+      ],
+    );
+  }
+
   void _openPersonal(
     BuildContext context,
     String title, {
     bool favorites = false,
   }) {
+    var stops = owner.saved.isEmpty && owner.savedStops.isNotEmpty;
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -665,133 +793,154 @@ class _CommutePage extends StatelessWidget {
                   padding: const EdgeInsets.all(16),
                   children: favorites
                       ? [
-                          const _SectionBand('常用接力'),
-                          if (owner.saved.isEmpty)
+                          SegmentedButton<bool>(
+                            showSelectedIcon: false,
+                            segments: [
+                              ButtonSegment(
+                                value: false,
+                                label: Text('接力 ${owner.saved.length}'),
+                              ),
+                              ButtonSegment(
+                                value: true,
+                                label: Text('車站 ${owner.savedStops.length}'),
+                              ),
+                            ],
+                            selected: {stops},
+                            onSelectionChanged: (value) =>
+                                update(() => stops = value.first),
+                          ),
+                          const SizedBox(height: 12),
+                          if (stops && owner.savedStops.isEmpty)
                             _StatePanel(
-                              icon: Icons.star_outline,
-                              title: '還沒有收藏行程',
-                              detail: '在路線規劃點選星號，即可儲存常用起訖點。',
-                              action: FilledButton.icon(
-                                icon: const Icon(Icons.alt_route),
+                              icon: Icons.directions_bus_outlined,
+                              title: '還沒有收藏站牌',
+                              detail: '在公車看板點選星號，即可收藏站牌。',
+                              action: FilledButton(
                                 onPressed: () {
                                   Navigator.pop(ctx);
-                                  owner.selectTab(0);
+                                  owner.selectTab(1);
                                 },
-                                label: const Text('規劃路線'),
+                                child: const Text('即時看板'),
                               ),
                             ),
-                          for (final key in owner.saved)
-                            _savedPair(
-                              owner,
-                              key,
-                              afterChange: () => update(() {}),
-                              beforeOpen: () => Navigator.pop(ctx),
+                          if (!stops && owner.saved.isEmpty)
+                            Padding(
+                              padding: EdgeInsets.only(
+                                top: MediaQuery.sizeOf(ctx).height * .12,
+                              ),
+                              child: _StatePanel(
+                                icon: Icons.hub,
+                                title: '還沒有收藏行程',
+                                detail: '在路線規劃點選星號，即可儲存常用起訖點。',
+                                action: Column(
+                                  children: [
+                                    FilledButton.icon(
+                                      icon: const Icon(Icons.add),
+                                      onPressed: () {
+                                        Navigator.pop(ctx);
+                                        owner.selectTab(0);
+                                      },
+                                      label: const Text('規劃路線'),
+                                    ),
+                                    if (owner.recentPlaces.isNotEmpty)
+                                      ExpansionTile(
+                                        title: const Text('從最近搜尋挑選'),
+                                        children: [
+                                          for (final pair in owner.recentPlaces)
+                                            ListTile(
+                                              title: Text(
+                                                "${pair.$1['label']} → ${pair.$2['label']}",
+                                              ),
+                                              onTap: () {
+                                                Navigator.pop(ctx);
+                                                owner.route(pair.$1, pair.$2);
+                                              },
+                                            ),
+                                        ],
+                                      ),
+                                  ],
+                                ),
+                              ),
                             ),
-                          if (owner.savedStops.isNotEmpty)
-                            Text(
-                              '收藏站牌',
-                              style: Theme.of(ctx).textTheme.titleMedium,
-                            ),
-                          for (final key in owner.savedStops)
-                            stopTile(
-                              key,
-                              beforeOpen: () => Navigator.pop(ctx),
-                              afterChange: () => update(() {}),
-                            ),
+                          if (!stops)
+                            for (final key in owner.saved)
+                              _savedPair(
+                                owner,
+                                key,
+                                afterChange: () => update(() {}),
+                                beforeOpen: () => Navigator.pop(ctx),
+                              ),
+                          if (stops && owner.savedStops.isNotEmpty)
+                            const _SectionBand('收藏站牌'),
+                          if (stops)
+                            for (final key in owner.savedStops)
+                              stopTile(
+                                key,
+                                beforeOpen: () => Navigator.pop(ctx),
+                                afterChange: () => update(() {}),
+                              ),
                         ]
                       : [
-                          const SizedBox(height: 16),
-                          const _SectionBand('接力設定'),
+                          const _SectionBand('接力計算'),
                           Card(
-                            child: ExpansionTile(
+                            child: ListTile(
                               leading: const _ModeIcon(Icons.directions_walk),
                               title: const Text('步行速度'),
                               subtitle: Text(
                                 '${[60, 75, 90][owner.speed]} 公尺／分',
                               ),
-                              childrenPadding: const EdgeInsets.fromLTRB(
-                                12,
-                                0,
-                                12,
-                                12,
-                              ),
-                              children: [
-                                Text(
-                                  '${[60, 75, 90][owner.speed]} 公尺／分',
-                                  style: Theme.of(ctx).textTheme.headlineMedium
-                                      ?.copyWith(
-                                        color: Theme.of(
-                                          ctx,
-                                        ).colorScheme.primary,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                ),
-                                Slider(
-                                  value: owner.speed.toDouble(),
-                                  min: 0,
-                                  max: 2,
-                                  divisions: 2,
-                                  semanticFormatterCallback: (v) =>
-                                      '${[60, 75, 90][v.round()]} 公尺／分',
-                                  onChanged: (v) {
-                                    if (v.round() != owner.speed) {
-                                      owner.chooseSpeed(v.round());
-                                      update(() {});
-                                    }
-                                  },
-                                ),
-                                Wrap(
-                                  spacing: 6,
-                                  children: [
-                                    for (final (i, name) in [
-                                      '慢速 60',
-                                      '一般 75',
-                                      '快速 90',
-                                    ].indexed)
-                                      ChoiceChip(
-                                        label: Text(name),
-                                        selected: owner.speed == i,
-                                        onSelected: (_) {
-                                          owner.chooseSpeed(i);
-                                          update(() {});
-                                        },
-                                      ),
-                                  ],
-                                ),
-                                Text(
-                                  '步行 300 公尺約需 ${(300 / [60, 75, 90][owner.speed]).ceil()} 分鐘，已套用至後續規劃。',
-                                  textAlign: TextAlign.center,
-                                ),
-                              ],
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () async {
+                                final next = await _chooseSpeed(
+                                  ctx,
+                                  owner.speed,
+                                );
+                                if (next == null || !ctx.mounted) return;
+                                owner.chooseSpeed(next);
+                                update(() {});
+                              },
                             ),
                           ),
                           const _SectionBand('顯示'),
-                          if (Platform.isAndroid)
-                            ListTile(
-                              leading: const _ModeIcon(Icons.format_size),
-                              title: const Text('系統字體大小'),
-                              subtitle: const Text(
-                                '跟隨 Android 設定，變更會套用到其他應用程式。',
-                              ),
-                              trailing: const Icon(Icons.open_in_new),
-                              onTap: () async {
-                                if (!await _nativeJourney('fontSettings') &&
-                                    ctx.mounted) {
-                                  ScaffoldMessenger.of(ctx).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('請到 Android 設定搜尋「字體大小」。'),
+                          Card(
+                            child: Column(
+                              children: [
+                                if (Platform.isAndroid)
+                                  ListTile(
+                                    leading: const _ModeIcon(Icons.format_size),
+                                    title: const Text('系統字體大小'),
+                                    subtitle: const Text(
+                                      '跟隨 Android 設定，變更會套用到其他應用程式。',
                                     ),
-                                  );
-                                }
-                              },
+                                    trailing: const Icon(Icons.open_in_new),
+                                    onTap: () async {
+                                      if (!await _nativeJourney(
+                                            'fontSettings',
+                                          ) &&
+                                          ctx.mounted) {
+                                        ScaffoldMessenger.of(ctx).showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              '請到 Android 設定搜尋「字體大小」。',
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                  ),
+                                SwitchListTile(
+                                  secondary: const _ModeIcon(
+                                    Icons.dark_mode_outlined,
+                                  ),
+                                  title: const Text('深色模式'),
+                                  value: owner.dark,
+                                  onChanged: (value) {
+                                    owner.changeDark(value);
+                                    update(() {});
+                                  },
+                                ),
+                              ],
                             ),
-                          SwitchListTile(
-                            title: const Text('深色模式'),
-                            value: owner.dark,
-                            onChanged: (value) {
-                              owner.changeDark(value);
-                              update(() {});
-                            },
                           ),
                         ],
                 ),
@@ -1003,17 +1152,37 @@ void _relayHelp(BuildContext context) {
         ),
       ),
     ),
-    for (final entry in [
-      (Icons.check_circle_outline, '接得上', '步行至上車點後，發車前仍有緩衝時間。'),
-      (Icons.directions_walk, '需快步', '緩衝時間短，請留意月臺與現場班次。'),
-      (Icons.alt_route, '接不上', '前段延誤或走不到時，回規劃頁查詢其他班次。'),
-    ])
-      Card(
-        child: ListTile(
-          leading: _ModeIcon(entry.$1),
-          title: Text(entry.$2),
-          subtitle: Text(entry.$3),
+    Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (status, label, buffer, detail) in [
+              (_TransitStatus.ready, '接得上', '緩衝 3 分', '步行至上車點後，發車前仍有緩衝時間。'),
+              (_TransitStatus.tight, '需快步', '緩衝 1 分', '緩衝時間短，請留意月臺與現場班次。'),
+              (_TransitStatus.missed, '接不上', '差 2 分', '前段延誤或走不到時，回規劃頁查詢其他班次。'),
+            ]) ...[
+              _InfoStrip(
+                label,
+                status: status,
+                icon: switch (status) {
+                  _TransitStatus.ready => Icons.check,
+                  _TransitStatus.tight => Icons.directions_walk,
+                  _ => Icons.close,
+                },
+              ),
+              Text('$buffer · $detail'),
+              const SizedBox(height: 8),
+            ],
+          ],
         ),
       ),
+    ),
+    FilledButton.icon(
+      onPressed: () => Navigator.pop(context),
+      icon: const Icon(Icons.arrow_forward),
+      label: const Text('我知道了'),
+    ),
   ]);
 }

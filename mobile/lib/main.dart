@@ -683,6 +683,13 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
         backgroundColor: dark ? const Color(0xff0b2428) : teal,
         foregroundColor: Colors.white,
         centerTitle: false,
+        titleSpacing: 12,
+        titleTextStyle: TextStyle(
+          fontFamily: platformFont,
+          color: Colors.white,
+          fontSize: 19,
+          fontWeight: FontWeight.w800,
+        ),
       ),
     );
   }
@@ -1438,7 +1445,9 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
               contentPadding: EdgeInsets.zero,
               leading: const _ModeIcon(Icons.place_outlined),
               title: Text(center?['label'] ?? (locating ? '正在定位…' : '選擇查詢地點')),
-              subtitle: const Text('搜尋地點或在地圖選點'),
+              dense: true,
+              visualDensity: VisualDensity.compact,
+
               onTap: chooseCenter,
               trailing: IconButton(
                 tooltip: '重新定位',
@@ -1448,21 +1457,31 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
             ),
             if (locationMessage != null) _InfoStrip(locationMessage!),
             if (center != null)
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
+              Row(
                 children: [
-                  DropdownButton<int>(
-                    value: radius,
-                    items: [
-                      for (final m in [300, 500, 1000, 2000])
-                        DropdownMenuItem(value: m, child: Text('直線 $m 公尺內')),
-                    ],
-                    onChanged: (value) {
-                      radius = value!;
-                      load();
-                    },
+                  Expanded(
+                    child: DropdownButton<int>(
+                      isExpanded: true,
+                      underline: const SizedBox(),
+                      value: radius,
+                      items: [
+                        for (final m in [300, 500, 1000, 2000])
+                          DropdownMenuItem(
+                            value: m,
+                            child: Text(
+                              '直線 $m 公尺內',
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) {
+                        radius = v!;
+                        load();
+                      },
+                    ),
                   ),
                   DropdownButton<bool>(
+                    underline: const SizedBox(),
                     value: fastest,
                     items: const [
                       DropdownMenuItem(value: false, child: Text('距離最近')),
@@ -1470,57 +1489,45 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     ],
                     onChanged: (v) => setState(() => fastest = v!),
                   ),
+                  IconButton(
+                    tooltip: '查詢其他路線或車站',
+                    icon: const Icon(Icons.search),
+                    onPressed: () => changeBoard(nearbyMode ?? 0),
+                  ),
                 ],
               ),
           ],
           Wrap(
             spacing: 6,
             children: [
-              ChoiceChip(
-                label: const Text('附近'),
-                selected: !favoritesOnly && nearbyMode == null,
-                onSelected: (_) => setState(() {
-                  favoritesOnly = false;
-                  nearbyMode = null;
-                }),
-              ),
-              for (final (i, (label, icon)) in const [
-                ('公車', Icons.directions_bus_outlined),
-                ('捷運', Icons.subway_outlined),
-                ('臺鐵', Icons.train_outlined),
-              ].indexed)
-                if (center == null || error != null)
+              for (final (i, label) in ['附近', '公車', '捷運', '臺鐵', '收藏'].indexed)
+                if (i > 0 && i < 4 && (center == null || error != null))
                   ActionChip(
-                    avatar: Icon(icon),
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
                     label: Text(label),
-                    onPressed: () => changeBoard(i),
+                    onPressed: () => changeBoard(i - 1),
                   )
                 else
                   ChoiceChip(
-                    avatar: Icon(icon),
+                    showCheckmark: false,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
                     label: Text(label),
-                    selected: !favoritesOnly && nearbyMode == i,
-                    onSelected: (selected) => setState(() {
-                      favoritesOnly = false;
-                      nearbyMode = selected ? i : null;
-                    }),
+                    selected: favoritesOnly
+                        ? i == 4
+                        : i == (nearbyMode ?? -1) + 1,
+                    onSelected: (selected) {
+                      setState(() {
+                        favoritesOnly = i == 4;
+                        if (!favoritesOnly) {
+                          nearbyMode = i == 0 || !selected ? null : i - 1;
+                        }
+                      });
+                    },
                   ),
-              ChoiceChip(
-                label: const Text('收藏'),
-                selected: favoritesOnly,
-                onSelected: (_) => setState(() => favoritesOnly = true),
-              ),
             ],
           ),
-          if (center != null && !favoritesOnly)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                icon: const Icon(Icons.search),
-                label: const Text('查詢其他路線或車站'),
-                onPressed: () => changeBoard(nearbyMode ?? 0),
-              ),
-            ),
           _SectionBand(
             favoritesOnly ? '收藏站牌' : '附近到站',
             action: IconButton(
@@ -1554,10 +1561,11 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
           ] else if (data == null && center != null)
             const LinearProgressIndicator()
           else if (data != null) ...[
-            _InfoStrip(
+            Text(
               data?['source'] == 'Demo'
                   ? '示範資料 · 僅供功能驗證'
                   : '雙北公車、北捷與臺鐵 · 每 30 秒更新班次',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
             if (stale) _InfoStrip('資料延遲 · 上次更新 ${_hm(receivedAt)}，下拉重新整理'),
             if (data?['fallback'] == true)
@@ -1570,12 +1578,11 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   for (final (index, r) in rows.indexed) ...[
                     if (index > 0) const Divider(height: 1),
                     ListTile(
-                      leading: _ModeIcon(
-                        r['boardMode'] == 0
-                            ? Icons.directions_bus
-                            : Icons.train,
-                        rail: r['boardMode'] != 0,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
                       ),
+                      horizontalTitleGap: 10,
+                      leading: _TransportBadge(r['boardMode']),
                       title: Text(
                         "${r['routeLabel']} · ${r['name'] ?? r['service'] ?? '車站'}",
                       ),
@@ -1898,7 +1905,13 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
         if (error != null) ...[_InfoStrip(error!)],
         preferences(),
         if (owner.recentPlaces.isNotEmpty) ...[
-          const _SectionBand('最近搜尋'),
+          _SectionBand(
+            '最近搜尋',
+            action: TextButton(
+              onPressed: () => setState(owner.recentPlaces.clear),
+              child: const Text('清除'),
+            ),
+          ),
           Card(
             child: Column(
               children: [
@@ -1952,7 +1965,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     );
   }
 
-  Widget busRow(Json row) {
+  Widget busRow(Json row, {required bool first, required bool last}) {
     final stop = {
       'route': station,
       'direction': direction,
@@ -1975,87 +1988,127 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
         : eta < 60
         ? '將進站'
         : '${(eta / 60).ceil()} 分';
-    return Card(
-      elevation: 0,
-      child: ListTile(
-        leading: IconButton(
-          tooltip: saved ? '移除站牌' : '收藏站牌',
-          icon: Icon(saved ? Icons.star : Icons.star_border, color: teal),
-          onPressed: () => widget.owner.toggleStop(key, board: data),
+    final colors = Theme.of(context).colorScheme;
+    final color = expired || eta == null
+        ? colors.onSurfaceVariant
+        : colors.primary;
+    return Stack(
+      children: [
+        Positioned(
+          top: first ? 32 : 0,
+          bottom: last ? 32 : 0,
+          left: 85,
+          width: 3,
+          child: ColoredBox(color: colors.onSurfaceVariant),
         ),
-        title: Text(row['name']),
-        subtitle: Text('${row['seq']} · ${row['directionHint']}'),
-        onTap:
-            data?['cached'] == true ||
-                !(Platform.isAndroid || _iosRide) ||
-                widget.owner.preview ||
-                data?['source'] != 'Tdx'
-            ? null
-            : () async {
-                final confirmed = await showDialog<bool>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text('設定公車到站小工具'),
-                    content: Text(
-                      "${station.split('/').last} · ${row['name']} · ${row['directionHint']}\n所有公車小工具會顯示這個站牌。${_iosRide ? '由系統安排更新，點小工具可回看板。' : '系統約每 30 分鐘更新，點時間可重查，點站名可回看板。'}",
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+          horizontalTitleGap: 10,
+          leading: SizedBox(
+            width: 89,
+            child: Row(
+              children: [
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      text,
+                      style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
                     ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('取消'),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: const Text('設定站牌'),
-                      ),
-                    ],
                   ),
-                );
-                if (!mounted || confirmed != true) return;
-                var ok = false;
-                try {
-                  ok =
-                      await const MethodChannel(
-                        'greenway/ride',
-                      ).invokeMethod<bool>('pinStop', {
-                        'url': '$_apiBase/api/v1/$boardPath?once=true',
-                        'stop': jsonEncode({...stop, 'seq': row['seq']}),
-                        'title':
-                            "${station.split('/').last} · ${row['name']} · ${row['directionHint']}",
-                        'uid': row['stopUid'],
-                        'seq': row['seq'],
-                        'pattern': row['pattern'],
-                        'direction': row['direction'],
-                      }) ==
-                      true;
-                } on PlatformException {
-                  ok = false;
-                }
-                if (mounted && (!ok || _iosRide)) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
+                ),
+                const SizedBox(width: 9),
+                Container(
+                  width: 21,
+                  height: 21,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: colors.surface,
+                    border: Border.all(
+                      color: colors.onSurfaceVariant,
+                      width: 3,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          trailing: IconButton(
+            tooltip: saved ? '移除站牌' : '收藏站牌',
+            icon: Icon(saved ? Icons.star : Icons.star_border, color: teal),
+            onPressed: () => widget.owner.toggleStop(key, board: data),
+          ),
+          title: Text(row['name']),
+          subtitle: Text('${row['seq']} · ${row['directionHint']}'),
+          onTap:
+              data?['cached'] == true ||
+                  !(Platform.isAndroid || _iosRide) ||
+                  widget.owner.preview ||
+                  data?['source'] != 'Tdx'
+              ? null
+              : () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('設定公車到站小工具'),
                       content: Text(
-                        _iosRide && !ok
-                            ? '無法儲存站牌，請檢查小工具設定。'
-                            : '請從桌面小工具清單加入搭搭虎公車到站。',
+                        "${station.split('/').last} · ${row['name']} · ${row['directionHint']}\n所有公車小工具會顯示這個站牌。${_iosRide ? '由系統安排更新，點小工具可回看板。' : '系統約每 30 分鐘更新，點時間可重查，點站名可回看板。'}",
                       ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('取消'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('設定站牌'),
+                        ),
+                      ],
                     ),
                   );
-                }
-              },
-        trailing: Text(
-          text,
-          style: TextStyle(
-            color: expired || eta == null ? null : green,
-            fontWeight: FontWeight.w800,
-            fontSize: 19,
-          ),
+                  if (!mounted || confirmed != true) return;
+                  var ok = false;
+                  try {
+                    ok =
+                        await const MethodChannel(
+                          'greenway/ride',
+                        ).invokeMethod<bool>('pinStop', {
+                          'url': '$_apiBase/api/v1/$boardPath?once=true',
+                          'stop': jsonEncode({...stop, 'seq': row['seq']}),
+                          'title':
+                              "${station.split('/').last} · ${row['name']} · ${row['directionHint']}",
+                          'uid': row['stopUid'],
+                          'seq': row['seq'],
+                          'pattern': row['pattern'],
+                          'direction': row['direction'],
+                        }) ==
+                        true;
+                  } on PlatformException {
+                    ok = false;
+                  }
+                  if (mounted && (!ok || _iosRide)) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          _iosRide && !ok
+                              ? '無法儲存站牌，請檢查小工具設定。'
+                              : '請從桌面小工具清單加入搭搭虎公車到站。',
+                        ),
+                      ),
+                    );
+                  }
+                },
         ),
-      ),
+      ],
     );
   }
 
-  Widget railRow(Json row) {
+  Widget railRow(Json row, {bool compact = false}) {
     final updated = DateTime.tryParse(row['updatedAt'] ?? '');
     final expired =
         stale ||
@@ -2077,36 +2130,83 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
           ? '晚 $delay 分'
           : '早 ${-delay} 分';
     }
+    final showClock =
+        mode == 2 &&
+        scheduled != null &&
+        station != 'ALL' &&
+        MediaQuery.textScalerOf(context).scale(14) <= 17;
+    final details = [
+      '往 ${row['destination']}',
+      if (mode == 2) ?railDirection(row['stationId'] ?? station, row),
+      if (!showClock && scheduled != null) '表定 $scheduled',
+      if (!expired && row['estimatedDeparture'] != null)
+        "預估 ${row['estimatedDeparture']} 發車",
+      if (platform.isNotEmpty) '$platform 月台',
+    ];
+    final colors = Theme.of(context).colorScheme;
+    final indicator = Text(
+      status,
+      style: TextStyle(
+        fontWeight: FontWeight.w900,
+        fontSize: compact ? 24 : 15,
+        color: expired
+            ? colors.onSurfaceVariant
+            : (delay ?? 0) > 0
+            ? colors.error
+            : colors.primary,
+      ),
+    );
+    if (compact) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                row['service'],
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              Text(
+                details.first,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 17,
+                ),
+              ),
+              const SizedBox(height: 6),
+              indicator,
+              if (details.length > 1)
+                Text(
+                  details.skip(1).join(' · '),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     return Card(
-      elevation: 0,
       child: ListTile(
-        leading: _ModeIcon(mode == 1 ? Icons.subway : Icons.train, rail: true),
+        leading: showClock
+            ? Text(
+                scheduled.length == 8 && scheduled.endsWith(':00')
+                    ? scheduled.substring(0, 5)
+                    : scheduled,
+                style: TextStyle(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 17,
+                ),
+              )
+            : _TransportBadge(mode),
         title: Text(
           station == 'ALL'
               ? "${row['name']} · ${row['service']}"
               : row['service'],
         ),
-        subtitle: Text(
-          [
-            '往 ${row['destination']}',
-            if (mode == 2) ?railDirection(row['stationId'] ?? station, row),
-            if (scheduled != null) '表定 $scheduled',
-            if (!expired && row['estimatedDeparture'] != null)
-              "預估 ${row['estimatedDeparture']} 發車",
-            if (platform.isNotEmpty) '$platform 月台',
-          ].join(' · '),
-        ),
-        trailing: Text(
-          status,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: expired
-                ? null
-                : (delay ?? 0) > 0
-                ? Colors.deepOrange
-                : Theme.of(context).colorScheme.primary,
-          ),
-        ),
+        subtitle: Text(details.join(' · ')),
+        trailing: indicator,
       ),
     );
   }
@@ -2233,6 +2333,14 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       for (final row in rows)
         if (precaution[row['candidateId']] case final String reason) reason,
     };
+    final pairedMetro =
+        bus &&
+        mode == 1 &&
+        station != 'ALL' &&
+        rows.length >= 2 &&
+        rows[0]['destination'] != rows[1]['destination'] &&
+        MediaQuery.sizeOf(context).width >= 360 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 17;
     final boardTools = <Widget>[
       if (bus && mode != 2)
         FilledButton.tonalIcon(
@@ -2375,6 +2483,8 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                 padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
                 child: Column(
                   children: [
+                    sorting(),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
                         for (final (icon, label, action)
@@ -2426,8 +2536,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                         ],
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    sorting(),
+
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -2634,18 +2743,37 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   const _InfoStrip('此方向目前沒有班次，請切換至全部。'),
               ],
               if (bus && mode != 0) ...[
-                for (final row in visibleRows.take(2)) railRow(row),
+                if (pairedMetro)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final row in rows.take(2))
+                        Expanded(child: railRow(row, compact: true)),
+                    ],
+                  )
+                else
+                  for (final row in visibleRows.take(2)) railRow(row),
+                const _SectionBand('車站資訊'),
                 ...boardTools,
               ],
-              for (final row in visibleRows.skip(bus && mode != 0 ? 2 : 0))
-                !bus
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: option(row),
-                      )
-                    : mode == 0
-                    ? busRow(row)
-                    : railRow(row),
+              if (!bus)
+                for (final row in rows)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: option(row),
+                  )
+              else if (mode == 0 && rows.isNotEmpty)
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (final (i, row) in rows.indexed)
+                        busRow(row, first: i == 0, last: i == rows.length - 1),
+                    ],
+                  ),
+                )
+              else
+                for (final row in visibleRows.skip(2)) railRow(row),
               if (!bus && rows.isNotEmpty && result['source'] != 'Demo')
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),

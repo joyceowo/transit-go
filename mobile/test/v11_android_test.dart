@@ -81,6 +81,17 @@ void main() {
         home: CommuteTools(section: CommuteSection.pass, prefs: prefs),
       ),
     );
+    expect(find.byType(Slider), findsNWidgets(2));
+    tester.widget<Slider>(find.byType(Slider).last).onChanged!(22);
+    await tester.pump();
+    expect(prefs.getInt('tpass2'), 22);
+    expect(find.text(r'NT$ 560'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '32');
+    await tester.pump();
+    expect(find.textContaining('請確認價格'), findsOneWidget);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('本月累計'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('本月累計'));
     await tester.pumpAndSettle();
     expect(find.text('本月已搭乘 · 已回本'), findsOneWidget);

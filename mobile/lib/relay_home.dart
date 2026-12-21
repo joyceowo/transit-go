@@ -760,12 +760,12 @@ class _RelayJourney extends StatelessWidget {
       children: [
         InkWell(
           onTap: onDetails,
-          child: _RelayVerdict(status: status, title: title, detail: detail),
-        ),
-        TextButton.icon(
-          onPressed: onDetails,
-          icon: const Icon(Icons.timeline),
-          label: Text(status == _RelayStatus.missed ? "查看改接方案" : "行程詳情"),
+          child: _RelayVerdict(
+            status: status,
+            title: title,
+            detail: detail,
+            action: status == _RelayStatus.missed ? "查看改接方案" : "行程詳情",
+          ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
@@ -916,7 +916,9 @@ class _RelayJourney extends StatelessWidget {
 }
 
 class _RelayVerdict extends StatelessWidget {
+  final String? action;
   const _RelayVerdict({
+    this.action,
     required this.status,
     required this.title,
     required this.detail,
@@ -961,6 +963,18 @@ class _RelayVerdict extends StatelessWidget {
                 ],
               ),
             ),
+            if (action != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Text(
+                  action!,
+                  style: TextStyle(
+                    color: foreground,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -1199,41 +1213,44 @@ class _RelayLink extends StatelessWidget {
           child: CustomPaint(painter: _RelayDots(colors.onSurfaceVariant)),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(39, 7, 0, 9),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (verdict != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: background,
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Text(
-                    '${verdict.label}${margin != null && margin! >= 0 ? ' · 緩衝 $margin 分' : ''}',
-                    style: TextStyle(
-                      color: foreground,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+          padding: const EdgeInsets.fromLTRB(39, 4, 0, 7),
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (verdict != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: background,
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Text(
+                      '${verdict.label}${margin != null && margin! >= 0 ? ' · 緩衝 $margin 分' : ''}',
+                      style: TextStyle(
+                        color: foreground,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                ),
-              if (walk > 0)
-                Text(
-                  '步行 $walk 分',
-                  style: TextStyle(
-                    color: colors.onSurfaceVariant,
-                    fontSize: 12,
+                if (walk > 0)
+                  Text(
+                    '步行 $walk 分',
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ],

@@ -108,6 +108,29 @@ class _InfoStrip extends StatelessWidget {
   }
 }
 
+class _TransportBadge extends StatelessWidget {
+  const _TransportBadge(this.mode);
+  final int mode;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 36,
+    height: 36,
+    decoration: BoxDecoration(
+      color: const [
+        Color(0xff40575b),
+        Color(0xff1264d7),
+        Color(0xff19345c),
+      ][mode],
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Icon(
+      const [Icons.directions_bus, Icons.subway, Icons.train][mode],
+      color: Colors.white,
+      size: 20,
+    ),
+  );
+}
+
 class _ModeIcon extends StatelessWidget {
   const _ModeIcon(this.icon, {this.rail = false});
   final IconData icon;
@@ -318,9 +341,10 @@ class _HourGrid extends StatelessWidget {
 }
 
 class _PageHero extends StatelessWidget {
-  const _PageHero(this.title, this.subtitle, {this.status});
+  const _PageHero(this.title, this.subtitle, {this.status, this.eyebrow});
   final _TransitStatus? status;
   final String title, subtitle;
+  final String? eyebrow;
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
@@ -335,13 +359,26 @@ class _PageHero extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (eyebrow != null)
+          Text(
+            eyebrow!,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
         Text(
           title,
           style: TextStyle(
             color:
                 status?.foreground(Theme.of(context).brightness) ??
                 Colors.white,
-            fontSize: 24,
+            fontSize: eyebrow == null
+                ? 24
+                : title.length > 9
+                ? 30
+                : 42,
+            height: 1.2,
             fontWeight: FontWeight.w800,
           ),
         ),

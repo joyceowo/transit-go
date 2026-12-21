@@ -505,6 +505,27 @@ class _CommuteToolsState extends State<CommuteTools>
     }
   }
 
+  void updateFare(int i, String value) {
+    setState(() {});
+    if (value.isNotEmpty) widget.prefs?.setInt('tpass$i', int.parse(value));
+  }
+
+  Widget fareSlider(int i, int current) {
+    final max = i == 2 ? 31 : 500;
+    return Slider(
+      min: 0,
+      max: max.toDouble(),
+      divisions: max,
+      value: current.clamp(0, max).toDouble(),
+      label: i == 2 ? '$current 天' : '$current 元',
+      onChanged: (v) {
+        final value = v.round().toString();
+        fares[i].text = value;
+        updateFare(i, value);
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = appNow().toUtc().add(const Duration(hours: 8));
@@ -516,6 +537,13 @@ class _CommuteToolsState extends State<CommuteTools>
             .toList()
           ..sort();
     final values = fares.map((c) => int.tryParse(c.text) ?? -1).toList();
+    final price = values[0],
+        daily = values[1],
+        days = values[2],
+        paid = values[3];
+    final savings = daily * days - price;
+    final estimateValid = price > 0 && daily >= 0 && days >= 0 && days <= 31;
+    final paidValid = price > 0 && paid >= 0;
     return Scaffold(
       appBar: AppBar(title: Text(widget.section?.label ?? '行程工具')),
       body: SafeArea(
@@ -570,52 +598,48 @@ class _CommuteToolsState extends State<CommuteTools>
                   onSelectionChanged: (v) => setState(() => monthly = v.first),
                 ),
               ),
-            if (widget.section == CommuteSection.pass &&
-                values.every((v) => v >= 0) &&
-                values[0] > 0 &&
-                values[2] <= 31)
-              if (monthly)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          '本月已搭乘 · ${values[3] >= values[0] ? "已回本" : "距回本還差 ${values[0] - values[3]} 元"}',
-                        ),
-                        Text(
-                          'NT\$ ${values[3]} / ${values[0]}',
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                        const SizedBox(height: 12),
-                        LinearProgressIndicator(
-                          value: (values[3] / values[0]).clamp(0.0, 1.0),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              else
+            if (widget.section == CommuteSection.pass)
+              if (monthly && paidValid) ...[
                 _PageHero(
-                  'NT\$ ${(values[1] * values[2] - values[0]).abs()}',
-                  values[1] * values[2] >= values[0]
-                      ? '每月預估使用月票可省'
-                      : '每月預估單買車票可省',
+                  'NT\$ $paid / $price',
+                  paid >= price
+                      ? '已省 ${paid - price} 元'
+                      : '已達 ${(100 * paid / price).floor()}%',
+                  eyebrow:
+                      '本月已搭乘 · ${paid >= price ? "已回本" : "距回本還差 ${price - paid} 元"}',
                 ),
+                LinearProgressIndicator(value: (paid / price).clamp(0.0, 1.0)),
+              ] else if (!monthly && estimateValid) ...[
+                _PageHero(
+                  'NT\$ ${savings.abs()}',
+                  daily == 0
+                      ? '請填每日車資'
+                      : '往返 ${(price / daily).ceil()} 天回本 · 每月往返 $days 天',
+                  eyebrow: savings >= 0 ? '預估每月省' : '每月預估單買車票可省',
+                ),
+                const _InfoStrip('試算結果僅供參考，請填入同一票期可抵用的車資。'),
+              ],
             if (widget.section == null || widget.section == CommuteSection.pass)
               Card(
                 elevation: 0,
                 child: ExpansionTile(
                   initiallyExpanded: true,
-                  title: const Text('TPASS 月票試算'),
-                  subtitle: const Text('請填入同一票期可抵用的車資'),
+                  title: Text(
+                    widget.section == null
+                        ? 'TPASS 月票試算'
+                        : monthly
+                        ? '本月累計搭乘票價'
+                        : '試算條件',
+                  ),
+                  subtitle: monthly || widget.section == null
+                      ? const Text('請填入同一票期可抵用的車資')
+                      : null,
                   childrenPadding: const EdgeInsets.all(16),
                   children: [
                     for (int i = 0; i < 4; i++)
                       if (widget.section == null ||
                           i == 0 ||
-                          (monthly ? i == 3 : i != 3))
+                          (monthly ? i == 3 : i != 3)) ...[
                         TextField(
                           controller: fares[i],
                           keyboardType: TextInputType.number,
@@ -631,30 +655,36 @@ class _CommuteToolsState extends State<CommuteTools>
                               '已搭乘等值車資',
                             ][i],
                           ),
-                          onChanged: (v) {
-                            setState(() {});
-                            if (v.isNotEmpty) {
-                              widget.prefs?.setInt('tpass$i', int.parse(v));
-                            }
-                          },
+                          onChanged: (v) => updateFare(i, v),
                         ),
-                    const SizedBox(height: 12),
-                    _InfoStrip(
-                      values.any((v) => v < 0) ||
-                              values[0] == 0 ||
-                              values[2] > 31
-                          ? '請確認價格、車資與天數（0–31）'
-                          : passSummary(
-                              values[0],
-                              values[1],
-                              values[2],
-                              values[3],
-                            ),
-                      icon: Icons.confirmation_number_outlined,
-                    ),
+                        if (widget.section != null &&
+                            !monthly &&
+                            (i == 1 || i == 2) &&
+                            values[i] >= 0 &&
+                            values[i] <= (i == 1 ? 500 : 31))
+                          fareSlider(i, values[i])
+                        else
+                          const SizedBox(height: 14),
+                      ],
+                    if (widget.section == null)
+                      _InfoStrip(
+                        estimateValid && paidValid
+                            ? passSummary(price, daily, days, paid)
+                            : '請確認價格、車資與天數（0–31）',
+                      )
+                    else if (monthly ? !paidValid : !estimateValid)
+                      _InfoStrip(monthly ? '請確認價格與累計票價' : '請確認價格、車資與天數（0–31）'),
                   ],
                 ),
               ),
+            if (widget.section == CommuteSection.pass &&
+                !monthly &&
+                estimateValid)
+              _Metrics([
+                ('每月單買', '\$${daily * days}'),
+                ('月票', '\$$price'),
+                (savings >= 0 ? '月票省' : '單買省', '\$${savings.abs()}'),
+              ]),
             if (widget.section == null ||
                 widget.section == CommuteSection.schedule) ...[
               if (widget.section == CommuteSection.schedule && bulletin != null)

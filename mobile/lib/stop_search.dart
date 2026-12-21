@@ -99,7 +99,15 @@ class _StopSearchState extends State<_StopSearch> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (data == null && !loading && input.text.isEmpty)
+                        if (data != null && rows.isEmpty)
+                          _StatePanel(
+                            icon: Icons.search_off,
+                            title: '找不到「${input.text.trim()}」',
+                            detail: '目前清單查無符合的站牌。請縮短關鍵字或試試下方站名。',
+                          ),
+                        if (!loading &&
+                            (input.text.isEmpty ||
+                                data != null && rows.isEmpty))
                           Wrap(
                             spacing: 8,
                             children: [
@@ -117,12 +125,10 @@ class _StopSearchState extends State<_StopSearch> {
                           const _InfoStrip('部分縣市清單暫時無法取得，僅列出可查到的站牌。'),
                         if (error != null)
                           _InfoStrip(error!)
-                        else if (!loading)
+                        else if (!loading && (data == null || rows.isNotEmpty))
                           _InfoStrip(
                             data == null
                                 ? '搜尋雙北各路線的沿途站名。選擇路線與方向後查看即時到站。'
-                                : rows.isEmpty
-                                ? '目前清單查無符合的站牌。'
                                 : data!['total'] > rows.length
                                 ? "共 ${data!['total']} 筆，顯示前 ${rows.length} 筆。請輸入更完整的站名。"
                                 : '找到 ${rows.length} 筆站牌，請核對方向與站序。',
@@ -134,16 +140,19 @@ class _StopSearchState extends State<_StopSearch> {
                   final city = (row['id'] as String).startsWith('Taipei/')
                       ? '臺北市'
                       : '新北市';
-                  return ListTile(
-                    title: Text("${row['name']} · ${row['stopName']}"),
-                    subtitle: Text(
-                      "$city · ${row['directionHint']} · 第 ${row['seq']} 站\n${row['pattern']}",
+                  return Card(
+                    child: ListTile(
+                      leading: const _TransportBadge(0),
+                      title: Text("${row['name']} · ${row['stopName']}"),
+                      subtitle: Text(
+                        "$city · ${row['directionHint']} · 第 ${row['seq']} 站\n${row['pattern']}",
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.pop(ctx, <String, dynamic>{
+                        ...row,
+                        'detail': city,
+                      }),
                     ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.pop(ctx, <String, dynamic>{
-                      ...row,
-                      'detail': city,
-                    }),
                   );
                 },
               ),
