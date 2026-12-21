@@ -1533,7 +1533,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   dense: true,
                   leading: const Icon(Icons.cloud_off_outlined),
                   title: const Text('即時資料延遲'),
-                  subtitle: Text('上次更新 ${_hm(receivedAt)} · 請重新整理'),
+                  subtitle: Text('上次更新 ${_hm(receivedAt)} · 已暫停到站倒數，請重新整理'),
                   trailing: OutlinedButton(
                     onPressed: load,
                     child: const Text('重新整理'),
@@ -1610,7 +1610,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     0 => data?['source'] == 'Demo' ? '公車站牌 · 示範資料' : '公車站牌',
                     1 => '捷運與輕軌 · 附近到站',
                     2 => '臺鐵車站',
-                    _ => '附近到站',
+                    _ => '附近站點',
                   },
             action: IconButton(
               tooltip: '更新',
@@ -1672,7 +1672,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                         "${r['routeLabel']} · ${r['name'] ?? r['service'] ?? '車站'}",
                       ),
                       subtitle: Text(
-                        "${r['meters']} 公尺 · ${r['directionHint'] ?? "${r['service'] ?? ''} 往 ${r['destination'] ?? '未提供'}"}",
+                        "${['公車', '捷運', '臺鐵'][r['boardMode']]} · ${r['directionHint'] ?? "${r['service'] ?? ''} 往 ${r['destination'] ?? '未提供'}"} · ${r['meters']} m",
                       ),
                       trailing: Text(
                         stale ? '—' : overviewEta(r),
@@ -2094,6 +2094,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   ListTile(
                     leading: const _ModeIcon(Icons.history),
                     title: Text("${pair.$1['label']} → ${pair.$2['label']}"),
+                    subtitle: const Text('沿用目前的時間與運具偏好'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () {
                       origin = pair.$1;
@@ -2592,6 +2593,11 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     }
     final bus = widget.bus;
     final result = data;
+    final demoResults =
+        !bus &&
+        result?['source'] == 'Demo' &&
+        result?['fallback'] != true &&
+        !stale;
     var rows = (result?[bus ? 'stops' : 'candidates'] as List? ?? [])
         .cast<Json>()
         .where((r) => !bus || mode != 0 || r['direction'] == direction)
@@ -2968,65 +2974,29 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                           ),
                         ],
                       )
-                    else ...[
-                      const SizedBox(height: 8),
+                    else
                       Row(
                         children: [
-                          for (final (icon, label, action)
-                              in <(IconData, String, VoidCallback)>[
-                                (Icons.schedule, planningTimeLabel, chooseTime),
-                                (
-                                  Icons.tune,
-                                  _journeyModes[filter],
-                                  resultPreferences,
-                                ),
-                              ]) ...[
-                            if (icon == Icons.tune) const SizedBox(width: 8),
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: action,
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 5,
-                                  ),
-                                  backgroundColor: Theme.of(
-                                    context,
-                                  ).colorScheme.surfaceContainerLow,
-                                  foregroundColor: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface,
-                                  minimumSize: const Size(0, 44),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(icon, size: 16),
-                                    const SizedBox(width: 6),
-                                    Flexible(
-                                      child: Text(
-                                        label,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                    const Icon(
-                                      Icons.keyboard_arrow_down,
-                                      size: 17,
-                                    ),
-                                  ],
-                                ),
-                              ),
+                          TextButton.icon(
+                            icon: const Icon(Icons.schedule, size: 16),
+                            label: Text(planningTimeLabel),
+                            onPressed: chooseTime,
+                          ),
+                          Expanded(
+                            child: TextButton.icon(
+                              icon: const Icon(Icons.tune, size: 16),
+                              label: Text(_journeyModes[filter]),
+                              onPressed: resultPreferences,
                             ),
-                          ],
-                        ],
-                      ),
-
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
+                          ),
                           for (final delta in [-10, 10])
-                            TextButton.icon(
+                            IconButton(
+                              tooltip: delta < 0 ? '較早' : '較晚',
+                              icon: Icon(
+                                delta < 0
+                                    ? Icons.chevron_left
+                                    : Icons.chevron_right,
+                              ),
                               onPressed: delta < 0 && planned == null
                                   ? null
                                   : () {
@@ -3044,16 +3014,9 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                                       }
                                       load();
                                     },
-                              icon: Icon(
-                                delta < 0
-                                    ? Icons.chevron_left
-                                    : Icons.chevron_right,
-                              ),
-                              label: Text(delta < 0 ? '較早' : '較晚'),
                             ),
                         ],
                       ),
-                    ],
                   ],
                 ),
               ),
@@ -3063,11 +3026,20 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   children: [
                     Expanded(
                       child: Text(
-                        sort == 'LEAST_WALK'
-                            ? '步行由少到多 · 兩端直線估算'
-                            : widget.owner.preferLifts
-                            ? '優先使用電梯／手扶梯'
-                            : '依${_sortLabels[sort]}排序',
+                        [
+                          if (demoResults) '示範資料',
+                          filter == 1
+                              ? '僅顯示公車方案'
+                              : filter == 2
+                              ? '僅顯示軌道方案 · 含轉乘步行'
+                              : timeMode == 'arrival' && planned != null
+                              ? '${_hm(planned)} 前抵達 · ${rows.length} 個方案'
+                              : sort == 'LEAST_WALK'
+                              ? '步行由少到多 · 兩端直線估算'
+                              : widget.owner.preferLifts
+                              ? '優先使用電梯／手扶梯'
+                              : _sortLabels[sort]!,
+                        ].join(' · '),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
@@ -3161,14 +3133,22 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                 ),
               if (stale ||
                   result['fallback'] == true ||
-                  (bus || result['source'] == 'Demo') &&
+                  (bus || result['source'] == 'Demo' && !demoResults) &&
                       !(stationHeader && result['source'] == 'Demo'))
                 _InfoStrip(
-                  icon: stale ? Icons.cloud_off_outlined : Icons.info_outline,
+                  icon: stale || result['fallback'] == true
+                      ? Icons.cloud_off_outlined
+                      : Icons.info_outline,
                   stale
-                      ? '資料延遲 · 請下拉更新'
+                      ? (!bus &&
+                                rows.isNotEmpty &&
+                                rows.every((r) => r['badgeType'] == 'MAAS')
+                            ? '即時資料無法更新，以下為表定行程，請以站內看板為準。'
+                            : '資料延遲 · 請下拉更新')
                       : result['source'] == 'Demo'
-                      ? '示範資料 · 僅供功能驗證'
+                      ? result['fallback'] == true
+                            ? '示範資料 · 即時資料無法更新，以下為表定行程，請以站內看板為準。'
+                            : '示範資料 · 僅供功能驗證'
                       : result['cached'] == true ||
                             rows.any((r) => r['status'] == 'CACHED')
                       ? '快取資料 · ${taipei(result['fetched'] ?? receivedAt.toUtc().toIso8601String())} 取得'
@@ -3189,25 +3169,29 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
               if (rows.isEmpty && !bus && result['retryAfterSeconds'] != null)
                 TextButton(onPressed: load, child: const Text('重新載入'))
               else if (rows.isEmpty && !bus)
-                _CaptainPanel('查無符合條件的路線', '已保留起點和終點，可以調整出發時間或運具再搜尋。', [
-                  if (filter != 0)
-                    FilledButton(
-                      onPressed: () {
-                        filter = 0;
-                        load();
-                      },
-                      child: const Text('改用全部運具'),
+                _CaptainPanel(
+                  filter == 1 && planned != null ? '這個時段查無公車路線' : '查無符合條件的路線',
+                  '已保留起點和終點，可以改搭其他運具，或往前調整時間。',
+                  [
+                    if (filter != 0)
+                      FilledButton(
+                        onPressed: () {
+                          filter = 0;
+                          load();
+                        },
+                        child: const Text('改用全部運具'),
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: chooseTime,
+                      icon: const Icon(Icons.schedule),
+                      label: const Text('調整出發時間'),
                     ),
-                  OutlinedButton.icon(
-                    onPressed: chooseTime,
-                    icon: const Icon(Icons.schedule),
-                    label: const Text('調整出發時間'),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() => showingResults = false),
-                    child: const Text('調整搜尋條件'),
-                  ),
-                ])
+                    TextButton(
+                      onPressed: () => setState(() => showingResults = false),
+                      child: const Text('調整搜尋條件'),
+                    ),
+                  ],
+                )
               else if (rows.isEmpty &&
                   mode == 0 &&
                   stopSearch.text.trim().isNotEmpty)
@@ -3426,16 +3410,34 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     final key = pairKey(origin, destination);
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 72,
         titleSpacing: 0,
         leading: IconButton(
           tooltip: '修改搜尋條件',
           icon: const Icon(Icons.arrow_back),
           onPressed: () => setState(() => showingResults = false),
         ),
-        title: Text(
-          "${origin['label']} → ${destination['label']}",
-          maxLines: 2,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "${origin['label']} → ${destination['label']}",
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            Text(
+              [
+                planningTimeLabel,
+                _journeyModes[filter],
+                if (result != null) '${rows.length} 個方案',
+              ].join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12),
+            ),
+          ],
         ),
         actions: [
           IconButton(

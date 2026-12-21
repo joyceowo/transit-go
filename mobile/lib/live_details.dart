@@ -181,8 +181,8 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
             if (failed)
               const Text('查詢失敗，請重新整理')
             else if (!bus && data != null) ...[
-              ...crowdSection('carriage', '車廂擁擠度'),
               ...crowdSection('platform', '月臺擁擠度'),
+              ...crowdSection('carriage', '車廂擁擠度'),
             ] else if (bus && items.isEmpty && data != null)
               const Text('此方向暫無有效車輛定位')
             else if (bus && items.isNotEmpty) ...[
@@ -247,6 +247,8 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
                 ),
                 Text('往 ${row["destination"]} · ${taipei(row["updatedAt"])}'),
                 const SizedBox(height: 8),
+                if (carriage)
+                  const Text('依車廂編號排列', style: TextStyle(fontSize: 12)),
                 if (carriage)
                   Wrap(
                     spacing: 8,

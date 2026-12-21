@@ -299,8 +299,8 @@ class _OfficialNoticesState extends State<_OfficialNotices> {
 }
 
 enum _Disruption {
-  missed('接不上 · 改接方案', '公車晚 5 分，趕不上原訂區間車。', Icons.alt_route),
-  offline('即時資料中斷', '最後更新 08:21，查看表定轉乘時間。', Icons.cloud_off_outlined),
+  missed('接不上 · 改接方案', '公車晚 5 分，趕不上原訂區間車。查看可改搭的班次。', Icons.alt_route),
+  offline('即時資料中斷', '最後更新 08:21，暫依表定時間估算轉乘。', Icons.cloud_off_outlined),
   storm('停駛 · 颱風日', '查看停駛路段與仍可搭乘的方案。', Icons.warning_amber);
 
   const _Disruption(this.title, this.note, this.icon);

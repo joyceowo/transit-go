@@ -326,6 +326,7 @@ class _PlacePickerState extends State<_PlacePicker> {
   @override
   Widget build(BuildContext context) {
     final q = normalized(input.text);
+    final shortcut = widget.title.startsWith('設定常用');
     final hubs = _BoardState.hubs.where(
       (p) => normalized(p['label']).contains(q),
     );
@@ -336,7 +337,7 @@ class _PlacePickerState extends State<_PlacePicker> {
       onChanged: (_) => setState(reset),
       onSubmitted: (_) => lookup(false),
       decoration: InputDecoration(
-        isDense: !widget.title.startsWith('設定常用'),
+        isDense: true,
         hintText: '搜尋地點、車站或輸入地址',
         counterText: '',
         filled: true,
@@ -442,17 +443,25 @@ class _PlacePickerState extends State<_PlacePicker> {
     return FractionallySizedBox(
       heightFactor: issue != null
           ? 1
-          : widget.title.startsWith('設定常用')
+          : shortcut
           ? .91
           : .84,
       child: Scaffold(
+        backgroundColor: shortcut
+            ? Theme.of(context).colorScheme.surface
+            : null,
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          title: Text(widget.title),
-          backgroundColor: widget.title.startsWith('設定常用')
+          title: Text(
+            widget.title,
+            style: shortcut
+                ? TextStyle(color: Theme.of(context).colorScheme.onSurface)
+                : null,
+          ),
+          backgroundColor: shortcut
               ? Theme.of(context).colorScheme.surface
               : null,
-          foregroundColor: widget.title.startsWith('設定常用')
+          foregroundColor: shortcut
               ? Theme.of(context).colorScheme.onSurface
               : null,
           actions: [
@@ -461,7 +470,7 @@ class _PlacePickerState extends State<_PlacePicker> {
               child: Text(
                 '關閉',
                 style: TextStyle(
-                  color: widget.title.startsWith('設定常用')
+                  color: shortcut
                       ? Theme.of(context).colorScheme.primary
                       : Colors.white,
                 ),
@@ -474,40 +483,69 @@ class _PlacePickerState extends State<_PlacePicker> {
             padding: const EdgeInsets.all(16),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
-              if (widget.title.startsWith('設定常用')) ...[
+              if (shortcut) ...[
+                ListTile(
+                  dense: true,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  tileColor: Theme.of(context).colorScheme.surfaceContainerLow,
+                  title: Text(widget.initial['label']),
+                  trailing: const Tooltip(
+                    message: '地圖選點',
+                    child: Icon(Icons.map_outlined),
+                  ),
+                  onTap: () => showMap(widget.initial),
+                ),
+                const SizedBox(height: 10),
+              ],
+              field,
+              SizedBox(height: shortcut ? 24 : 12),
+              if (shortcut) ...[
+                FilledButton(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
+                  onPressed: busy
+                      ? null
+                      : () {
+                          if (q.isEmpty) {
+                            Navigator.pop(context, widget.initial);
+                          } else {
+                            lookup(false);
+                          }
+                        },
+                  child: Text(
+                    q.isEmpty ? '使用${widget.initial['label']}' : '搜尋輸入的地址',
+                  ),
+                ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   dense: true,
-                  title: Text(widget.initial['label']),
-                  subtitle: const Text(
-                    '目前選擇',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  trailing: const _ModeIcon(Icons.map_outlined),
-                  onTap: () => showMap(widget.initial),
+                  leading: const _ModeIcon(Icons.my_location),
+                  title: const Text('目前位置'),
+                  subtitle: const Text('定位後選擇地址'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: busy ? null : () => lookup(true),
                 ),
-              ],
-              field,
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: busy ? null : () => lookup(true),
-                      icon: const Icon(Icons.my_location),
-                      label: const Text('目前位置'),
+              ] else
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: busy ? null : () => lookup(true),
+                        icon: const Icon(Icons.my_location),
+                        label: const Text('目前位置'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => showMap(widget.initial),
-                      icon: const Icon(Icons.map_outlined),
-                      label: const Text('地圖選點'),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => showMap(widget.initial),
+                        icon: const Icon(Icons.map_outlined),
+                        label: const Text('地圖選點'),
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
               const SizedBox(height: 10),
               if (busy) const LinearProgressIndicator(),
               if (message != null)
@@ -541,7 +579,7 @@ class _PlacePickerState extends State<_PlacePicker> {
                     ),
                   ),
                 ),
-              if (q.isEmpty && !widget.title.startsWith('設定常用'))
+              if (q.isEmpty && !shortcut)
                 for (final e in widget.owner.shortcuts.entries)
                   ListTile(
                     leading: Icon(
@@ -567,12 +605,17 @@ class _PlacePickerState extends State<_PlacePicker> {
                     for (final p in hubs)
                       ListTile(
                         dense: true,
-                        leading: const _ModeIcon(
-                          Icons.train_outlined,
-                          rail: true,
+                        leading: _ModeIcon(
+                          shortcut
+                              ? Icons.place_outlined
+                              : Icons.train_outlined,
+                          rail: !shortcut,
                         ),
                         title: Text(p['label']),
-                        trailing: const Icon(Icons.north_west, size: 18),
+                        trailing: Icon(
+                          shortcut ? Icons.chevron_right : Icons.north_west,
+                          size: 18,
+                        ),
                         onTap: () => Navigator.pop(context, p),
                       ),
                   ],
@@ -981,9 +1024,11 @@ class _ShortcutSettings extends StatelessWidget {
             name == '住家' ? Icons.home_outlined : Icons.business_outlined,
           ),
           dense: true,
-          title: Text(_endpointLabel(name)),
+          title: Text(
+            compact ? (name == '住家' ? '起點' : '終點') : _endpointLabel(name),
+          ),
           subtitle: compact && owner.shortcuts[name] == null
-              ? null
+              ? const Text('地址、站牌或車站')
               : Text(
                   owner.shortcuts[name]?['label'] ?? '點選設定 · 儲存在此裝置',
                   maxLines: 1,

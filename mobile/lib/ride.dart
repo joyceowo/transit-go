@@ -859,14 +859,14 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
             : suspended
             ? '官方標示原班次停駛或取消停靠 · ${next['name']}'
             : missed
-            ? '趕不上原班次 · ${next['name']}'
+            ? '趕不上原班次 · ${_hm(_time(next['depart']))} ${next['name']}'
             : transferError != null
-            ? '下一段 ${next['name']} · 依表定估算'
+            ? '依時刻表推估 · ${next['name']}，請以現場為準'
             : '下一段 ${next['name']} · ${buffer == null
                   ? '暫無足夠時刻'
                   : buffer < 120
-                  ? '時間緊迫'
-                  : '依目前估計可接上'}',
+                  ? '需快步 · 緩衝 ${buffer ~/ 60} 分'
+                  : '接得上 · 緩衝 ${buffer ~/ 60} 分'}',
         status: status,
         icon: missed ? Icons.warning_amber : Icons.schedule,
       ),
@@ -1221,7 +1221,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
             ),
             title: Text('第 ${part + 1} 段 · 乘車中'),
             subtitle: Text(
-              leg['name'],
+              "${_service(leg)}　往 $target",
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             trailing: const Text('推估時間'),
@@ -1553,14 +1553,18 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       urgent:
           (firstBuffer != null && firstBuffer < 120) ||
           (next != null && (timeBuffer(next, appNow()) ?? 120) < 120),
-      part == 0 ? '表定發車倒數' : '下一段表定發車倒數',
+      part == 0
+          ? '表定發車倒數'
+          : transferError != null
+          ? '依時刻表推估 · 距發車'
+          : '下一段表定發車倒數',
       boardingMinutes,
       departure == null
           ? '請以站牌或月臺資訊為準'
           : "${taipei(departure.toIso8601String())} · ${_name(stops.first, '上車站')}",
     );
     final metrics = _Metrics([
-      if (elapsed != null && elapsed >= 0) ('自表定出發', '$elapsed 分'),
+      if (elapsed != null && elapsed >= 0) ('全程（依表定出發）', '$elapsed 分'),
       ('乘車段數', '${rides.length} 段'),
       ('轉乘', '${rides.length - 1} 次'),
     ]);
@@ -1723,6 +1727,21 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       missedConnection,
                     ),
                   if (urgentTransfer && !walking && !done) countdown,
+                  if (missedWhileWaiting &&
+                      option != null &&
+                      !walking &&
+                      !done &&
+                      _time(option['departure']) != null)
+                    _RideClockCard(
+                      '下一班 · ${option['routeTitle']}',
+                      (_time(
+                                option['departure'],
+                              )!.difference(appNow()).inSeconds /
+                              60)
+                          .ceil()
+                          .clamp(0, 1440),
+                      '表定 ${_hm(_time(option['departure']))} 發車 · ${_hm(_time(option['arrival']))} 抵達',
+                    ),
                   if (transferError != null &&
                       widget.demo &&
                       !done &&
@@ -1750,14 +1769,14 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                     if ((lateness ?? 0) > 0) ...[
                       _StatePanel(
                         icon: Icons.schedule,
-                        title: '已抵達目的地',
+                        title: '${_hm(completedAt)} 抵達',
                         detail: after.isEmpty
                             ? target
                             : _name(_points(after.last).last, '終點'),
                         status: _TransitStatus.tight,
                       ),
                       _InfoStrip(
-                        "${_hm(completedAt)} 抵達 · 比目標晚 $lateness 分鐘",
+                        "比目標晚 $lateness 分 · 轉乘 ${rides.length - 1} 次",
                         icon: Icons.flag,
                       ),
                       const SizedBox(height: 16),
@@ -1778,6 +1797,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                             ? '準時抵達'
                             : '比目標早 ${-lateness} 分鐘',
                       ),
+                    const _SectionBand('這一趟'),
                     for (final l in rides)
                       Card(
                         child: ListTile(
@@ -1787,9 +1807,9 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                                 : Icons.train,
                             rail: l['mode'] != 'BUS',
                           ),
-                          title: Text(l['name']),
+                          title: Text(_service(l)),
                           subtitle: Text(
-                            "${_name(_points(l).first, '上車站')} → ${_name(_points(l).last, '下車站')}",
+                            "${_name(_points(l).first, '上車站')} → ${_name(_points(l).last, '下車站')}\n表定 ${_hm(_time(l['depart']))} – ${_hm(_time(l['arrive']))}",
                           ),
                         ),
                       ),
@@ -1989,7 +2009,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                             ? '表定轉乘緩衝不足'
                             : firstBuffer < 120
                             ? '下一段需快步 · 表定緩衝 ${firstBuffer ~/ 60} 分'
-                            : '下一段接得上 · 表定緩衝 ${firstBuffer ~/ 60} 分',
+                            : '下一段接得上 · 表定緩衝 ${firstBuffer ~/ 60} 分\n${_hm(firstArrival)} 抵達 $target · ${_hm(followingDeparture)} 轉乘',
                         icon: firstBuffer < 120
                             ? Icons.warning_amber
                             : Icons.check_circle_outline,
@@ -2013,7 +2033,9 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                                   child: Text('${j + 1}'),
                                 ),
                                 title: Text(ride['name']),
-                                subtitle: Text(ride['from'] ?? ''),
+                                subtitle: Text(
+                                  "${ride['from'] ?? ''} → ${ride['to'] ?? ''}",
+                                ),
                                 trailing: Text(_hm(_time(ride['depart']))),
                               ),
                         ]),

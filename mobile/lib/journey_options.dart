@@ -64,20 +64,18 @@ class _Plan {
         .floor();
   }
 
-  int get issue => rides.asMap().keys.firstWhere(
-    (i) =>
-        blocked(i) ||
-        rides[i]['missed'] == true ||
-        (margin(i) ?? 1) < (i == 0 ? 0 : 1) ||
-        (i == 0 && row['catchability']?['status'] == 'MISSED'),
-    orElse: () => -1,
-  );
+  bool missedAt(int i) =>
+      blocked(i) ||
+      rides[i]['missed'] == true ||
+      (margin(i) ?? 1) < (i == 0 ? 0 : 1) ||
+      (i == 0 && row['catchability']?['status'] == 'MISSED');
+  int get issue => rides.asMap().keys.firstWhere(missedAt, orElse: () => -1);
   String buffer(int i) {
     if (rides[i]['serviceEnded'] == true) return '末班車已過';
     if (blocked(i)) return '停駛';
     final m = margin(i);
     if (m == null) return '時刻待確認';
-    if (m >= 0 && issue == i) return '接不上 · 上車緩衝不足';
+    if (m >= 0 && missedAt(i)) return '接不上 · 上車緩衝不足';
     if (m < 0) return '接不上 · 差 ${-m} 分';
     return '${_relayMargin(m).label} · 緩衝 $m 分';
   }
@@ -524,14 +522,20 @@ class _TimeLabel extends StatelessWidget {
     required this.text,
     required this.danger,
     this.chip = true,
+    this.tight = false,
   });
   final String text;
-  final bool danger, chip;
+  final bool danger, chip, tight;
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    final (fg, bg) = (danger ? _RelayStatus.missed : _RelayStatus.ready)
-        .palette(c);
+    final (fg, bg) =
+        (danger
+                ? _RelayStatus.missed
+                : tight
+                ? _RelayStatus.tight
+                : _RelayStatus.ready)
+            .palette(c);
     return Container(
       padding: chip
           ? const EdgeInsets.symmetric(horizontal: 8, vertical: 3)

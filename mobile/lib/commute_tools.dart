@@ -744,10 +744,9 @@ class _CommuteToolsState extends State<CommuteTools>
                 _PageHero(
                   'NT\$ $paid / $price',
                   paid >= price
-                      ? '已省 ${paid - price} 元'
-                      : '已達 ${(100 * paid / price).floor()}%',
-                  eyebrow:
-                      '本月已搭乘 · ${paid >= price ? "已回本" : "距回本還差 ${price - paid} 元"}',
+                      ? '已回本 · 已省 NT\$ ${paid - price}'
+                      : '已達 ${(100 * paid / price).floor()}% · 距回本還差 ${price - paid} 元',
+                  eyebrow: '本月累計搭乘票價',
                 ),
                 LinearProgressIndicator(value: (paid / price).clamp(0.0, 1.0)),
               ] else if (!monthly && estimateValid) ...[

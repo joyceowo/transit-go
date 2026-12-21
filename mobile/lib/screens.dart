@@ -55,6 +55,14 @@ class JourneyCard extends StatelessWidget {
     final theme = Theme.of(context);
     final price = row['price'] ?? row['fare']?['amount'];
     final fare = price == null ? '票價未提供' : 'NT\$ $price';
+    final plan = _Plan(row);
+    final first = plan.rides.firstOrNull;
+    final departure = _time(first?['depart']);
+    final wait = departure == null
+        ? null
+        : (departure.difference(appNow()).inSeconds / 60).ceil();
+    final scheduled = _time(row['departure']) != null;
+    final buffer = first != null && scheduled ? plan.margin(0) : null;
     final summary = "${taipei(row['departure'])} → ${taipei(row['arrival'])}";
     return Card(
       elevation: 0,
@@ -112,37 +120,78 @@ class JourneyCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              Text(
-                "${changes == 0 ? '直達' : '轉乘 $changes 次'} · 步行 ${row['walkMeters']} m · $fare",
+              if (buffer != null && !stale)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Wrap(
+                    spacing: 10,
+                    children: [
+                      _TimeLabel(
+                        text: plan.buffer(0),
+                        danger:
+                            plan.missedAt(0) || first?['serviceEnded'] == true,
+                        tight: buffer < 3,
+                        chip: true,
+                      ),
+                      if (wait != null &&
+                          wait >= 0 &&
+                          !plan.missedAt(0) &&
+                          first?['serviceEnded'] != true)
+                        Text(
+                          wait > 30
+                              ? '表定 ${_hm(departure)} 發車'
+                              : '表定 $wait 分後發車',
+                          style: theme.textTheme.labelMedium,
+                        ),
+                    ],
+                  ),
+                ),
+              const Divider(height: 1),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    "${changes == 0 ? '直達' : '轉乘 $changes 次'} · 步行 ${row['walkMeters']} m",
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  Text(fare, style: theme.textTheme.labelLarge),
+                  if (row['fare']?['tpassIncluded'] == true)
+                    Text(
+                      'TPASS',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                ],
               ),
               if (hints.isNotEmpty)
                 Text(hints.join('\n'), style: const TextStyle(color: teal)),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      row['routeTitle'],
-                      style: theme.textTheme.bodySmall,
+              if (row['routeTitle'] != plan.rides.map(_service).join(' → '))
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        row['routeTitle'],
+                        style: theme.textTheme.bodySmall,
+                      ),
                     ),
-                  ),
-                  const Icon(Icons.chevron_right, size: 18),
-                ],
-              ),
+                    const Icon(Icons.chevron_right, size: 18),
+                  ],
+                ),
               if (stale)
                 Text(
-                  '規劃已超過 90 秒，請更新',
+                  '資料延遲 · 請更新後再出發',
                   style: TextStyle(
                     fontWeight: FontWeight.w500,
                     fontSize: 14,
                     color: _TransitStatus.tight.foreground(theme.brightness),
                   ),
                 )
-              else
-                Text(
-                  row['demo'] == true ? '示範資料 · 查看行程' : 'MaaS 表定規劃 · 查看行程',
-                  style: theme.textTheme.bodySmall,
-                ),
+              else if (row['demo'] != true)
+                Text('MaaS 表定規劃 · 查看行程', style: theme.textTheme.bodySmall),
             ],
           ),
         ),
@@ -668,13 +717,14 @@ class _CommutePage extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(4, 8, 4, 12),
-          child: Text(
-            '行程看板',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+        if (leave == null)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 8, 4, 12),
+            child: Text(
+              '行程看板',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+            ),
           ),
-        ),
         Material(
           color: Theme.of(context).appBarTheme.backgroundColor,
           borderRadius: BorderRadius.circular(16),
@@ -692,7 +742,7 @@ class _CommutePage extends StatelessWidget {
                       ? _clockText(goal)
                       : '設定抵達時間',
                   "${owner.shortcuts['住家']?['label'] ?? '常用起點'} → ${owner.shortcuts['公司']?['label'] ?? '常用終點'}${leave != null && goal != null ? ' · 目標 ${_clockText(goal)}' : ''}",
-                  eyebrow: leave != null ? '今日出門提醒' : '目標抵達時間',
+                  eyebrow: leave != null ? '出門提醒時間' : '目標抵達時間',
                   emphasize: true,
                 ),
               ),
@@ -758,6 +808,7 @@ class _CommutePage extends StatelessWidget {
               ListTile(
                 leading: const _ModeIcon(Icons.campaign_outlined),
                 title: const Text('營運快訊'),
+                subtitle: const Text('查看停駛、延誤與改道資訊'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(
                   context,
@@ -1013,7 +1064,7 @@ class _CommutePage extends StatelessWidget {
                               child: _StatePanel(
                                 icon: Icons.share,
                                 title: '還沒有收藏行程',
-                                detail: '在路線規劃點選星號，即可儲存常用起訖點。',
+                                detail: '收藏常用行程，快速查看接力。規劃路線後點選星號即可收藏。',
                                 action: Column(
                                   children: [
                                     FilledButton.icon(
@@ -1374,11 +1425,19 @@ class _RelayHome extends StatelessWidget {
         ListTile(
           leading: const Icon(Icons.swap_vert),
           title: const Text('先規劃一條路線'),
+          subtitle: const Text('輸入起點和終點查一查'),
           onTap: () => owner.selectTab(0),
         ),
         ListTile(
           leading: const Icon(Icons.info_outline),
+          title: const Text('看附近的即時到站'),
+          subtitle: const Text('需要位置權限'),
+          onTap: () => owner.selectTab(1),
+        ),
+        ListTile(
+          leading: const Icon(Icons.help_outline),
           title: const Text('什麼是接力？'),
+          subtitle: const Text('了解轉乘緩衝與改接方案'),
           onTap: () => _relayHelp(context),
         ),
         if (owner.saved.isNotEmpty) ...[

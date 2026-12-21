@@ -204,12 +204,17 @@ class _TransitDirectoryListState extends State<_TransitDirectoryList> {
                     itemBuilder: (context, index) {
                       final row = rows[index];
                       return ListTile(
+                        leading: bus
+                            ? const _ModeIcon(Icons.directions_bus_outlined)
+                            : null,
                         title: Text(row['name'] as String),
                         subtitle: switch (row['detail']) {
                           final String text => Text(text),
                           _ => null,
                         },
-                        trailing: bus || row['id'] == 'ALL'
+                        trailing: bus
+                            ? const Icon(Icons.chevron_right)
+                            : row['id'] == 'ALL'
                             ? null
                             : Text(row['id'] as String),
                         onTap: () => widget.onSelected(row),

@@ -146,7 +146,7 @@ class _RailAtlasState extends State<_RailAtlas> {
               title: Text(origin == null ? '選擇起站' : '起站 · $origin'),
               subtitle: Text(
                 origin == null
-                    ? '共 ${stops.length} 站，可切換路線選擇迄站。'
+                    ? '${searching || stops.isEmpty ? '符合搜尋' : '$line · ${stops.first} → ${stops.last}'} · 共 ${stops.length} 站'
                     : '選擇迄站，查看轉乘與沿途站序。',
               ),
               trailing: origin == null
@@ -220,6 +220,7 @@ class _RailAtlasState extends State<_RailAtlas> {
                                       contentPadding: const EdgeInsets.only(
                                         right: 12,
                                       ),
+                                      dense: true,
                                       selected: origin == name,
                                       title: Text(name),
                                       subtitle: Text(_codes[name]!),

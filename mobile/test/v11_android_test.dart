@@ -4,6 +4,50 @@ import 'package:greenway/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('搜尋卡依首段步行算緩衝，過期停止倒數並保留票價', (t) async {
+    final start = appNow().toUtc().add(const Duration(minutes: 1));
+    String at(int minutes) =>
+        start.add(Duration(minutes: minutes)).toIso8601String();
+    final row = <String, dynamic>{
+      'routeTitle': '紅線',
+      'departure': at(0),
+      'arrival': at(24),
+      'totalDurationMinutes': 24,
+      'price': 25,
+      'fare': {'tpassIncluded': true},
+      'transferCount': 0,
+      'walkMeters': 125,
+      'legs': <Map<String, dynamic>>[
+        {'mode': 'WALK', 'depart': at(0), 'arrive': at(3), 'meters': 125},
+        {
+          'mode': 'METRO',
+          'name': '紅線',
+          'waypoints': <Map<String, dynamic>>[
+            {'name': '台北車站', 'lat': 25.046, 'lng': 121.517},
+            {'name': '台北101', 'lat': 25.033, 'lng': 121.563},
+          ],
+          'depart': at(6),
+          'arrive': at(24),
+        },
+      ],
+    };
+    Future<void> show(bool stale) => t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: JourneyCard(row: row, stale: stale, onDetails: () {}),
+        ),
+      ),
+    );
+    await show(false);
+    expect(find.textContaining('緩衝 3 分'), findsOneWidget);
+    expect(find.text('TPASS'), findsOneWidget);
+    expect(find.text('紅線'), findsOneWidget);
+    await show(true);
+    expect(find.textContaining('分後發車'), findsNothing);
+    expect(find.textContaining('資料延遲'), findsOneWidget);
+    expect(find.text(r'NT$ 25'), findsOneWidget);
+  });
+
   testWidgets('偏好設定保存緩衝、無障礙與新行程通知，快訊與收藏可互換', (t) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -137,7 +181,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('本月累計'));
     await tester.pumpAndSettle();
-    expect(find.text('本月已搭乘 · 已回本'), findsOneWidget);
+    expect(find.text(r'已回本 · 已省 NT$ 250'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, '1500');
     await tester.pump();
     expect(find.textContaining('距回本還差 50 元'), findsWidgets);

@@ -780,7 +780,8 @@ class _JourneyDetailState extends State<_JourneyDetail> {
                     ),
                     _StationStep(
                       '沿途站點',
-                      description: '搭乘$route',
+                      description:
+                          '搭乘$route · ${stops.length > 1 ? '${stops.length - 1} 站' : '站數待確認'}',
                       onTap: stops.length > 2 ? toggleStops : null,
                       trailing: stops.length > 2
                           ? TextButton(
@@ -1165,6 +1166,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
                           if (savedDirect)
                             ExpansionTile(
                               title: const Text('行程操作'),
+                              subtitle: const Text('查看乘車與提醒選項'),
                               children: [
                                 _TripTools(
                                   legs: plan.legs,

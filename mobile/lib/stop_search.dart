@@ -151,7 +151,7 @@ class _StopSearchState extends State<_StopSearch> {
                             title: all.isEmpty
                                 ? '找不到「${input.text.trim()}」'
                                 : '$region 沒有符合站牌',
-                            detail: '目前清單查無符合的站牌。請縮短關鍵字或試試下方站名。',
+                            detail: '沒有符合的站牌。請調整關鍵字，或試試下方站名。',
                           ),
                         if (!loading &&
                             (input.text.isEmpty ||

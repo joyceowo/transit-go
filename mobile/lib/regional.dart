@@ -323,7 +323,7 @@ class _RegionalNetworkState extends State<RegionalNetwork> {
             _Metrics([
               ('站數', '$count 站'),
               ('轉乘', '${legs.length - 1} 次'),
-              ('全票', '${metroFare(from, to)} 元'),
+              ('全票（單程）', '${metroFare(from, to)} 元'),
             ]),
           ] else
             const Text('依站數與轉乘次數規劃，未計步行、候車及票價。請核對班次。'),
