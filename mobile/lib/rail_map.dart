@@ -265,16 +265,59 @@ class _NetworkMapState extends State<_NetworkMap> {
                     const _InfoStrip('離線資料沒有此站班次')
                   else ...[
                     const _InfoStrip('示範班次 · 僅供操作預覽'),
-                    for (final row in rows)
-                      ListTile(
-                        leading: const Icon(Icons.tram),
-                        title: Text("往 ${row['destination']}"),
-                        trailing: Text(
-                          row['etaSeconds'] == null
-                              ? '未提供'
-                              : "${(row['etaSeconds'] / 60).ceil()} 分",
-                        ),
-                      ),
+                    LayoutBuilder(
+                      builder: (context, box) {
+                        final count =
+                            MediaQuery.textScalerOf(context).scale(144) * 2 <
+                                    box.maxWidth &&
+                                rows.length > 1
+                            ? 2
+                            : 1;
+                        return Wrap(
+                          children: [
+                            for (final row in rows)
+                              SizedBox(
+                                width: box.maxWidth / count,
+                                child: Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          "往 ${row['destination']}",
+                                          style: Theme.of(
+                                            ctx,
+                                          ).textTheme.titleMedium,
+                                        ),
+                                        Text(
+                                          row['etaSeconds'] is! num
+                                              ? '未提供'
+                                              : row['etaSeconds'] < 60
+                                              ? '將進站'
+                                              : "${(row['etaSeconds'] / 60).ceil()} 分",
+                                          style: Theme.of(ctx)
+                                              .textTheme
+                                              .headlineSmall
+                                              ?.copyWith(
+                                                color: Theme.of(
+                                                  ctx,
+                                                ).colorScheme.primary,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                        ),
+                                        if (row['platform'] != null)
+                                          Text("${row['platform']} 月臺"),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
                   ],
                   for (final line in lines) ...[
                     _SectionBand(line.key),
@@ -284,13 +327,35 @@ class _NetworkMapState extends State<_NetworkMap> {
                         selectedTileColor: Theme.of(
                           ctx,
                         ).colorScheme.primaryContainer,
-                        leading: CircleAvatar(
-                          radius: 15,
-                          backgroundColor: _lines[code[0]]!.$2,
-                          child: const Icon(
-                            Icons.train,
-                            size: 16,
-                            color: Colors.white,
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        leading: SizedBox(
+                          width: 26,
+                          height: 48,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Positioned(
+                                top: line.value.first == stop ? 24 : 0,
+                                bottom: line.value.last == stop ? 24 : 0,
+                                width: 3,
+                                child: ColoredBox(color: _lines[code[0]]!.$2),
+                              ),
+                              Container(
+                                width: 15,
+                                height: 15,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    width: 3,
+                                    color: _lines[code[0]]!.$2,
+                                  ),
+                                  color: _stopName(stop) == name
+                                      ? _lines[code[0]]!.$2
+                                      : Theme.of(ctx).colorScheme.surface,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         title: Text(_stopName(stop)),

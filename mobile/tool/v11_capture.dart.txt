@@ -69,7 +69,21 @@ Future<Json> query(String path, Json? body) async {
   if (path == 'journey/realtime-board') {
     transitAudit.record(path);
     final result = await previewQuery(path, body);
-    if ([1, 103].contains(scene))
+    if (nativeFlow) {
+      for (final candidate in result['candidates']) {
+        if (candidate['transferCount'] != 2) continue;
+        final leg = candidate['legs'][1];
+        leg['waypoints'] = [
+          for (final (i, name) in (fixture['stops'] as List).indexed)
+            <String, dynamic>{
+              'name': name,
+              'lat': 25.046 + i * .001,
+              'lng': 121.517 + i * .02,
+            },
+        ];
+      }
+    }
+    if ([1, 103].contains(scene) && !planningFlow)
       result['candidates'] = (result['candidates'] as List)
           .where((r) => r['transferCount'] == 2)
           .toList();
@@ -132,8 +146,10 @@ Future<Json> query(String path, Json? body) async {
   return transitData.query(path, body);
 }
 
-Future<void> app(int n) async {
+Future<void> app(int n, {int? flow}) async {
   scene = n;
+  nativeFlow = flow == 8;
+  planningFlow = flow == 3 || flow == 20;
   clock(
     n == 93
         ? 905
@@ -143,11 +159,21 @@ Future<void> app(int n) async {
         ? 965
         : 0,
   );
+  if (nativeFlow) {
+    replayClock = ReplayClock(DateTime.now().toUtc())
+      ..pause()
+      ..reset();
+  }
   transitData = TransitData(DataMode.replay, n == 96 ? 'S13' : 'S07');
   await transitData.load();
   SharedPreferences.setMockInitialValues({
     'dark': n >= 102 || n >= 93 && n <= 94,
-    'explainedLocation': true,
+    'explainedLocation': flow != 2,
+    'explainedNotifications': flow == 8,
+    if (n != 9 && n != 96) ...{
+      '住家': jsonEncode(_BoardState.hubs[0]),
+      '公司': jsonEncode(_BoardState.hubs[1]),
+    },
     'workTime': 540,
     'tpass3': n == 92 ? 1450 : 600,
     if ([93, 94, 100].contains(n))
@@ -173,12 +199,6 @@ Future<void> app(int n) async {
     ),
   );
   await settle(150);
-  if (n != 9 && n != 96) {
-    owner.shortcuts.addAll({
-      '住家': _BoardState.hubs[0],
-      '公司': _BoardState.hubs[1],
-    });
-  }
 }
 
 Future<void> tab(int i) async {
@@ -753,124 +773,333 @@ Future<void> main() async {
   debugPrint('V11 done');
 }
 
-// IDs 201–220 trigger checks only. 208 is performed by the Android notification panel.
+// Flow runs start on the real home tab. Only the saved preferences,
+// transport responses and clock are fixtures. No intermediate page is pushed here.
 Future<void> checkFlow(int id) async {
-  const starts = [
-    1,
-    7,
-    2,
-    27,
-    34,
-    39,
-    43,
-    51,
-    57,
-    60,
-    3,
-    63,
-    67,
-    73,
-    4,
-    5,
-    5,
-    91,
-    94,
-    97,
-  ];
-  await show(starts[id - 1]);
-  await settle(620);
-  bool has(String s) => elements.any(
-    (e) =>
-        e.widget is Text &&
-        ((e.widget as Text).data ?? '').contains(s) &&
-        ModalRoute.of(e)?.isCurrent == true,
-  );
-  void require(bool ok, String action) {
-    if (!ok) throw StateError('Flow $id failed at $action');
+  final log = File('${output.path}/checks');
+  final trace = <String>[];
+  await app(switch (id) {
+    2 => 9,
+    19 => 94,
+    18 => 92,
+    _ => 1,
+  }, flow: id);
+  await settle(850);
+  void check(bool b, String s) {
+    if (!b) throw StateError('F$id $s after $trace');
   }
 
-  switch (id) {
-    case 1:
-      await expand('返程');
-      require(owner.relayReturningHome, '返程');
-    case 2:
-      await expand('略過');
-      require(!has('定位授權'), '略過');
-    case 3:
-      await expand('搜尋路線');
-      require(board.showingResults && board.data != null, '搜尋路線');
-      await expand('最少步行');
-      require(owner.journeySort == 'LEAST_WALK', '最少步行');
-    case 4:
-      await expand('其他路線');
-      require(has('選擇路線'), '比較行程');
-    case 5:
-      await expand('下一步');
-      require(state<_RouteGuideState>().selected == 2, '站內轉乘');
-    case 6:
-      await expand('無障礙動線');
-      require(state<_RouteGuideState>().liftRoute, '無障礙動線');
-    case 7:
-      await expand('下一站');
-      require(state<_RideState>().index == 2, '下一站');
-    case 8:
-      throw StateError('Use Android notification panel');
-    case 9:
-      final r = state<_RideState>();
-      final original = r.leg['name'];
-      final title = elements
-          .map((e) => e.widget)
-          .whereType<Text>()
-          .map((e) => e.data ?? '')
-          .firstWhere((s) => s.startsWith('改搭 '));
-      await expand(title);
-      require(
-        r.leg['name'] != original && !r.confirmedMiss && r.part == 1,
-        '套用替代方案',
+  Iterable<Element> matching(String text) => elements.where((e) {
+    final w = e.widget;
+    return ((w is Text && w.data == text) ||
+            (w is IconButton && w.tooltip == text)) &&
+        ModalRoute.of(e)?.isCurrent == true &&
+        e.findRenderObject() is RenderBox;
+  });
+  bool has(String text) => matching(text).isNotEmpty;
+  Future<void> tap(String text) async {
+    for (int n = 0; n < 6 && !has(text); n++) {
+      await settle(170);
+    }
+    if (!has(text))
+      throw StateError(
+        'F$id missing $text after $trace: ${elements.map((e) => e.widget).whereType<Text>().map((w) => w.data).whereType<String>().toList().reversed.take(18).join("|")}',
       );
-    case 10:
-      await expand('返回首頁');
-      require(owner.tab == 4 && !has('接力完成'), '返回首頁');
-    case 11:
-      await expand('捷運');
-      require(board.nearbyMode == 1, '捷運篩選');
-    case 12:
-      await expand('返程');
-      require(board.direction == 1, '返程站序');
-    case 13:
-      await expand('月臺與車廂擁擠度');
-      require(has('月臺擁擠度'), '月臺擁擠度');
-    case 14:
-      await expand('南下');
-      require(board.trainDirection == '南下', '南下');
-      await expand('北上');
-      require(board.trainDirection == '北上', '北上');
-    case 15:
-      await expand('票價');
-      require(state<_NetworkPageState>().section == 3, '票價');
-    case 16:
-      await expand('設定目標抵達時間');
-      await expand('目標抵達時間');
-      require(has('選擇時間'), '設定時間');
-      await expand('取消');
-      require(!has('選擇時間'), '取消');
-    case 17:
-      await expand('我的收藏');
-      require(has('在路線規劃點選星號'), '收藏空狀態');
-    case 18:
-      await expand('本月累計');
-      require(state<_CommuteToolsState>().monthly, '本月累計');
-    case 19:
-      require(!has('大臺北公車 · 官方站牌查詢'), '離線不顯示外部查詢');
-      await expand('212夜');
-      await settle();
-      require(state<_StationTimetableState>().station == 'Taipei/212夜', '夜間公車');
-    case 20:
-      await expand('步行速度');
-      require(has('慢速') && has('快速'), '步行速度');
+    final el = matching(text).last;
+    await Scrollable.ensureVisible(el, alignment: .42);
+    await settle(100);
+    final box = el.findRenderObject() as RenderBox;
+    final pt = box.localToGlobal(box.size.center(Offset.zero));
+    check(box.hasSize && box.size.width > 0 && pt.dy > 0 && pt.dy < 844, text);
+    final p = ++flowPointer;
+    WidgetsBinding.instance.handlePointerEvent(
+      PointerDownEvent(position: pt, pointer: p),
+    );
+    WidgetsBinding.instance.handlePointerEvent(
+      PointerUpEvent(position: pt, pointer: p),
+    );
+    trace.add(text);
+    await settle(480);
   }
-  File(
-    '${output.path}/checks',
-  ).writeAsStringSync('$id PASS\n', mode: FileMode.append);
-  debugPrint('V11 PASS flow $id');
+
+  Future<void> enterStation(String name) async {
+    final editor = state<EditableTextState>();
+    editor.userUpdateTextEditingValue(
+      TextEditingValue(
+        text: name,
+        selection: TextSelection.collapsed(offset: name.length),
+      ),
+      SelectionChangedCause.keyboard,
+    );
+    await settle();
+    await tap(name);
+  }
+
+  Future<void> back() async {
+    await WidgetsBinding.instance.handlePopRoute();
+    trace.add('返回');
+    await settle(480);
+  }
+
+  Future<void> boardRide() async {
+    await tap('已上車，開始提醒');
+    if (has('略過')) await tap('略過');
+    check(state<_RideState>().onboard, 'board');
+  }
+
+  Future<void> rideToEnd() async {
+    final r = state<_RideState>();
+    for (int i = 0; i < 32 && r.index < r.stops.length - 1; i++) {
+      await tap('下一站');
+    }
+    check(r.index == r.stops.length - 1, 'last stop');
+    await tap(r.transfer ? '已下車，前往轉乘' : '我已下車');
+    check(!r.onboard, 'alight');
+  }
+
+  Future<void> arrive() async {
+    final r = state<_RideState>();
+    while (!r.walking && trace.length < 64) {
+      if (!r.onboard) await boardRide();
+      await rideToEnd();
+    }
+    if (id == 10) {
+      clock(52);
+    }
+    await tap('確認抵達目的地');
+    if (id == 10)
+      check(
+        r.completedAt != null &&
+            r.widget.goal != null &&
+            r.completedAt!.isAfter(r.widget.goal!),
+        'late',
+      );
+    check(r.done && owner.activeRide == null, 'completion');
+    await tap('返回首頁');
+    check(owner.tab == 4 && !owner.rideVisible, 'return');
+  }
+
+  if (id == 1) {
+    await tap('返程');
+    check(
+      owner.relayReturningHome &&
+          board.origin['label'] == owner.shortcuts['公司']!['label'],
+      'reverse',
+    );
+    await tap('常用行程');
+    await tap('行程詳情');
+    check(has('開始導引'), 'detail');
+    await back();
+    check(owner.tab == 4, 'return');
+  } else if (id == 2) {
+    await tap('什麼是接力？');
+    check(has('接不上'), 'guide');
+    await back();
+    await tap('即時');
+    await tap('略過');
+    await tap('規劃');
+    await tap('搜尋路線');
+    check(board.showingResults && board.data != null, 'manual plan');
+  } else if (id == 3) {
+    await tap('規劃');
+    await tap('搜尋路線');
+    for (final label in ['最少轉乘', '最少步行', '最省錢', '最快抵達']) {
+      await tap(label);
+      check(
+        board.sort ==
+            _sortLabels.entries.firstWhere((e) => e.value == label).key,
+        label,
+      );
+    }
+    await tap('三段接力示範 · 公車 → 臺鐵 → 捷運');
+    check(has('開始導引'), 'details');
+  } else if (id == 4) {
+    await tap('行程詳情');
+    await tap('其他路線');
+    await tap('選擇路線');
+    check(has('開始導引') && !has('選擇路線'), 'adopt');
+  } else if (id == 5 || id == 6) {
+    await tap('行程詳情');
+    await tap('路線總覽');
+    await tap('開始分步導引');
+    final g = state<_RouteGuideState>();
+    for (int i = 1; i < g.steps.length; i++) {
+      await tap('下一步');
+      check(g.selected == i, 'leg $i');
+    }
+    if (id == 6) {
+      await tap('無障礙動線');
+      check(g.liftRoute, 'lift');
+      await tap('一般動線');
+      check(!g.liftRoute, 'walk');
+    }
+    await tap('回到總覽');
+    check(g.selected == null, 'overview');
+    await back();
+    check(has('開始導引'), 'return');
+  } else if (id <= 10) {
+    await tap('開始導引');
+    await boardRide();
+    final r = state<_RideState>();
+    if (id == 8) {
+      while (r.index < r.stops.length - 2) {
+        await tap('下一站');
+      }
+      check(r.notifications && r.warned, 'native reminder');
+      final progress = r.index;
+      await back();
+      check(!owner.rideVisible && owner.activeRide != null, 'suspend');
+      log.writeAsStringSync('8 WAIT\n', mode: FileMode.append);
+      for (int attempt = 0; attempt < 240 && !owner.rideVisible; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+      await settle(800);
+      check(
+        owner.rideVisible &&
+            state<_RideState>().index == progress &&
+            state<_RideState>().onboard,
+        'notification resume',
+      );
+      trace.add('鎖定通知回到乘車進度');
+      await tap('結束行程');
+      check(owner.activeRide == null, 'closed');
+    } else {
+      if (id == 7) {
+        await tap('下一站');
+        check(r.index > 0, 'advance');
+      }
+      if (id == 9) {
+        await rideToEnd();
+        clock(21);
+        await settle(1400);
+        final old = r.leg['name'];
+        final button = elements
+            .map((e) => e.widget)
+            .whereType<Text>()
+            .map((e) => e.data ?? '')
+            .firstWhere((s) => s.startsWith('改搭 ') || s == '採用');
+        await tap(button);
+        check(
+          r.part == 1 && r.leg['name'] != old && !r.confirmedMiss,
+          'reroute',
+        );
+      }
+      await arrive();
+    }
+  } else if (id <= 14) {
+    await tap('即時');
+    final mode = id <= 12 ? 0 : id - 12;
+    await tap(['公車', '捷運', '臺鐵'][mode]);
+    check(board.nearbyMode == mode, 'mode');
+    await tap(['307 · 臺北車站', '捷運 · 臺北車站', '臺鐵 · 臺北車站'][mode]);
+    check(
+      !board.allBoards && board.mode == mode && board.data != null,
+      'station',
+    );
+    if (id == 11) {
+      await tap('收藏站牌');
+      check(owner.savedStops.isNotEmpty, 'save stop');
+      await tap('我的');
+      await tap('我的收藏');
+      check(has('收藏站牌'), 'favorites');
+    }
+    if (id == 12) {
+      await tap('返程');
+      check(board.direction == 1, 'reverse');
+      await tap('去程');
+      await tap('公車車輛位置');
+      check(state<_LiveDetailPageState>().widget.direction == 0, 'vehicles');
+      await back();
+      check(board.mode == 0, 'return');
+    }
+    if (id == 13) {
+      await tap('月臺與車廂擁擠度');
+      check(has('月臺擁擠度'), 'crowding');
+      await back();
+      await tap('月臺發車時刻表');
+      check(!has('月臺與車廂擁擠度'), 'schedule');
+      await back();
+      check(board.mode == 1, 'return');
+    }
+    if (id == 14) {
+      for (final d in ['南下', '北上']) {
+        await tap(d);
+        check(board.trainDirection == d, d);
+      }
+      await tap('臺鐵班次時刻');
+      await back();
+      check(board.mode == 2 && board.trainDirection == '北上', 'retain');
+    }
+  } else if (id == 15) {
+    await tap('路線');
+    await tap('搜尋站名或站號');
+    await enterStation('台北車站');
+    await tap('設為起點');
+    await tap('選擇終點');
+    await enterStation('市政府');
+    await tap('查看沿途站點、班次與轉乘');
+    check(has('全票'), 'fare');
+    await back();
+    await tap('清除起訖');
+    check(state<_NetworkMapState>().from == null, 'clear');
+  } else {
+    await tap('我的');
+    if (id == 16) {
+      await tap('設定目標抵達時間');
+      await tap('不設定抵達時間');
+      await tap('目標抵達時間');
+      await tap('儲存');
+      await back();
+      check(owner.widget.prefs!.getInt('workTime') == 540, 'time');
+    }
+    if (id == 17) {
+      await tap('我的收藏');
+      check(has('在路線規劃點選星號，即可儲存常用起訖點。'), 'empty');
+      await tap('規劃路線');
+      await tap('收藏起訖點');
+      check(owner.saved.isNotEmpty, 'save');
+      await tap('我的');
+      await tap('我的收藏');
+      check(!has('規劃路線'), 'collection');
+    }
+    if (id == 18) {
+      await tap('TPASS 月票試算');
+      await tap('本月累計');
+      check(has('本月已搭乘 · 已回本'), 'pass');
+      await tap('月票試算');
+      check(!state<_CommuteToolsState>().monthly, 'estimate');
+      await back();
+    }
+    if (id == 19) {
+      await tap('離線時刻表與末班車');
+      await tap('212夜');
+      check(state<_StationTimetableState>().station == 'Taipei/212夜', 'night');
+      await tap('全日班表');
+      check(!state<_StationTimetableState>().upcoming, 'all day');
+      await back();
+      await back();
+    }
+    if (id == 20) {
+      await tap('偏好設定');
+      await tap('步行速度');
+      await tap('快速 90');
+      check(owner.speed == 2, 'speed');
+      await back();
+      await tap('離線資料管理');
+      await tap('規劃');
+      await tap('搜尋路線');
+      check(
+        board.journeyRequest()['walkSpeedMode'] == 'FAST' && board.data != null,
+        'planning speed',
+      );
+    }
+  }
+  log.writeAsStringSync(
+    '$id PASS ${trace.join(" → ")}\n',
+    mode: FileMode.append,
+  );
+  debugPrint('V11 flow $id');
 }
+
+int flowPointer = 900;
+bool planningFlow = false, nativeFlow = false;

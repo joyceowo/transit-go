@@ -1603,6 +1603,18 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                   label: const Text('規劃返程'),
                 ),
             ] else if (walking) ...[
+              if (after.isNotEmpty &&
+                  after.expand(_points).where(_located).length >= 2)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: SizedBox(
+                      height: MediaQuery.sizeOf(context).height * .32,
+                      child: _OfflineDiagram(after.toList()),
+                    ),
+                  ),
+                ),
               _CaptainPanel(
                 after.isEmpty ? '已在 $target 下車' : '已下車，最後走一小段',
                 "${leg['name']} · $target",

@@ -508,6 +508,13 @@ class _CommuteToolsState extends State<CommuteTools>
   @override
   Widget build(BuildContext context) {
     final now = appNow().toUtc().add(const Duration(hours: 8));
+    final bulletin = returnCountdown(widget.prefs, now);
+    final left =
+        entries
+            .map((e) => serviceMinutes(e['last'], now.hour * 60 + now.minute))
+            .where((m) => m >= 0)
+            .toList()
+          ..sort();
     final values = fares.map((c) => int.tryParse(c.text) ?? -1).toList();
     return Scaffold(
       appBar: AppBar(title: Text(widget.section?.label ?? '行程工具')),
@@ -650,23 +657,29 @@ class _CommuteToolsState extends State<CommuteTools>
               ),
             if (widget.section == null ||
                 widget.section == CommuteSection.schedule) ...[
-              if (widget.section == CommuteSection.schedule &&
-                  returnCountdown(widget.prefs, now) != null)
-                _InfoStrip(
-                  returnCountdown(widget.prefs, now)!,
-                  icon: Icons.nights_stay_outlined,
-                  status:
-                      entries.every(
-                        (e) =>
-                            serviceMinutes(
-                              e['last'],
-                              now.hour * 60 + now.minute,
-                            ) <
-                            0,
-                      )
-                      ? _TransitStatus.missed
-                      : _TransitStatus.tight,
-                ),
+              if (widget.section == CommuteSection.schedule && bulletin != null)
+                if (left.isEmpty)
+                  _InfoStrip(
+                    bulletin,
+                    icon: Icons.nights_stay_outlined,
+                    status: _TransitStatus.missed,
+                  )
+                else
+                  Column(
+                    children: [
+                      const Text('距離自訂末班發車'),
+                      Text(
+                        '${left.first} 分',
+                        style: Theme.of(context).textTheme.displayMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                      ),
+                      Text(bulletin, textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                    ],
+                  ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('離線時刻表'),

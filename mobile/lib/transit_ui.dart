@@ -415,6 +415,23 @@ Future<bool> _permissionGuide(
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  if (location)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: CustomPaint(
+                          painter: _LocationExample(Theme.of(ctx).colorScheme),
+                          child: const SizedBox(
+                            height: 156,
+                            child: Align(
+                              alignment: Alignment.bottomRight,
+                              child: Chip(label: Text('定位示意')),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   _PageHero(
                     location ? '允許搭搭虎使用你的位置' : '該出門、該下車時提醒你',
                     location
@@ -422,6 +439,18 @@ Future<bool> _permissionGuide(
                         : '在乘車途中接收到站或轉乘提醒。',
                   ),
                   const SizedBox(height: 12),
+                  if (!location)
+                    Card(
+                      child: ListTile(
+                        leading: const _ModeIcon(Icons.notifications_active),
+                        title: const Text('下一站下車'),
+                        subtitle: const Text('即將抵達下車站，請準備下車。'),
+                        trailing: Text(
+                          '範例',
+                          style: Theme.of(ctx).textTheme.labelMedium,
+                        ),
+                      ),
+                    ),
                   Card(
                     child: Column(
                       children: [

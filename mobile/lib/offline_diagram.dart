@@ -50,12 +50,6 @@ class _OfflinePainter extends CustomPainter {
     final brush = Paint()
       ..color = colors.outlineVariant
       ..strokeWidth = 1;
-    for (double i = 0; i < size.width; i += 32) {
-      canvas.drawLine(Offset(i, 0), Offset(i, size.height), brush);
-    }
-    for (double i = 0; i < size.height; i += 32) {
-      canvas.drawLine(Offset(0, i), Offset(size.width, i), brush);
-    }
     if (pts.isEmpty) {
       canvas.restore();
       return;
@@ -78,6 +72,12 @@ class _OfflinePainter extends CustomPainter {
     final used = <Rect>[];
     void mark(Json p, String label) {
       final at = pos(p);
+      canvas.drawCircle(
+        at,
+        16,
+        brush..color = colors.primary.withValues(alpha: .13),
+      );
+      canvas.drawCircle(at, 10, brush..color = colors.surface);
       canvas.drawCircle(at, 8, brush..color = colors.primary);
       canvas.drawCircle(at, 4, brush..color = colors.surface);
       final t = TextPainter(
@@ -121,8 +121,17 @@ class _OfflinePainter extends CustomPainter {
       final path = _path(l).where(_located).map(pos).toList();
       brush
         ..color = l['mode'] == 'WALK' ? colors.primary : _lineInk(l)
-        ..strokeWidth = 5
+        ..strokeWidth = l['mode'] == 'WALK' ? 4 : 5
         ..strokeCap = StrokeCap.round;
+      if (l['mode'] == 'WALK') {
+        final halo = Paint()
+          ..color = colors.surface
+          ..strokeWidth = 10
+          ..strokeCap = StrokeCap.round;
+        for (int i = 1; i < path.length; i++) {
+          canvas.drawLine(path[i - 1], path[i], halo);
+        }
+      }
       for (int i = 1; i < path.length; i++) {
         final a = path[i - 1], b = path[i];
         if (l['mode'] == 'WALK' && l['footPath'] == null) {
@@ -162,4 +171,60 @@ class _OfflinePainter extends CustomPainter {
   @override
   bool shouldRepaint(_OfflinePainter old) =>
       old.colors != colors || old.legs != legs || old.vehicles != vehicles;
+}
+
+// Onboarding artwork, never used to draw a real route.
+class _LocationExample extends CustomPainter {
+  const _LocationExample(this.colors);
+  final ColorScheme colors;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawColor(colors.surfaceContainerHighest, BlendMode.src);
+    final road = Paint()
+      ..color = colors.surface
+      ..strokeWidth = 6;
+    canvas.save();
+    canvas.rotate(-.22);
+    for (double x = 0; x < size.width + 100; x += 63) {
+      canvas.drawLine(Offset(x, -10), Offset(x, size.height * 2), road);
+    }
+    for (double y = 0; y < size.height + 150; y += 42) {
+      canvas.drawLine(Offset(-80, y), Offset(size.width + 80, y), road);
+    }
+    canvas.restore();
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, 26)
+        ..cubicTo(size.width * .5, 80, size.width * .55, 0, size.width, 17),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 20
+        ..color = Colors.lightBlue.withValues(alpha: .18),
+    );
+    final a = Offset(size.width * .23, size.height * .72),
+        b = Offset(size.width * .73, size.height * .35);
+    canvas.drawLine(a, b, road..strokeWidth = 9);
+    for (double n = 0; n < 1; n += .06) {
+      canvas.drawLine(
+        Offset.lerp(a, b, n)!,
+        Offset.lerp(a, b, n + .028)!,
+        road
+          ..strokeWidth = 3
+          ..color = colors.primary,
+      );
+    }
+    canvas.drawCircle(b, 32, Paint()..color = blue.withValues(alpha: .16));
+    for (final p in [a, b]) {
+      canvas.drawCircle(p, 10, Paint()..color = colors.surface);
+      canvas.drawCircle(
+        p,
+        7,
+        Paint()..color = p == a ? colors.onSurface : blue,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LocationExample old) => colors != old.colors;
 }

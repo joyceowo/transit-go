@@ -17,7 +17,22 @@ class _ServiceNotices extends StatelessWidget {
                   for (final issue in _Disruption.values)
                     Card(
                       child: ListTile(
-                        leading: _ModeIcon(issue.icon),
+                        tileColor:
+                            (issue == _Disruption.offline
+                                    ? _TransitStatus.tight
+                                    : _TransitStatus.missed)
+                                .background(Theme.of(context).brightness),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        leading: Icon(
+                          issue.icon,
+                          color:
+                              (issue == _Disruption.offline
+                                      ? _TransitStatus.tight
+                                      : _TransitStatus.missed)
+                                  .foreground(Theme.of(context).brightness),
+                        ),
                         title: Text(issue.title),
                         subtitle: Text(issue.note),
                         trailing: const Icon(Icons.chevron_right),

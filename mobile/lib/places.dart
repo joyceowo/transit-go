@@ -703,30 +703,63 @@ class _PickMapState extends State<_PickMap> {
 
 Future<String?> _editPlaceName(BuildContext context, Json point) {
   String value = point['label'] == '已選位置' ? '' : point['label'];
-  return showDialog<String>(
+  return showModalBottomSheet<String>(
     context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (context) {
       void save() {
         if (value.trim().isNotEmpty) Navigator.pop(context, value.trim());
       }
 
-      return AlertDialog(
-        title: const Text('編輯地點名稱'),
-        content: TextFormField(
-          initialValue: value,
-          autofocus: true,
-          maxLength: 40,
-          decoration: const InputDecoration(hintText: '例如圖書館'),
-          onChanged: (text) => value = text,
-          onFieldSubmitted: (_) => save(),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            0,
+            20,
+            MediaQuery.viewInsetsOf(context).bottom + 16,
           ),
-          FilledButton(onPressed: save, child: const Text('儲存')),
-        ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('編輯地點名稱', style: Theme.of(context).textTheme.titleLarge),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const _ModeIcon(Icons.place),
+                title: Text(point['label']),
+                subtitle: _located(point)
+                    ? Text(
+                        "${point['lat'].toStringAsFixed(5)}, ${point['lng'].toStringAsFixed(5)}",
+                      )
+                    : null,
+              ),
+              TextFormField(
+                initialValue: value,
+                autofocus: true,
+                maxLength: 40,
+                decoration: const InputDecoration(hintText: '例如圖書館'),
+                onChanged: (text) => value = text,
+                onFieldSubmitted: (_) => save(),
+              ),
+              Row(
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('取消'),
+                  ),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: save,
+                      child: const Text('儲存'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       );
     },
   );

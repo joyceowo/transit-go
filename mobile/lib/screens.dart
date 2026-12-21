@@ -553,6 +553,40 @@ class _CommutePage extends StatelessWidget {
               children: [
                 const _SectionBand('此裝置上的資料'),
                 if (owner.widget.prefs case final SharedPreferences prefs)
+                  Builder(
+                    builder: (ctx) {
+                      final entries = prefs.getKeys().where(
+                        (k) => k.startsWith(_schedulePrefix),
+                      );
+                      final bytes = entries.fold<int>(
+                        0,
+                        (n, k) => n + (prefs.getString(k)?.length ?? 0),
+                      );
+                      return Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              '班表快取 · ${entries.length} 份',
+                              style: Theme.of(ctx).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 8),
+                            LinearProgressIndicator(
+                              minHeight: 8,
+                              borderRadius: BorderRadius.circular(8),
+                              value: (bytes / 1048576).clamp(0.0, 1.0),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '已用 ${(bytes / 1024).toStringAsFixed(1)} KB ／ 1,024 KB',
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                if (owner.widget.prefs case final SharedPreferences prefs)
                   ListTile(
                     leading: const _ModeIcon(Icons.download_done),
                     title: const Text('已下載班表'),
@@ -633,11 +667,17 @@ class _CommutePage extends StatelessWidget {
                       ? [
                           const _SectionBand('常用接力'),
                           if (owner.saved.isEmpty)
-                            const Card(
-                              elevation: 0,
-                              child: Padding(
-                                padding: EdgeInsets.all(16),
-                                child: Text('在路線規劃點選星號，即可儲存常用起訖點。'),
+                            _StatePanel(
+                              icon: Icons.star_outline,
+                              title: '還沒有收藏行程',
+                              detail: '在路線規劃點選星號，即可儲存常用起訖點。',
+                              action: FilledButton.icon(
+                                icon: const Icon(Icons.alt_route),
+                                onPressed: () {
+                                  Navigator.pop(ctx);
+                                  owner.selectTab(0);
+                                },
+                                label: const Text('規劃路線'),
                               ),
                             ),
                           for (final key in owner.saved)
@@ -676,6 +716,30 @@ class _CommutePage extends StatelessWidget {
                                 12,
                               ),
                               children: [
+                                Text(
+                                  '${[60, 75, 90][owner.speed]} 公尺／分',
+                                  style: Theme.of(ctx).textTheme.headlineMedium
+                                      ?.copyWith(
+                                        color: Theme.of(
+                                          ctx,
+                                        ).colorScheme.primary,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                ),
+                                Slider(
+                                  value: owner.speed.toDouble(),
+                                  min: 0,
+                                  max: 2,
+                                  divisions: 2,
+                                  semanticFormatterCallback: (v) =>
+                                      '${[60, 75, 90][v.round()]} 公尺／分',
+                                  onChanged: (v) {
+                                    if (v.round() != owner.speed) {
+                                      owner.chooseSpeed(v.round());
+                                      update(() {});
+                                    }
+                                  },
+                                ),
                                 Wrap(
                                   spacing: 6,
                                   children: [
@@ -696,6 +760,7 @@ class _CommutePage extends StatelessWidget {
                                 ),
                                 Text(
                                   '步行 300 公尺約需 ${(300 / [60, 75, 90][owner.speed]).ceil()} 分鐘，已套用至後續規劃。',
+                                  textAlign: TextAlign.center,
                                 ),
                               ],
                             ),
@@ -916,6 +981,27 @@ void _relayHelp(BuildContext context) {
       title: '公車、臺鐵、捷運\n接成一條路',
       detail: '看每一段的即時到站時間，就知道下一班接不接得上。',
       below: _SectionBand('轉乘之間會看到三種結論'),
+    ),
+    const Card(
+      child: Padding(
+        padding: EdgeInsets.all(16),
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('範例'),
+            Icon(Icons.directions_bus, color: teal),
+            Text('公車'),
+            Icon(Icons.chevron_right),
+            Icon(Icons.train, color: teal),
+            Text('臺鐵'),
+            Icon(Icons.chevron_right),
+            Icon(Icons.subway, color: teal),
+            Text('捷運'),
+          ],
+        ),
+      ),
     ),
     for (final entry in [
       (Icons.check_circle_outline, '接得上', '步行至上車點後，發車前仍有緩衝時間。'),
