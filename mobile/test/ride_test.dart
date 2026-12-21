@@ -190,6 +190,8 @@ void main() {
     await tap('下一站');
     expect(find.text('轉乘通知'), findsOneWidget);
     expect(find.textContaining('預估剩 4 分'), findsOneWidget);
+    expect(find.text('推估時間'), findsOneWidget);
+    expect(find.text('接下來'), findsOneWidget);
     expect(find.textContaining('未啟用系統通知'), findsOneWidget);
     await tap('已下車，前往轉乘');
     await tap('已上車，開始提醒');

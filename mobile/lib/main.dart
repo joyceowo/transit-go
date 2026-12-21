@@ -804,9 +804,9 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
       supportedLocales: const [Locale('zh', 'TW')],
       theme: dark ? _darkTheme : _lightTheme,
       home: Scaffold(
-        appBar: tab == 0 ? null : header(),
+        appBar: tab == 0 || tab == 1 ? null : header(),
         body: SafeArea(
-          top: tab != 0,
+          top: tab != 0 && tab != 1,
           child: switch (tab) {
             4 => KeyedSubtree(
               key: ObjectKey(transitData),
@@ -843,7 +843,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
             3 => _CommutePage(owner: this),
             _ => _Board(
               key: ValueKey((tab, preview, stopRevision)),
-              plannerBar: tab == 0 ? header() : null,
+              plannerBar: header(),
               bus: tab == 1,
               query: preview ? previewQuery : widget.query,
               owner: this,
@@ -1472,67 +1472,10 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         children: [
-          if (nearbyMode == null && !favoritesOnly) ...[
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const _ModeIcon(Icons.place_outlined),
-              title: Text(center?['label'] ?? (locating ? '正在定位…' : '選擇查詢地點')),
-              dense: true,
-              visualDensity: VisualDensity.compact,
-
-              onTap: chooseCenter,
-              trailing: IconButton(
-                tooltip: '重新定位',
-                onPressed: locating ? null : locateBoard,
-                icon: const Icon(Icons.my_location),
-              ),
-            ),
-            if (locationMessage != null) _InfoStrip(locationMessage!),
-            if (center != null)
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButton<int>(
-                      isExpanded: true,
-                      underline: const SizedBox(),
-                      value: radius,
-                      items: [
-                        for (final m in [300, 500, 1000, 2000])
-                          DropdownMenuItem(
-                            value: m,
-                            child: Text(
-                              '直線 $m 公尺內',
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                          ),
-                      ],
-                      onChanged: (v) {
-                        radius = v!;
-                        load();
-                      },
-                    ),
-                  ),
-                  DropdownButton<bool>(
-                    underline: const SizedBox(),
-                    value: fastest,
-                    items: const [
-                      DropdownMenuItem(value: false, child: Text('距離最近')),
-                      DropdownMenuItem(value: true, child: Text('最快到站')),
-                    ],
-                    onChanged: (v) => setState(() => fastest = v!),
-                  ),
-                  IconButton(
-                    tooltip: '查詢其他路線或車站',
-                    icon: const Icon(Icons.search),
-                    onPressed: () => changeBoard(nearbyMode ?? 0),
-                  ),
-                ],
-              ),
-          ],
           Wrap(
             spacing: 6,
             children: [
-              for (final (i, label) in ['附近', '公車', '捷運', '臺鐵', '收藏'].indexed)
+              for (final (i, label) in ['全部', '公車', '捷運', '臺鐵', '收藏'].indexed)
                 if (i > 0 && i < 4 && (center == null || error != null))
                   ActionChip(
                     shape: const StadiumBorder(),
@@ -1560,25 +1503,93 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   ),
             ],
           ),
-          if (nearbyMode != null && !favoritesOnly)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.search),
-                title: Text(center?['label'] ?? '選擇查詢地點'),
-                subtitle: Text('直線 $radius 公尺內 · ${fastest ? "最快到站" : "距離最近"}'),
-                onTap: chooseCenter,
-                trailing: IconButton(
-                  tooltip: '查詢其他路線或車站',
-                  onPressed: () => changeBoard(nearbyMode!),
-                  icon: const Icon(Icons.manage_search),
+          if (!favoritesOnly) ...[
+            if (locationMessage != null) _InfoStrip(locationMessage!),
+            if (stale && data != null)
+              Material(
+                color: _TransitStatus.tight.background(
+                  Theme.of(context).brightness,
+                ),
+                borderRadius: BorderRadius.circular(12),
+                child: ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.cloud_off_outlined),
+                  title: const Text('即時資料延遲'),
+                  subtitle: Text('上次更新 ${_hm(receivedAt)} · 請重新整理'),
+                  trailing: OutlinedButton(
+                    onPressed: load,
+                    child: const Text('重新整理'),
+                  ),
                 ),
               ),
-            ),
+            if (center == null)
+              ListTile(
+                dense: true,
+                leading: const _ModeIcon(Icons.place_outlined),
+                title: Text(locating ? '正在定位…' : '選擇查詢地點'),
+                onTap: chooseCenter,
+                trailing: IconButton(
+                  tooltip: '重新定位',
+                  onPressed: locating ? null : locateBoard,
+                  icon: const Icon(Icons.my_location),
+                ),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: chooseCenter,
+                      icon: const Icon(Icons.place_outlined, size: 16),
+                      label: Text(
+                        '${center!['label']} · ${radius}m',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  PopupMenuButton<int>(
+                    tooltip: '距離與排序',
+                    onSelected: (v) {
+                      if (v == 0) {
+                        setState(() => fastest = !fastest);
+                      } else if (v < 0) {
+                        locateBoard();
+                      } else {
+                        radius = v;
+                        load();
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 0,
+                        child: Text(fastest ? '改為距離最近' : '改為最快到站'),
+                      ),
+                      for (final m in [300, 500, 1000, 2000])
+                        CheckedPopupMenuItem(
+                          value: m,
+                          checked: radius == m,
+                          child: Text('直線 $m 公尺內'),
+                        ),
+                      const PopupMenuItem(value: -1, child: Text('重新定位')),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(fastest ? '最快到站 ▾' : '距離最近 ▾'),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '查詢其他路線或車站',
+                    icon: const Icon(Icons.manage_search),
+                    onPressed: () => changeBoard(nearbyMode ?? 0),
+                  ),
+                ],
+              ),
+          ],
           _SectionBand(
             favoritesOnly
                 ? '收藏站牌'
                 : switch (nearbyMode) {
-                    0 => '公車站牌',
+                    0 => data?['source'] == 'Demo' ? '公車站牌 · 示範資料' : '公車站牌',
                     1 => '捷運與輕軌 · 附近到站',
                     2 => '臺鐵車站',
                     _ => '附近到站',
@@ -1614,13 +1625,14 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
           ] else if (data == null && center != null)
             const LinearProgressIndicator()
           else if (data != null) ...[
-            Text(
-              data?['source'] == 'Demo'
-                  ? '示範資料 · 僅供功能驗證'
-                  : '雙北公車、北捷與臺鐵 · 每 30 秒更新班次',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            if (stale) _InfoStrip('資料延遲 · 上次更新 ${_hm(receivedAt)}，下拉重新整理'),
+            if (nearbyMode != 0 || data?['source'] != 'Demo')
+              Text(
+                data?['source'] == 'Demo'
+                    ? '示範資料 · 僅供功能驗證'
+                    : '雙北公車、北捷與臺鐵 · 每 30 秒更新班次',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+
             if (data?['fallback'] == true)
               const _InfoStrip('僅顯示部分路線或班次，請另查個別看板。'),
             if (rows.isEmpty) const _InfoStrip('附近暫無班次，請擴大範圍或更換地點。'),
@@ -1635,6 +1647,8 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                         horizontal: 12,
                       ),
                       horizontalTitleGap: 10,
+                      dense: true,
+                      minTileHeight: 66,
                       leading: _TransportBadge(r['boardMode']),
                       title: Text(
                         "${r['routeLabel']} · ${r['name'] ?? r['service'] ?? '車站'}",
@@ -1643,7 +1657,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                         "${r['meters']} 公尺 · ${r['directionHint'] ?? "${r['service'] ?? ''} 往 ${r['destination'] ?? '未提供'}"}",
                       ),
                       trailing: Text(
-                        overviewEta(r),
+                        stale ? '—' : overviewEta(r),
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.primary,
                           fontWeight: FontWeight.w800,
@@ -2387,7 +2401,9 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.bus && allBoards) return overviewBoards();
+    if (widget.bus && allBoards) {
+      return Scaffold(appBar: widget.plannerBar, body: overviewBoards());
+    }
     final bus = widget.bus;
     final result = data;
     var rows = (result?[bus ? 'stops' : 'candidates'] as List? ?? [])
@@ -2559,7 +2575,9 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       child: RefreshIndicator(
         onRefresh: load,
         child: ListView(
-          padding: bus ? const EdgeInsets.all(16) : EdgeInsets.zero,
+          padding: bus
+              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+              : EdgeInsets.zero,
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             if (bus) ...[
@@ -2614,39 +2632,18 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     if (value != null) selectBoard(value);
                   },
                 )
-              else if (mode > 0)
+              else if (mode == 1)
                 Card(
-                  color: mode == 2 ? Colors.transparent : null,
-                  margin: mode == 2 ? EdgeInsets.zero : null,
                   child: ListTile(
-                    visualDensity: mode == 2 ? VisualDensity.compact : null,
                     dense: true,
                     leading: _TransportBadge(mode),
                     title: Text(boardName),
-                    subtitle: Text(
-                      mode == 2 && result?['source'] == 'Demo'
-                          ? '$station · 示範資料 · 僅供功能驗證'
-                          : station,
-                    ),
-                    trailing: mode == 2
-                        ? PopupMenuButton<int>(
-                            tooltip: '切換看板',
-                            onSelected: changeBoard,
-                            itemBuilder: (_) => [
-                              for (final (i, name) in [
-                                '附近',
-                                '公車',
-                                '捷運',
-                                '臺鐵',
-                              ].indexed)
-                                PopupMenuItem(value: i - 1, child: Text(name)),
-                            ],
-                          )
-                        : const Icon(Icons.search),
+                    subtitle: Text(station),
+                    trailing: const Icon(Icons.search),
                     onTap: pickBoard,
                   ),
                 )
-              else
+              else if (mode == 0)
                 OutlinedButton.icon(
                   icon: const Icon(Icons.search),
                   label: Text(boardName),
@@ -2847,7 +2844,14 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   pattern = v ?? '';
                 }),
               ),
-            if (mode == 0 || result == null) ...boardTools,
+            if (bus && mode == 0)
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 6,
+                children: boardTools,
+              )
+            else if (result == null)
+              ...boardTools,
             if (bus && mode == 0 && result != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -3054,7 +3058,58 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
         ),
       ),
     );
-    if (bus) return Listener(onPointerDown: (_) => _touch(), child: content);
+    if (bus) {
+      final stationHeader = mode == 2 && !widget.owner.preview;
+      return Scaffold(
+        appBar: stationHeader
+            ? AppBar(
+                leading: IconButton(
+                  tooltip: '回到附近看板',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () => changeBoard(-1),
+                ),
+                titleSpacing: 0,
+                toolbarHeight: 68,
+                title: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  textColor: Colors.white,
+                  onTap: pickBoard,
+                  title: Text(
+                    boardName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    '臺鐵 · $station${result?['source'] == 'Demo' ? ' · 示範資料' : ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                actions: [
+                  IconButton(
+                    tooltip: '選擇車站',
+                    onPressed: pickBoard,
+                    icon: const Icon(Icons.search),
+                  ),
+                  IconButton(
+                    tooltip: '更新',
+                    onPressed: load,
+                    icon: const Icon(Icons.refresh),
+                  ),
+                  PopupMenuButton<int>(
+                    tooltip: '切換看板',
+                    onSelected: changeBoard,
+                    itemBuilder: (_) => [
+                      for (final (i, n) in ['附近', '公車', '捷運', '臺鐵'].indexed)
+                        PopupMenuItem(value: i - 1, child: Text(n)),
+                    ],
+                  ),
+                ],
+              )
+            : widget.plannerBar,
+        body: Listener(onPointerDown: (_) => _touch(), child: content),
+      );
+    }
     final key = pairKey(origin, destination);
     return Scaffold(
       appBar: AppBar(

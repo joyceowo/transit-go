@@ -76,8 +76,13 @@ void main() {
     expect(find.textContaining('25.03000'), findsNothing);
     expect(jsonDecode(prefs.getString('住家')!)['label'], '景安站');
     await tap(t, find.text('我的'));
+    final beforeEdit = prefs.getStringList('pairs')!.single;
+    await tap(t, find.byTooltip('編輯常用地點 · 常用終點'));
+    expect(find.text('建立接力'), findsOneWidget);
     await tap(t, find.byTooltip('編輯常用終點名稱'));
     await t.enterText(find.byType(TextFormField), '公司北門');
+    await tap(t, find.text('儲存'));
+    expect(prefs.getStringList('pairs')!.single, beforeEdit);
     await tap(t, find.text('儲存'));
     final updated = prefs.getStringList('pairs')!.single;
     expect(readPair(updated).last, place('公司北門', 25.03, 121.56));

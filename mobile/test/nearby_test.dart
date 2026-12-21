@@ -53,6 +53,12 @@ void main() {
     await t.pumpAndSettle();
     expect(bodies.length, 2);
     expect(fixes, 1);
+    await t.tap(find.byTooltip('距離與排序'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('改為最快到站'));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(far).dy, lessThan(t.getTopLeft(near).dy));
+    expect(fixes, 1);
     await t.tap(near);
     await t.pumpAndSettle();
     expect(calls.last, 'bus/Taipei/647');

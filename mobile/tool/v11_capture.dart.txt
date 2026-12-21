@@ -683,7 +683,7 @@ Future<void> show(int n) async {
     return;
   }
   if (k == 85) {
-    _editPlaceName(ctx, owner.destination, other: owner.origin);
+    _commutePlaces(ctx, owner);
     return;
   }
   if (k == 86 || k == 87) {

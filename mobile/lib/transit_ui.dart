@@ -476,7 +476,7 @@ Future<bool> _permissionGuide(
         MaterialPageRoute(
           builder: (ctx) => Scaffold(
             appBar: AppBar(
-              title: location ? const Text('定位授權') : null,
+              automaticallyImplyLeading: !location,
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
@@ -489,26 +489,31 @@ Future<bool> _permissionGuide(
             ),
             body: SafeArea(
               child: ListView(
-                padding: location ? const EdgeInsets.all(16) : EdgeInsets.zero,
+                padding: EdgeInsets.zero,
                 children: [
-                  if (location)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: CustomPaint(
-                          painter: _LocationExample(Theme.of(ctx).colorScheme),
-                          child: const SizedBox(
-                            height: 156,
-                            child: Align(
-                              alignment: Alignment.bottomRight,
-                              child: Chip(label: Text('定位示意')),
-                            ),
-                          ),
+                  if (location) ...[
+                    CustomPaint(
+                      painter: _LocationExample(Theme.of(ctx).colorScheme),
+                      child: SizedBox(
+                        height: MediaQuery.sizeOf(ctx).height * .40,
+                        width: double.infinity,
+                        child: const Align(
+                          alignment: Alignment.bottomRight,
+                          child: Chip(label: Text('定位示意')),
                         ),
                       ),
                     ),
-                  if (!location)
+                    const _SheetGrip(),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Text(
+                        '允許搭搭虎使用你的位置',
+                        style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ] else
                     Container(
                       padding: const EdgeInsets.all(16),
                       color: Theme.of(ctx).appBarTheme.backgroundColor,
@@ -529,15 +534,8 @@ Future<bool> _permissionGuide(
                           ),
                         ],
                       ),
-                    )
-                  else
-                    _PageHero(
-                      '允許搭搭虎使用你的位置',
-                      '開啟即時看板時取得一次位置，將座標傳給交通服務查詢附近班次。看板不在背景追蹤位置。',
                     ),
-                  if (location)
-                    const SizedBox(height: 12)
-                  else
+                  if (!location)
                     Material(
                       color: Theme.of(ctx).appBarTheme.backgroundColor,
                       child: Card(
@@ -563,21 +561,33 @@ Future<bool> _permissionGuide(
                     else
                       const _InfoStrip('釘選行程時可設定出門、下車與轉乘提醒。'),
                   ] else
-                    const Card(
-                      child: Column(
-                        children: [
-                          ListTile(
-                            leading: _ModeIcon(Icons.my_location),
-                            title: Text('找出目前的上車位置'),
-                            subtitle: Text('定位後可在地圖確認，再設為起點或終點。'),
-                          ),
-                          Divider(height: 1),
-                          ListTile(
-                            leading: _ModeIcon(Icons.search),
-                            title: Text('手動搜尋地點'),
-                            subtitle: Text('也可以輸入地址、選擇車站或在地圖上選點。'),
-                          ),
-                        ],
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(10, 8, 10, 0),
+                      child: Card(
+                        child: Column(
+                          children: [
+                            ListTile(
+                              dense: true,
+                              leading: _ModeIcon(Icons.my_location),
+                              title: Text('找出最近的站牌與車站'),
+                              subtitle: Text('可用目前位置查詢附近班次'),
+                            ),
+                            Divider(height: 1),
+                            ListTile(
+                              dense: true,
+                              leading: _ModeIcon(Icons.search),
+                              title: Text('手動搜尋地點'),
+                              subtitle: Text('也可輸入地址、選擇車站或地圖選點'),
+                            ),
+                            Divider(height: 1),
+                            ListTile(
+                              dense: true,
+                              leading: _ModeIcon(Icons.location_on_outlined),
+                              title: Text('只在查詢時取得位置'),
+                              subtitle: Text('座標會傳給交通服務，看板不在背景追蹤位置。'),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   const _PrivacyTile(),

@@ -734,123 +734,209 @@ class _PickMapState extends State<_PickMap> {
   }
 }
 
-Future<String?> _editPlaceName(
-  BuildContext context,
-  Json point, {
-  Json? other,
-}) {
+Future<String?> _editPlaceName(BuildContext context, Json point) {
   String value = point['label'] == '已選位置' ? '' : point['label'];
   return showModalBottomSheet<String>(
     context: context,
-    showDragHandle: other == null,
-    clipBehavior: Clip.antiAlias,
+    showDragHandle: true,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (context) {
+    builder: (ctx) {
       void save() {
-        if (value.trim().isNotEmpty) Navigator.pop(context, value.trim());
+        if (value.trim().isNotEmpty) Navigator.pop(ctx, value.trim());
       }
 
       return SafeArea(
         child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
-            other == null ? 20 : 0,
+            16,
             0,
-            other == null ? 20 : 0,
-            MediaQuery.viewInsetsOf(context).bottom + 16,
+            16,
+            MediaQuery.viewInsetsOf(ctx).bottom + 16,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (other != null)
-                Material(
-                  color: Theme.of(context).appBarTheme.backgroundColor,
-                  child: ListTile(
-                    textColor: Colors.white,
-                    title: const Text('常用地點'),
-                    subtitle: const Text('設定起點與終點'),
-                    trailing: TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text(
-                        '關閉',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                    ),
-                  ),
-                )
-              else
-                const _SectionBand('常用地點'),
-              if (other != null && _located(other) && _located(point))
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: SizedBox(
-                    height: MediaQuery.sizeOf(context).height * .29,
-                    child: _OfflineDiagram([
-                      <String, dynamic>{
-                        'mode': 'WALK',
-                        'waypoints': <Json>[
-                          {...other, 'name': other['label']},
-                          {...point, 'name': point['label']},
-                        ],
-                      },
-                    ]),
-                  ),
-                ),
-              if (other != null)
-                Card(
-                  child: ListTile(
-                    leading: const _ModeIcon(Icons.flag_outlined),
-                    title: Text(other['label']),
-                    subtitle: const Text('行程另一端'),
-                  ),
-                ),
-              Card(
-                child: ListTile(
-                  leading: const _ModeIcon(Icons.place),
-                  title: Text(point['label']),
-                  subtitle: _located(point)
-                      ? Text(
-                          "${point['lat'].toStringAsFixed(5)}, ${point['lng'].toStringAsFixed(5)}",
-                        )
-                      : null,
-                ),
+              const _SectionBand('編輯地點名稱'),
+              TextFormField(
+                initialValue: value,
+                autofocus: true,
+                maxLength: 40,
+                decoration: const InputDecoration(hintText: '例如圖書館'),
+                onChanged: (v) => value = v,
+                onFieldSubmitted: (_) => save(),
               ),
-              if (other != null && _located(other) && _located(point))
-                _InfoStrip(
-                  '兩地直線距離約 ${Geolocator.distanceBetween(other['lat'], other['lng'], point['lat'], point['lng']).round()} 公尺 · 更名不會變更位置',
-                  icon: Icons.alt_route,
-                ),
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: TextFormField(
-                  initialValue: value,
-                  autofocus: other == null,
-                  maxLength: 40,
-                  decoration: const InputDecoration(hintText: '例如圖書館'),
-                  onChanged: (text) => value = text,
-                  onFieldSubmitted: (_) => save(),
-                ),
-              ),
-              Row(
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('取消'),
-                  ),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: save,
-                      child: const Text('儲存'),
-                    ),
-                  ),
-                ],
-              ),
+              FilledButton(onPressed: save, child: const Text('儲存')),
             ],
           ),
         ),
       );
     },
   );
+}
+
+Future<void> _commutePlaces(BuildContext context, _GreenWayState owner) async {
+  final draft = Map<String, Json>.of(owner.shortcuts);
+  final plan = await showModalBottomSheet<bool>(
+    context: context,
+    clipBehavior: Clip.antiAlias,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, update) {
+        final start = draft['住家'], end = draft['公司'];
+        final ready = _hasRelayRoute(draft);
+        final located =
+            ready &&
+            start != null &&
+            end != null &&
+            _located(start) &&
+            _located(end);
+        Future<void> change(String key, {bool rename = false}) async {
+          final current =
+              draft[key] ?? (key == '住家' ? owner.origin : owner.destination);
+          if (rename) {
+            final label = await _editPlaceName(ctx, current);
+            if (ctx.mounted && label != null) {
+              update(() => draft[key] = {...current, 'label': label});
+            }
+          } else {
+            final place = await _pickPlace(
+              ctx,
+              owner,
+              '設定${_endpointLabel(key)}',
+              current,
+            );
+            if (ctx.mounted && place != null) update(() => draft[key] = place);
+          }
+        }
+
+        return FractionallySizedBox(
+          heightFactor: .84,
+          child: Scaffold(
+            appBar: AppBar(
+              automaticallyImplyLeading: false,
+              title: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('常用地點'),
+                  Text('設定起點與終點', style: TextStyle(fontSize: 12)),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text(
+                    '關閉',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+            body: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                if (located)
+                  SizedBox(
+                    height: MediaQuery.sizeOf(ctx).height * .28,
+                    child: _OfflineDiagram([
+                      {
+                        'mode': 'WALK',
+                        'waypoints': <Json>[
+                          {...start, 'name': start['label']},
+                          {...end, 'name': end['label']},
+                        ],
+                      },
+                    ]),
+                  ),
+                Card(
+                  margin: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Column(
+                    children: [
+                      for (final key in ['住家', '公司']) ...[
+                        if (key == '公司') const Divider(height: 1),
+                        ListTile(
+                          leading: _ModeIcon(
+                            key == '住家'
+                                ? Icons.home_outlined
+                                : Icons.business_outlined,
+                          ),
+                          title: Text(draft[key]?['label'] ?? '選擇地點'),
+                          subtitle: Text(_endpointLabel(key)),
+                          onTap: () => change(key),
+                          trailing: Wrap(
+                            children: [
+                              if (draft[key] != null)
+                                IconButton(
+                                  tooltip: '編輯${_endpointLabel(key)}名稱',
+                                  icon: const Icon(Icons.edit_outlined),
+                                  onPressed: () => change(key, rename: true),
+                                ),
+                              IconButton(
+                                tooltip: '變更${_endpointLabel(key)}',
+                                icon: const Icon(Icons.place_outlined),
+                                onPressed: () => change(key),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (located)
+                  _InfoStrip(
+                    '兩地直線距離約 ${Geolocator.distanceBetween(start['lat'], start['lng'], end['lat'], end['lng']).round()} 公尺 · 建立接力後查詢可用班次',
+                    icon: Icons.alt_route,
+                  )
+                else if (!ready)
+                  const _InfoStrip('請選擇不同的起點與終點。'),
+                if (owner.widget.prefs?.getInt('workTime') case final goal?)
+                  ListTile(
+                    leading: const _ModeIcon(Icons.schedule),
+                    title: const Text('目標抵達時間'),
+                    trailing: Text(_clockText(goal)),
+                  ),
+              ],
+            ),
+            bottomNavigationBar: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('儲存'),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: ready
+                            ? () => Navigator.pop(ctx, true)
+                            : null,
+                        icon: const Icon(Icons.push_pin_outlined),
+                        label: const Text('建立接力'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+  if (plan == null || !owner.mounted) return;
+  for (final entry in draft.entries) {
+    if (owner.shortcuts[entry.key] != entry.value) {
+      owner.shortcut(entry.key, entry.value);
+    }
+  }
+  if (plan) {
+    owner.selectRelayDirection(false);
+    owner.selectTab(4);
+  }
 }
 
 String _endpointLabel(String key) => key == '住家' ? '常用起點' : '常用終點';
@@ -892,19 +978,9 @@ class _ShortcutSettings extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      tooltip: '編輯${_endpointLabel(name)}名稱',
+                      tooltip: '編輯常用地點 · ${_endpointLabel(name)}',
                       icon: const Icon(Icons.edit_outlined),
-                      onPressed: () async {
-                        final point = owner.shortcuts[name]!;
-                        final label = await _editPlaceName(
-                          context,
-                          point,
-                          other: owner.shortcuts[name == '住家' ? '公司' : '住家'],
-                        );
-                        if (context.mounted && label != null) {
-                          owner.shortcut(name, {...point, 'label': label});
-                        }
-                      },
+                      onPressed: () => _commutePlaces(context, owner),
                     ),
                     IconButton(
                       tooltip: '前往${owner.shortcuts[name]!['label']}',

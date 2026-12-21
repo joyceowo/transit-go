@@ -180,30 +180,54 @@ class _LocationExample extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
-    canvas.drawColor(colors.surfaceContainerHighest, BlendMode.src);
+    canvas.drawColor(
+      colors.brightness == Brightness.dark
+          ? colors.surfaceContainerHighest
+          : const Color(0xffdfe9ec),
+      BlendMode.src,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          size.width * .78,
+          size.height * .4,
+          size.width * .16,
+          size.height * .22,
+        ),
+        const Radius.circular(6),
+      ),
+      Paint()..color = green.withAlpha(42),
+    );
     final road = Paint()
       ..color = colors.surface
       ..strokeWidth = 6;
     canvas.save();
-    canvas.rotate(-.22);
-    for (double x = 0; x < size.width + 100; x += 63) {
+    canvas.rotate(-.15);
+    for (double x = 0; x < size.width + 100; x += 87) {
       canvas.drawLine(Offset(x, -10), Offset(x, size.height * 2), road);
     }
-    for (double y = 0; y < size.height + 150; y += 42) {
+    for (double y = 0; y < size.height + 150; y += 75) {
       canvas.drawLine(Offset(-80, y), Offset(size.width + 80, y), road);
     }
     canvas.restore();
     canvas.drawPath(
       Path()
-        ..moveTo(0, 26)
-        ..cubicTo(size.width * .5, 80, size.width * .55, 0, size.width, 17),
+        ..moveTo(0, size.height * .30)
+        ..cubicTo(
+          size.width * .55,
+          size.height * .42,
+          size.width * .54,
+          size.height * .05,
+          size.width,
+          size.height * .07,
+        ),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 20
+        ..strokeWidth = 34
         ..color = Colors.lightBlue.withValues(alpha: .18),
     );
-    final a = Offset(size.width * .23, size.height * .72),
-        b = Offset(size.width * .73, size.height * .35);
+    final a = Offset(size.width * .34, size.height * .76),
+        b = Offset(size.width * .53, size.height * .53);
     canvas.drawLine(a, b, road..strokeWidth = 9);
     for (double n = 0; n < 1; n += .06) {
       canvas.drawLine(
