@@ -54,6 +54,8 @@ void main() {
     expect(find.text('此方向暫無有效車輛定位'), findsOneWidget);
     await t.tap(find.byTooltip('返回'));
     await t.pumpAndSettle();
+    await t.tap(find.byTooltip('切換看板'));
+    await t.pumpAndSettle();
     await tap('捷運');
     await tap('月臺與車廂擁擠度');
     expect(path, 'rail/TRTC/ALL/crowding');

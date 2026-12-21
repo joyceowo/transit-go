@@ -192,7 +192,11 @@ Future<bool> _pinSheet(
                     fontWeight: FontWeight.bold,
                   ),
                   decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.business, size: 19),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 16,
+                    ),
                     counterText: '',
                     fillColor: Theme.of(ctx).scaffoldBackgroundColor,
                     enabledBorder: OutlineInputBorder(
@@ -202,8 +206,9 @@ Future<bool> _pinSheet(
                   ),
                   onChanged: (v) => update(() => name = v.trim()),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 8),
                 ListTile(
+                  dense: true,
                   contentPadding: EdgeInsets.zero,
                   title: const Text('目標抵達時間'),
                   subtitle: Text(

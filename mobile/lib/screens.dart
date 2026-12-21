@@ -43,9 +43,10 @@ class JourneyCard extends StatelessWidget {
     required this.stale,
     required this.onDetails,
     this.preferLifts = false,
+    this.timetableOnly = false,
   });
   final Json row;
-  final bool stale, preferLifts;
+  final bool stale, preferLifts, timetableOnly;
   final VoidCallback onDetails;
   @override
   Widget build(BuildContext context) {
@@ -63,6 +64,13 @@ class JourneyCard extends StatelessWidget {
         : (departure.difference(appNow()).inSeconds / 60).ceil();
     final scheduled = _time(row['departure']) != null;
     final buffer = first != null && scheduled ? plan.margin(0) : null;
+    final showTimetable =
+        timetableOnly &&
+        first != null &&
+        plan.rides.every(
+          (ride) =>
+              _time(ride['depart']) != null && _time(ride['arrive']) != null,
+        );
     final summary = "${taipei(row['departure'])} → ${taipei(row['arrival'])}";
     return Card(
       elevation: 0,
@@ -75,52 +83,137 @@ class JourneyCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Wrap(
-                spacing: 12,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    summary,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
+              if (!showTimetable) ...[
+                Wrap(
+                  spacing: 12,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      summary,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
-                  ),
-                  Text(
-                    "${row['totalDurationMinutes']} 分鐘",
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  for (final leg in legs.where(_rideLeg))
-                    Container(
-                      decoration: BoxDecoration(
-                        color: leg['mode'] == 'BUS'
-                            ? const Color(0xff3f565c)
-                            : _lineInk(leg),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      child: Text(
-                        _service(leg),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                    Text(
+                      "${row['totalDurationMinutes']} 分鐘",
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final leg in legs.where(_rideLeg))
+                      Container(
+                        decoration: BoxDecoration(
+                          color: leg['mode'] == 'BUS'
+                              ? const Color(0xff3f565c)
+                              : _lineInk(leg),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          _service(leg),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
+                  ],
+                ),
+              ],
+              if (showTimetable) ...[
+                for (final ride in plan.rides) ...[
+                  Row(
+                    children: [
+                      Icon(
+                        ride['mode'] == 'BUS'
+                            ? Icons.directions_bus_outlined
+                            : Icons.train_outlined,
+                        color: theme.colorScheme.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _service(ride),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const Text('表定'),
+                    ],
+                  ),
+                  const Divider(height: 24),
+                  if ((_time(ride['depart']), _time(ride['arrive'])) case (
+                    final start?,
+                    final end?,
+                  ) when !end.isBefore(start))
+                    Row(
+                      children: [
+                        for (final item in [
+                          ('出發', _hm(start)),
+                          ('抵達', _hm(end)),
+                          ('車程', '${end.difference(start).inMinutes} 分'),
+                        ])
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(item.$1),
+                                Text(
+                                  item.$2,
+                                  style: const TextStyle(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w800,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  const Divider(height: 24),
+                  for (final start in [true, false])
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        start ? Icons.radio_button_off : Icons.trip_origin,
+                      ),
+                      title: Text(
+                        (start ? ride['from'] : ride['to']) ??
+                            (start
+                                ? _points(ride).firstOrNull
+                                : _points(ride).lastOrNull)?['name'] ??
+                            (start ? '上車站' : '下車站'),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      subtitle: Text(start ? '上車' : '下車'),
                     ),
                 ],
-              ),
-              const SizedBox(height: 8),
-              if (buffer != null && !stale)
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.tonal(
+                    onPressed: onDetails,
+                    child: const Text('查看行程詳情'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ] else if (buffer != null && !stale)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Wrap(
@@ -315,18 +408,73 @@ class _NetworkPageState extends State<NetworkPage> {
           i,
         ).replaceAll('臺', '台').contains(busQuery.replaceAll('臺', '台')),
       );
+  final mapKey = GlobalKey<_NetworkMapState>();
+  Future<void> searchStation() async {
+    if (section != 0 && section != 3) {
+      setState(() => section = 0);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    await mapKey.currentState?.search();
+  }
+
+  void tools() async {
+    final action = await showModalBottomSheet<VoidCallback>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) {
+        Widget item(String label, VoidCallback open) => ListTile(
+          title: Text(label),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.pop(ctx, open),
+        );
+        return SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              item(
+                '各線完整站序',
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => _RailAtlas(widget)),
+                ),
+              ),
+              item(
+                '整合路網 · 捷運、輕軌與公車',
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => RegionalNetwork(
+                      query: widget.directories?.query,
+                      plan: plan,
+                      openOfficial: widget.openRegionalOfficial,
+                    ),
+                  ),
+                ),
+              ),
+              item(
+                '捷運選站與無障礙改道',
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const MetroPlanner()),
+                ),
+              ),
+              if (widget.openOfficial != null)
+                item('官方班表與票價', () => widget.openOfficial!(context)),
+            ],
+          ),
+        );
+      },
+    );
+    if (mounted) action?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final sections = SegmentedButton<int>(
-      showSelectedIcon: false,
-      selected: {section},
-      segments: const [
-        ButtonSegment(value: 0, label: Text('路網圖')),
-        ButtonSegment(value: 1, label: Text('公車')),
-        ButtonSegment(value: 2, label: Text('軌道')),
-        ButtonSegment(value: 3, label: Text('票價')),
-      ],
-      onSelectionChanged: (v) => setState(() => section = v.first),
+    final sections = _SelectionBar(
+      const ['路網圖', '公車', '軌道', '票價'],
+      section,
+      (i) => setState(() => section = i),
+      inset: true,
     );
     final directories = widget.directories;
     final openBusRoute = widget.openBusRoute;
@@ -359,54 +507,17 @@ class _NetworkPageState extends State<NetworkPage> {
       return SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: sections,
+            ColoredBox(
+              color: Theme.of(context).colorScheme.surface,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                child: sections,
+              ),
             ),
             if (section == 2)
               Expanded(child: _RailAtlas(widget))
             else
-              Expanded(child: _NetworkMap(widget, section == 3)),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  if (section == 0)
-                    TextButton(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => _RailAtlas(widget)),
-                      ),
-                      child: const Text('各線完整站序'),
-                    ),
-                  TextButton(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => RegionalNetwork(
-                          query: widget.directories?.query,
-                          plan: plan,
-                          openOfficial: widget.openRegionalOfficial,
-                        ),
-                      ),
-                    ),
-                    child: const Text('整合路網 · 捷運、輕軌與公車'),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const MetroPlanner()),
-                    ),
-                    child: const Text('捷運選站與無障礙改道'),
-                  ),
-                  if (widget.openOfficial != null)
-                    TextButton(
-                      onPressed: () => widget.openOfficial!(context),
-                      child: const Text('官方班表與票價'),
-                    ),
-                ],
-              ),
-            ),
+              Expanded(child: _NetworkMap(widget, section == 3, key: mapKey)),
           ],
         ),
       );
@@ -543,7 +654,14 @@ Future<int?> _chooseSpeed(BuildContext context, int current) {
                   color: theme.appBarTheme.backgroundColor ?? teal,
                   child: ListTile(
                     textColor: Colors.white,
-                    title: const Text('步行速度'),
+                    title: const Text(
+                      '步行速度',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
                     subtitle: const Text('用於計算轉乘與步行時間'),
                     trailing: TextButton(
                       style: TextButton.styleFrom(
@@ -555,7 +673,10 @@ Future<int?> _chooseSpeed(BuildContext context, int current) {
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text('每分鐘'),
+                const Text(
+                  '每分鐘',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
                 Text.rich(
                   TextSpan(
                     style: TextStyle(
@@ -638,15 +759,22 @@ Future<int?> _chooseSpeed(BuildContext context, int current) {
                           ),
                         ),
                       ),
-                      const _SectionBand('對步行時間的影響'),
+                      const _SectionBand('對轉乘時間的影響'),
                       Card(
                         child: Column(
                           children: [
-                            for (final meters in [150, 300, 600])
+                            for (final meters in [210, 260, 600])
                               ListTile(
                                 dense: true,
                                 leading: const Icon(Icons.directions_walk),
                                 title: Text('步行 $meters 公尺'),
+                                subtitle: Text(
+                                  meters == 210
+                                      ? '第 1 → 2 段 · 站內轉乘範例'
+                                      : meters == 260
+                                      ? '第 2 → 3 段 · 月臺轉乘範例'
+                                      : '較長步行路段範例',
+                                ),
                                 trailing: Text(
                                   '約 ${(meters / speed).ceil()} 分鐘',
                                 ),
@@ -922,7 +1050,7 @@ class _CommutePage extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                '班表快取 · ${entries.length} 份',
+                                '已使用 ${(bytes / 1024).toStringAsFixed(1)} KB',
                                 style: Theme.of(ctx).textTheme.titleMedium,
                               ),
                               const SizedBox(height: 8),
@@ -932,9 +1060,7 @@ class _CommutePage extends StatelessWidget {
                                 value: (bytes / 1048576).clamp(0.0, 1.0),
                               ),
                               const SizedBox(height: 6),
-                              Text(
-                                '已用 ${(bytes / 1024).toStringAsFixed(1)} KB ／ 1,024 KB',
-                              ),
+                              Text('班表快取 · ${entries.length} 份 ／ 1,024 KB'),
                             ],
                           ),
                         ),
@@ -1011,8 +1137,15 @@ class _CommutePage extends StatelessWidget {
           builder: (ctx, update) {
             return Scaffold(
               appBar: AppBar(
-                toolbarHeight: favorites ? null : 70,
-                title: Text(title),
+                toolbarHeight: favorites ? null : 72,
+                titleSpacing: 0,
+                title: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
               body: SafeArea(
                 child: ListView(
@@ -1458,7 +1591,9 @@ void _relayHelp(BuildContext context) {
     MaterialPageRoute(
       builder: (ctx) => Scaffold(
         appBar: AppBar(
-          title: const Text('搭搭虎'),
+          toolbarHeight: 68,
+          titleSpacing: 0,
+          title: const _RelayBrand(configured: false, location: null),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
@@ -1495,8 +1630,36 @@ void _relayHelp(BuildContext context) {
                         radius: 15,
                         child: Text('1'),
                       ),
-                      title: Text('公車 · 上車站'),
-                      subtitle: Text('範例 · 步行 2 分鐘'),
+                      title: Text('公車 123　往汐止火車站'),
+                      minVerticalPadding: 12,
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('汐止區公所　步行 2 分鐘'),
+                          SizedBox(height: 6),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Color(0xffdff2e5),
+                              borderRadius: BorderRadius.all(
+                                Radius.circular(6),
+                              ),
+                            ),
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              child: Text(
+                                '✓ 接得上 · 緩衝 3 分',
+                                style: TextStyle(
+                                  color: Color(0xff136738),
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                       trailing: Text(
                         '3 分',
                         style: TextStyle(
@@ -1513,8 +1676,9 @@ void _relayHelp(BuildContext context) {
                         radius: 15,
                         child: Text('2'),
                       ),
-                      title: Text('臺鐵 · 轉乘站'),
-                      subtitle: Text('範例 · 下車後步行至月臺'),
+                      title: Text('區間車 1142　往樹林'),
+                      minVerticalPadding: 18,
+                      subtitle: Text('汐止車站　範例'),
                       trailing: Text(
                         '08:31',
                         style: TextStyle(
@@ -1556,17 +1720,64 @@ void _relayHelp(BuildContext context) {
                           '前段延誤或走不到時，回規劃頁查詢其他班次。',
                         ),
                       ]) ...[
-                        _InfoStrip(
-                          label,
-                          status: status,
-                          icon: switch (status) {
-                            _TransitStatus.ready => Icons.check,
-                            _TransitStatus.tight => Icons.directions_walk,
-                            _ => Icons.close,
-                          },
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(7),
+                              color: status.background(
+                                Theme.of(ctx).brightness,
+                              ),
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  switch (status) {
+                                    _TransitStatus.ready => Icons.check,
+                                    _TransitStatus.tight =>
+                                      Icons.directions_walk,
+                                    _ => Icons.close,
+                                  },
+                                  size: 16,
+                                  color: status.foreground(
+                                    Theme.of(ctx).brightness,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    label,
+                                    style: TextStyle(
+                                      color: status.foreground(
+                                        Theme.of(ctx).brightness,
+                                      ),
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    ' · $buffer',
+                                    style: TextStyle(
+                                      color: status.foreground(
+                                        Theme.of(ctx).brightness,
+                                      ),
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        Text('$buffer · $detail'),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 5),
+                        Text(detail),
+                        const SizedBox(height: 12),
                       ],
                     ],
                   ),

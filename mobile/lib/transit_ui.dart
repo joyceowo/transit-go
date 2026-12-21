@@ -273,7 +273,7 @@ class _RideClockCard extends StatelessWidget {
                     ? _TransitStatus.tight.foreground(colors.brightness)
                     : colors.primary,
                 fontWeight: FontWeight.w900,
-                fontSize: urgent ? 50 : 44,
+                fontSize: urgent ? 56 : 52,
                 height: 1.18,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -469,7 +469,7 @@ class _ReminderDefaults extends StatelessWidget {
               dense: true,
               secondary: _ModeIcon(icon),
               title: Text(title),
-              subtitle: id == 'missed' ? null : Text(description),
+              subtitle: Text(description),
               value: prefs.getBool(_reminderKeys[id]!) ?? (id != 'missed'),
               onChanged: (v) {
                 prefs.setBool(_reminderKeys[id]!, v);
@@ -500,7 +500,8 @@ Future<bool> _permissionGuide(
         MaterialPageRoute(
           builder: (ctx) => Scaffold(
             appBar: AppBar(
-              automaticallyImplyLeading: !location,
+              automaticallyImplyLeading: location,
+              toolbarHeight: location ? 72 : 56,
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
@@ -519,7 +520,7 @@ Future<bool> _permissionGuide(
                     CustomPaint(
                       painter: _LocationExample(Theme.of(ctx).colorScheme),
                       child: SizedBox(
-                        height: MediaQuery.sizeOf(ctx).height * .405,
+                        height: MediaQuery.sizeOf(ctx).height * .40,
                         width: double.infinity,
                         child: const Align(
                           alignment: Alignment.bottomRight,
@@ -566,8 +567,8 @@ Future<bool> _permissionGuide(
                         margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
                         child: const ListTile(
                           leading: _ModeIcon(Icons.notifications_active),
-                          title: Text('下一站下車'),
-                          subtitle: Text('即將抵達下車站，請準備下車。'),
+                          title: Text('下一站下車 · 汐止火車站'),
+                          subtitle: Text('轉乘區間車 1142 · 08:31 發車'),
                           trailing: Text(
                             '範例',
                             style: TextStyle(

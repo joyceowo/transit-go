@@ -119,6 +119,8 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    await t.tap(find.byTooltip('路網工具'));
+    await t.pumpAndSettle();
     await tap(find.text('整合路網 · 捷運、輕軌與公車'));
     await tap(find.text('安坑輕軌'));
     await tap(find.byTooltip('交換起迄站'));
@@ -197,6 +199,8 @@ void main() {
         expect(t.takeException(), isNull, reason: tab);
       }
       await t.tap(find.text('路線'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('路網工具'));
       await t.pumpAndSettle();
       final entry = find.text('整合路網 · 捷運、輕軌與公車');
       await t.ensureVisible(entry);

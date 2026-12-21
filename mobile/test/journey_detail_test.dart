@@ -77,7 +77,7 @@ void main() {
     await open(t, prefs, previewQuery, '捷運示範線');
     await tap(t, find.text('其他路線'));
     expect(find.text('選擇路線'), findsWidgets);
-    await tap(t, find.text('分享抵達時間'));
+    await tap(t, find.byTooltip('分享抵達時間'));
     expect(find.byType(SelectableText), findsOneWidget);
     final text = t.widget<SelectableText>(find.byType(SelectableText)).data!;
     expect(text, contains('預計'));

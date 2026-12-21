@@ -1142,7 +1142,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                 ),
               ],
             ),
-            const Divider(color: Colors.white30, height: 14),
+            const Divider(color: Colors.white30, height: 22),
             Text(
               atEnd
                   ? (estimated ? '預估已到站 · 請確認站名' : '已到下車站 · 請確認站名')
@@ -1169,8 +1169,9 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
               if (!imminent && stops.length > 2)
                 Text("下一站 · ${_name(stops[index + 1], '未提供站名')}"),
               const SizedBox(height: 8),
+              const Divider(color: Colors.white30, height: 14),
               Wrap(
-                spacing: 16,
+                spacing: 32,
                 runSpacing: 4,
                 children: [
                   if (stops.length > 2)
@@ -1542,6 +1543,8 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
             (!banner || missedConnection || transferError != null)
         ? transferWidgets(next)
         : const <Widget>[];
+    final showMissedStops =
+        onboard && missedConnection && !alert && !atEnd && stops.length > 2;
     final skipInfo = compact || (!alert && onboard && missedConnection) ? 1 : 0;
     final urgentTransfer =
         !onboard &&
@@ -1570,6 +1573,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     ]);
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: alert ? 56 : 72,
         titleSpacing: 0,
         titleTextStyle: theme.textTheme.titleLarge?.copyWith(
           color: Colors.white,
@@ -1694,11 +1698,21 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                         : theme.colorScheme.surface,
                     child: ListTile(
                       dense: !banner,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: banner ? 6 : 0,
+                      ),
                       visualDensity: banner ? null : VisualDensity.standard,
                       leading: banner
                           ? const _ModeIcon(Icons.notifications_active_outlined)
                           : const Icon(Icons.notifications_active_outlined),
-                      title: Text(title),
+                      title: Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                       isThreeLine: banner,
                       subtitle: Text(
                         imminent
@@ -1720,7 +1734,10 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                 key: ValueKey((part, onboard, walking, done)),
                 padding: const EdgeInsets.all(14),
                 children: [
-                  if (!done && rides.length > 1 && !alert)
+                  if (!done &&
+                      rides.length > 1 &&
+                      !alert &&
+                      (!onboard || missedConnection))
                     _LegProgress(
                       rides.length,
                       missedConnection && onboard ? part + 1 : part,
@@ -1761,10 +1778,8 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       missedConnection &&
                       transferInfo.isNotEmpty)
                     transferInfo.first,
-                  if (widget.demo && !done && !alert)
-                    _InfoStrip(
-                      onboard && !atEnd ? '示範行程 · 可按下一站體驗提醒' : '示範行程 · 不可用於搭乘',
-                    ),
+                  if (widget.demo && !done && !alert && !onboard)
+                    const _InfoStrip('示範行程 · 不可用於搭乘'),
                   if (done) ...[
                     if ((lateness ?? 0) > 0) ...[
                       _StatePanel(
@@ -1934,7 +1949,13 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                         child: ListTile(
                           dense: true,
                           leading: const _ModeIcon(Icons.notifications_none),
-                          title: const Text('前一站提醒'),
+                          title: const Text(
+                            '前一站提醒',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                           subtitle: Text(
                             '${widget.demo ? "示範行程 · " : ""}${notifications ? "已啟用系統通知" : "未啟用系統通知 · 請保留此頁查看提醒"}',
                           ),
@@ -1968,7 +1989,9 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                           ),
                         ),
                       ],
-                    ] else if (onboard)
+                    ] else if (showMissedStops)
+                      approachingPanel(times)
+                    else if (onboard)
                       rideOverview(remains, atEnd)
                     else
                       _JourneyPanel([
@@ -1978,6 +2001,8 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                         ),
                         Text("${_name(stops.first, '上車站')} → $target"),
                       ]),
+                    if (widget.demo && !done && !alert && onboard)
+                      _InfoStrip(atEnd ? '示範行程 · 不可用於搭乘' : '示範行程 · 可按下一站體驗提醒'),
                     if (alert && !banner && !compact)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -2070,7 +2095,8 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                           child: const Text('設定精確提醒（選用）'),
                         ),
                     ] else ...[
-                      if (!compact && !banner) stationPanel(),
+                      if (!compact && !banner && !showMissedStops)
+                        stationPanel(),
                       if (Platform.isAndroid &&
                           notifications &&
                           stopReminder &&

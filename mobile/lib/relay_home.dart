@@ -154,6 +154,108 @@ class _StationHeader extends StatelessWidget {
   }
 }
 
+// V11 uses 24-unit outlines. NavigationDestination supplies the label and state.
+enum _NavSymbol { relay, plan, live, network, profile }
+
+class _NavIcon extends StatelessWidget {
+  const _NavIcon(this.symbol);
+  final _NavSymbol symbol;
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size.square(23),
+    painter: _NavPainter(
+      symbol,
+      IconTheme.of(context).color ??
+          Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
+}
+
+class _NavPainter extends CustomPainter {
+  const _NavPainter(this.symbol, this.color);
+  final _NavSymbol symbol;
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    final pen = Paint()
+      ..color = color
+      ..strokeWidth = 1.9
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    final fill = Paint()..color = color;
+    switch (symbol) {
+      case _NavSymbol.relay:
+        const points = [Offset(6, 17.5), Offset(12, 7), Offset(18.5, 15.5)];
+        canvas.drawPath(Path()..addPolygon(points, false), pen);
+        for (final p in points) {
+          canvas.drawCircle(p, 3.35, fill);
+        }
+      case _NavSymbol.plan:
+        for (var i = 0; i < 2; i++) {
+          canvas.drawPath(
+            Path()
+              ..moveTo(8, 19.5)
+              ..lineTo(8, 4.5)
+              ..moveTo(4.8, 7.7)
+              ..lineTo(8, 4.5)
+              ..lineTo(11.2, 7.7),
+            pen,
+          );
+          canvas.translate(24, 24);
+          canvas.scale(-1, -1);
+        }
+      case _NavSymbol.live:
+        canvas.drawCircle(const Offset(12, 12), 2.95, fill);
+        for (final radius in [6.0, 10.0]) {
+          final oval = Rect.fromCircle(
+            center: const Offset(12, 12),
+            radius: radius,
+          );
+          for (final start in const [-pi / 4, 3 * pi / 4]) {
+            canvas.drawArc(oval, start, pi / 2, false, pen);
+          }
+        }
+      case _NavSymbol.network:
+        canvas.drawPath(
+          Path()
+            ..moveTo(5.5, 6.5)
+            ..lineTo(13.5, 6.5)
+            ..arcToPoint(
+              const Offset(13.5, 14.5),
+              radius: const Radius.circular(4),
+            )
+            ..lineTo(10.5, 14.5)
+            ..arcToPoint(
+              const Offset(10.5, 20.5),
+              radius: const Radius.circular(3),
+              clockwise: false,
+            )
+            ..lineTo(18.5, 20.5),
+          pen,
+        );
+        canvas.drawCircle(const Offset(5.5, 6.5), 2, pen);
+        canvas.drawCircle(const Offset(18.5, 18), 2, pen);
+      case _NavSymbol.profile:
+        canvas.drawCircle(const Offset(12, 8), 3.7, pen);
+        canvas.drawPath(
+          Path()
+            ..moveTo(4.5, 20.5)
+            ..cubicTo(5.3, 16.5, 8.2, 14.5, 12, 14.5)
+            ..cubicTo(15.8, 14.5, 18.7, 16.5, 19.5, 20.5),
+          pen,
+        );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_NavPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.symbol != symbol;
+}
+
 class _RelayNavigation extends StatelessWidget {
   const _RelayNavigation({required this.relay, required this.child});
 

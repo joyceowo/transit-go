@@ -266,7 +266,7 @@ void main() {
     await t.enterText(find.byType(TextField), '測試地址');
     await t.pump();
     await tap(t, find.byTooltip('搜尋地址'));
-    await tap(t, find.text('測試地址').last);
+    await tap(t, find.widgetWithText(ListTile, '測試地址'));
     expect(last, isNull);
     await tap(t, find.text('搜尋路線'));
     expect(last!['origin']['lng'], 121.45);

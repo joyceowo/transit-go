@@ -1,59 +1,65 @@
 part of 'main.dart';
 
-Future<String?> _findRail(BuildContext context) => showModalBottomSheet<String>(
-  context: context,
-  useSafeArea: true,
-  isScrollControlled: true,
-  builder: (ctx) {
-    String query = '';
-    return StatefulBuilder(
-      builder: (ctx, update) {
-        final hits = _codes.keys
-            .where(
-              (n) => _station('$n${_codes[n]}').toUpperCase().contains(query),
-            )
-            .toList();
-        return Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-          child: FractionallySizedBox(
-            heightFactor: .84,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: TextField(
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      hintText: '搜尋站名或站號',
-                    ),
-                    onChanged: (s) =>
-                        update(() => query = _station(s.trim()).toUpperCase()),
-                  ),
-                ),
-                Expanded(
-                  child: hits.isEmpty
-                      ? const Center(child: Text('查無車站，請更換關鍵字'))
-                      : ListView.builder(
-                          itemCount: hits.length,
-                          itemBuilder: (ctx, i) => ListTile(
-                            title: Text(hits[i]),
-                            subtitle: Text(_codes[hits[i]]!),
-                            onTap: () => Navigator.pop(ctx, hits[i]),
-                          ),
-                        ),
-                ),
-              ],
+Future<String?> _findRail(BuildContext context) {
+  // Keep the filter when the keyboard changes the sheet's MediaQuery.
+  String query = '';
+  return showModalBottomSheet<String>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    builder: (ctx) {
+      return StatefulBuilder(
+        builder: (ctx, update) {
+          final hits = _codes.keys
+              .where(
+                (n) => _station('$n${_codes[n]}').toUpperCase().contains(query),
+              )
+              .toList();
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(ctx).bottom,
             ),
-          ),
-        );
-      },
-    );
-  },
-);
+            child: FractionallySizedBox(
+              heightFactor: .84,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: TextField(
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search),
+                        hintText: '搜尋站名或站號',
+                      ),
+                      onChanged: (s) => update(
+                        () => query = _station(s.trim()).toUpperCase(),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: hits.isEmpty
+                        ? const Center(child: Text('查無車站，請更換關鍵字'))
+                        : ListView.builder(
+                            itemCount: hits.length,
+                            itemBuilder: (ctx, i) => ListTile(
+                              title: Text(hits[i]),
+                              subtitle: Text(_codes[hits[i]]!),
+                              onTap: () => Navigator.pop(ctx, hits[i]),
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
 
 class _NetworkMap extends StatefulWidget {
-  const _NetworkMap(this.network, this.fareMode);
+  const _NetworkMap(this.network, this.fareMode, {super.key});
   final NetworkPage network;
   final bool fareMode;
   @override
@@ -482,208 +488,315 @@ class _NetworkMapState extends State<_NetworkMap> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      children: [
-        Row(
+  void resetView() {
+    setState(() {
+      selected = null;
+      filter = null;
+    });
+    controller.value = Matrix4.identity();
+  }
+
+  Widget legend() {
+    final colors = Theme.of(context).colorScheme;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final columns =
+            box.maxWidth >=
+                MediaQuery.textScalerOf(context).scale(13) * 16 + 101
+            ? 3
+            : 2;
+        final width = box.maxWidth / columns;
+        return Wrap(
           children: [
-            Expanded(
-              child: TextButton.icon(
-                style: TextButton.styleFrom(
-                  alignment: Alignment.centerLeft,
-                  backgroundColor: scheme.surface,
-                  foregroundColor: scheme.onSurfaceVariant,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: search,
-                icon: const Icon(Icons.search),
-                label: const Text('搜尋站名或站號', overflow: TextOverflow.ellipsis),
-              ),
-            ),
-            TextButton(
-              onPressed: () {
-                setState(() {
-                  selected = null;
-                  filter = null;
-                });
-                controller.value = Matrix4.identity();
-              },
-              child: Text(filter == null ? '全圖' : '清除篩選'),
-            ),
-          ],
-        ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (ctx, box) {
-              bounds = box.biggest;
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  Semantics(
-                    label: '可縮放全站路網圖',
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapUp: (tap) {
-                        final target = controller.toScene(tap.localPosition);
-                        final label = hits.entries
-                            .where((e) => e.value.contains(target))
-                            .firstOrNull;
-                        if (label != null) {
-                          select(label.key);
-                          return;
-                        }
-                        double best = 22 / controller.value.getMaxScaleOnAxis();
-                        String? nearest;
-                        for (final n in _lineStops[filter] ?? railLayout.keys) {
-                          final d = (_railPoint(bounds, n) - target).distance;
-                          if (d < best) {
-                            best = d;
-                            nearest = n;
-                          }
-                        }
-                        if (nearest != null) select(nearest);
-                      },
-                      child: InteractiveViewer(
-                        transformationController: controller,
-                        maxScale: 12,
-                        boundaryMargin: const EdgeInsets.all(double.infinity),
-                        child: AnimatedBuilder(
-                          animation: controller,
-                          builder: (context, _) => CustomPaint(
-                            size: bounds,
-                            painter: _RailPainter(
-                              scheme,
-                              from,
-                              selected ?? to,
-                              controller.value.getMaxScaleOnAxis(),
-                              filter: filter,
-                              hitLabels: hits,
-                            ),
+            for (final e in _lines.entries)
+              SizedBox(
+                width: width,
+                child: Semantics(
+                  selected: filter == e.key,
+                  button: true,
+                  child: Material(
+                    color: filter == e.key
+                        ? colors.primaryContainer
+                        : colors.surface,
+                    borderRadius: BorderRadius.circular(9),
+                    child: InkWell(
+                      onTap: () => line(e.key),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 34),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 3,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 11.5,
+                                backgroundColor: e.value.$2,
+                                child: FittedBox(
+                                  child: Text(
+                                    e.key,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12,
+                                      color:
+                                          const [
+                                            'O',
+                                            'Y',
+                                            'K',
+                                            'V',
+                                          ].contains(e.key)
+                                          ? const Color(0xff142d35)
+                                          : Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  e.value.$1,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
                     ),
                   ),
-                  Positioned(
-                    top: 3,
-                    right: 2,
-                    child: Material(
-                      color: scheme.surface,
-                      elevation: 2,
-                      borderRadius: BorderRadius.circular(15),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (final plus in [true, false])
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              tooltip: plus ? '放大' : '縮小',
-                              icon: Icon(plus ? Icons.add : Icons.remove),
-                              onPressed: () => zoom(plus),
-                            ),
-                        ],
+                ),
+              ),
+            SizedBox(
+              width: columns == 3 ? width * 2 : box.maxWidth,
+              child: Tooltip(
+                message: '路網工具',
+                child: InkWell(
+                  onTap: () => context
+                      .findAncestorStateOfType<_NetworkPageState>()
+                      ?.tools(),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 34),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Flexible(
+                          child: AnimatedBuilder(
+                            animation: controller,
+                            builder: (context, _) {
+                              final z = controller.value.getMaxScaleOnAxis();
+                              return Text(
+                                filter != null
+                                    ? '${_lines[filter]!.$1} · ${_lineStops[filter]!.length} 站'
+                                    : z < 1.55
+                                    ? '雙指縮放 · 點選路線篩選'
+                                    : z < 4
+                                    ? '放大查看站名'
+                                    : '點選車站查看到站時間',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        const Icon(Icons.more_vert, size: 16),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fieldStyle = TextButton.styleFrom(
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      minimumSize: const Size(52, 40),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      backgroundColor: scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    );
+    return ColoredBox(
+      color: scheme.brightness == Brightness.light
+          ? const Color(0xfff5f8f8)
+          : scheme.surfaceContainerLow,
+      child: Column(
+        children: [
+          ColoredBox(
+            color: scheme.surface,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextButton.icon(
+                      style: fieldStyle.copyWith(
+                        alignment: Alignment.centerLeft,
+                        foregroundColor: WidgetStatePropertyAll(
+                          scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      onPressed: search,
+                      icon: const Icon(Icons.search),
+                      label: const Text(
+                        '搜尋站名或站號',
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    style: fieldStyle,
+                    onPressed: resetView,
+                    child: Text(filter == null ? '全圖' : '清除篩選'),
+                  ),
                 ],
-              );
-            },
-          ),
-        ),
-        Material(
-          color: scheme.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight:
-                  MediaQuery.sizeOf(context).height *
-                  (widget.fareMode ? 0.43 : 0.28),
+              ),
             ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              child: selected != null
-                  ? stationCard(selected!)
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (widget.fareMode || from == null && to == null)
-                          Wrap(
-                            spacing: widget.fareMode ? 0 : 4,
-                            runSpacing: 2,
-                            alignment: WrapAlignment.center,
-                            children: [
-                              for (final e in _lines.entries)
-                                Material(
-                                  color: filter == e.key
-                                      ? scheme.primaryContainer
-                                      : scheme.surface,
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: InkWell(
-                                    onTap: () => line(e.key),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 4,
-                                        vertical: 4,
-                                      ),
-                                      child: SizedBox(
-                                        width: widget.fareMode
-                                            ? (MediaQuery.sizeOf(
-                                                            context,
-                                                          ).width -
-                                                          24) /
-                                                      3 -
-                                                  8
-                                            : null,
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            CircleAvatar(
-                                              radius: 11,
-                                              backgroundColor: e.value.$2,
-                                              child: Text(
-                                                e.key,
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold,
-                                                  color:
-                                                      e.value.$2
-                                                              .computeLuminance() >
-                                                          .31
-                                                      ? Colors.black
-                                                      : Colors.white,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Flexible(
-                                              child: Text(
-                                                e.value.$1,
-                                                style: const TextStyle(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (ctx, box) {
+                bounds = box.biggest;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Semantics(
+                      label: '可縮放全站路網圖',
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (tap) {
+                          final target = controller.toScene(tap.localPosition);
+                          final label = hits.entries
+                              .where((e) => e.value.contains(target))
+                              .firstOrNull;
+                          if (label != null) {
+                            select(label.key);
+                            return;
+                          }
+                          double best =
+                              22 / controller.value.getMaxScaleOnAxis();
+                          String? nearest;
+                          for (final n
+                              in _lineStops[filter] ?? railLayout.keys) {
+                            final d = (_railPoint(bounds, n) - target).distance;
+                            if (d < best) {
+                              best = d;
+                              nearest = n;
+                            }
+                          }
+                          if (nearest != null) select(nearest);
+                        },
+                        child: InteractiveViewer(
+                          transformationController: controller,
+                          maxScale: 12,
+                          boundaryMargin: const EdgeInsets.all(double.infinity),
+                          child: AnimatedBuilder(
+                            animation: controller,
+                            builder: (context, _) => CustomPaint(
+                              size: bounds,
+                              painter: _RailPainter(
+                                scheme,
+                                from,
+                                selected ?? to,
+                                controller.value.getMaxScaleOnAxis(),
+                                filter: filter,
+                                hitLabels: hits,
+                              ),
+                            ),
                           ),
-                        if (widget.fareMode || from != null || to != null)
-                          endpoints(),
-                      ],
+                        ),
+                      ),
                     ),
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Material(
+                        color: scheme.surface,
+                        elevation: 2,
+                        borderRadius: BorderRadius.circular(15),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final plus in [true, false, null]) ...[
+                              if (plus != true)
+                                Container(
+                                  height: 1,
+                                  width: 40,
+                                  color: scheme.outlineVariant,
+                                ),
+                              SizedBox.square(
+                                dimension: 39,
+                                child: IconButton(
+                                  padding: EdgeInsets.zero,
+                                  color: scheme.primary,
+                                  tooltip: plus == null
+                                      ? '顯示全圖'
+                                      : plus
+                                      ? '放大'
+                                      : '縮小',
+                                  icon: Icon(
+                                    plus == null
+                                        ? Icons.crop_free
+                                        : plus
+                                        ? Icons.add
+                                        : Icons.remove,
+                                    size: plus == null ? 20 : 25,
+                                  ),
+                                  onPressed: plus == null
+                                      ? resetView
+                                      : () => zoom(plus),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
-        ),
-      ],
+          Material(
+            color: scheme.surface,
+            shape: Border(top: BorderSide(color: scheme.outlineVariant)),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight:
+                    MediaQuery.sizeOf(context).height *
+                    (widget.fareMode ? 0.43 : 0.28),
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                child: selected != null
+                    ? stationCard(selected!)
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (widget.fareMode || from == null && to == null)
+                            legend(),
+                          if (widget.fareMode || from != null || to != null)
+                            endpoints(),
+                        ],
+                      ),
+              ),
+            ),
+          ),
+          if (!widget.fareMode && selected == null) const SizedBox(height: 10),
+        ],
+      ),
     );
   }
 }

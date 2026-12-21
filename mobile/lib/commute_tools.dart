@@ -29,8 +29,15 @@ Future<int?> _chooseTime(
                 color: Theme.of(ctx).appBarTheme.backgroundColor ?? teal,
                 child: ListTile(
                   textColor: Colors.white,
-                  title: Text(arrival ? '行程設定' : '選擇時間'),
-                  subtitle: arrival ? const Text('設定目標抵達時間') : null,
+                  title: Text(
+                    arrival ? '行程設定' : '選擇時間',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 19,
+                      color: Colors.white,
+                    ),
+                  ),
+
                   trailing: TextButton(
                     onPressed: () => Navigator.pop(ctx),
                     child: const Text(
@@ -668,7 +675,10 @@ class _CommuteToolsState extends State<CommuteTools>
     final estimateValid = price > 0 && daily >= 0 && days >= 0 && days <= 31;
     final paidValid = price > 0 && paid >= 0;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.section?.label ?? '行程工具')),
+      appBar: AppBar(
+        toolbarHeight: widget.section == CommuteSection.pass ? 72 : null,
+        title: Text(widget.section?.label ?? '行程工具'),
+      ),
       bottomNavigationBar: widget.section == CommuteSection.pass
           ? SafeArea(
               child: Padding(
@@ -729,14 +739,11 @@ class _CommuteToolsState extends State<CommuteTools>
             if (widget.section == CommuteSection.pass)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: false, label: Text('月票試算')),
-                    ButtonSegment(value: true, label: Text('本月累計')),
-                  ],
-                  selected: {monthly},
-                  onSelectionChanged: (v) => setState(() => monthly = v.first),
+                child: _SelectionBar(
+                  const ['月票試算', '本月累計'],
+                  monthly ? 1 : 0,
+                  (i) => setState(() => monthly = i == 1),
+                  inset: true,
                 ),
               ),
             if (widget.section == CommuteSection.pass)

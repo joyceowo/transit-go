@@ -350,7 +350,14 @@ class _JourneyPreferencesSheetState extends State<_JourneyPreferencesSheet> {
             '搭乘運具',
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
           ),
-          _SelectionBar(_journeyModes, mode, (i) => setState(() => mode = i)),
+          const SizedBox(height: 8),
+          _SelectionBar(
+            _journeyModes,
+            mode,
+            (i) => setState(() => mode = i),
+            inset: true,
+          ),
+          const SizedBox(height: 6),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text(
@@ -364,8 +371,9 @@ class _JourneyPreferencesSheetState extends State<_JourneyPreferencesSheet> {
           const Divider(),
           const _SectionBand('最少步行怎麼算？'),
           const Text('依全程步行總距離排序，含轉乘。即時直達公車採兩端直線估算。'),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
             onPressed: () => Navigator.pop(context, (mode, lifts)),
             child: const Text('套用偏好'),
           ),
@@ -376,7 +384,13 @@ class _JourneyPreferencesSheetState extends State<_JourneyPreferencesSheet> {
 }
 
 class _SelectionBar extends StatelessWidget {
-  const _SelectionBar(this.labels, this.index, this.select);
+  const _SelectionBar(
+    this.labels,
+    this.index,
+    this.select, {
+    this.inset = false,
+  });
+  final bool inset;
   final List<String> labels;
   final int index;
   final ValueChanged<int> select;
@@ -388,50 +402,57 @@ class _SelectionBar extends StatelessWidget {
         color: c.surfaceContainerLow,
         borderRadius: BorderRadius.circular(13),
       ),
-      child: LayoutBuilder(
-        builder: (context, size) {
-          final cols =
-              size.maxWidth / labels.length <
-                  MediaQuery.textScalerOf(context).scale(14) * 4 + 12
-              ? 2
-              : labels.length;
-          return Wrap(
-            children: [
-              for (final (i, label) in labels.indexed)
-                SizedBox(
-                  width: size.maxWidth / cols,
-                  child: Semantics(
-                    selected: i == index,
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 10,
+      child: Padding(
+        padding: EdgeInsets.all(inset ? 3 : 0),
+        child: LayoutBuilder(
+          builder: (context, size) {
+            final cols =
+                size.maxWidth / labels.length <
+                    MediaQuery.textScalerOf(context).scale(14) * 4 + 12
+                ? 2
+                : labels.length;
+            return Wrap(
+              children: [
+                for (final (i, label) in labels.indexed)
+                  SizedBox(
+                    width: size.maxWidth / cols,
+                    child: Semantics(
+                      selected: i == index,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: inset ? const Size(0, 36) : null,
+                          tapTargetSize: inset
+                              ? MaterialTapTargetSize.shrinkWrap
+                              : null,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: inset ? 6 : 10,
+                          ),
+                          foregroundColor: i == index
+                              ? c.onPrimary
+                              : c.onSurfaceVariant,
+                          backgroundColor: i == index ? c.primary : null,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(inset ? 9 : 12),
+                          ),
                         ),
-                        foregroundColor: i == index
-                            ? c.onPrimary
-                            : c.onSurfaceVariant,
-                        backgroundColor: i == index ? c.primary : null,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: () => select(i),
-                      child: Text(
-                        label,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontWeight: i == index
-                              ? FontWeight.bold
-                              : FontWeight.w500,
+                        onPressed: () => select(i),
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontWeight: i == index
+                                ? FontWeight.bold
+                                : FontWeight.w500,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }

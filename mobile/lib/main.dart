@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart'
     show CupertinoTimerPicker, CupertinoTimerPickerMode;
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show pi;
 import 'dart:ui' show FrameTiming;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -272,6 +273,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
     _draft.value = null;
   }
 
+  final networkKey = GlobalKey<_NetworkPageState>();
   final navigator = GlobalKey<NavigatorState>();
   Json? activeRide;
   bool rideVisible = false;
@@ -733,12 +735,26 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
   @override
   Widget build(BuildContext context) {
     AppBar header() => AppBar(
+      toolbarHeight: tab == 2 || tab == 3 ? 72 : null,
       shape: tab == 4
           ? const Border(bottom: BorderSide(color: Colors.white24))
           : null,
       scrolledUnderElevation: tab == 4 ? 0 : null,
-      titleSpacing: tab == 4 ? 16 : null,
-      title: tab != 4
+      titleSpacing: tab == 2
+          ? 18
+          : tab == 4
+          ? 16
+          : null,
+      actionsPadding: tab == 2 ? const EdgeInsets.only(top: 22) : null,
+      title: tab == 2
+          ? InkWell(
+              onTap: () => networkKey.currentState?.tools(),
+              child: const Padding(
+                padding: EdgeInsets.only(top: 22),
+                child: Text('路線'),
+              ),
+            )
+          : tab != 4
           ? Text(['路線規劃', '即時看板', '路線', '我的'][tab])
           : FittedBox(
               fit: BoxFit.scaleDown,
@@ -803,7 +819,18 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
             onPressed: leavePreview,
             icon: const Icon(Icons.cloud_sync_outlined),
           ),
-        if (tab != 4 || !_hasRelayRoute(shortcuts))
+        if (tab == 2) ...[
+          IconButton(
+            tooltip: '搜尋車站',
+            onPressed: () => networkKey.currentState?.searchStation(),
+            icon: const Icon(Icons.search, size: 20),
+          ),
+          IconButton(
+            tooltip: '定位附近站點',
+            onPressed: () => selectTab(1),
+            icon: const Icon(Icons.gps_fixed, size: 20),
+          ),
+        ] else if (tab != 4 || !_hasRelayRoute(shortcuts))
           IconButton(
             tooltip: '切換深淺色',
             onPressed: () {
@@ -831,6 +858,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
               child: _RelayHome(owner: this),
             ),
             2 => NetworkPage(
+              key: networkKey,
               plan: plan,
               railPreview:
                   !liveEnabled && transitData.mode != DataMode.cacheOnly
@@ -868,27 +896,46 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
             ),
           },
         ),
-        bottomNavigationBar: _RelayNavigation(
-          relay: true,
-          child: NavigationBar(
-            selectedIndex: (tab + 1) % 5,
-            onDestinationSelected: (i) => setState(() => tab = (i + 4) % 5),
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.hub_outlined),
-                label: '接力',
+        bottomNavigationBar: ColoredBox(
+          color: (dark ? _darkTheme : _lightTheme).colorScheme.surface,
+          child: Padding(
+            padding: EdgeInsets.only(
+              bottom: tab == 2
+                  ? (24.0 - MediaQuery.paddingOf(context).bottom).clamp(
+                      0.0,
+                      20.0,
+                    )
+                  : 0,
+            ),
+            child: _RelayNavigation(
+              relay: true,
+              child: NavigationBar(
+                selectedIndex: (tab + 1) % 5,
+                onDestinationSelected: (i) => setState(() => tab = (i + 4) % 5),
+                destinations: const [
+                  NavigationDestination(
+                    icon: _NavIcon(_NavSymbol.relay),
+                    label: '接力',
+                  ),
+                  NavigationDestination(
+                    icon: _NavIcon(_NavSymbol.plan),
+                    label: '規劃',
+                  ),
+                  NavigationDestination(
+                    icon: _NavIcon(_NavSymbol.live),
+                    label: '即時',
+                  ),
+                  NavigationDestination(
+                    icon: _NavIcon(_NavSymbol.network),
+                    label: '路線',
+                  ),
+                  NavigationDestination(
+                    icon: _NavIcon(_NavSymbol.profile),
+                    label: '我的',
+                  ),
+                ],
               ),
-              NavigationDestination(icon: Icon(Icons.swap_vert), label: '規劃'),
-              NavigationDestination(icon: Icon(Icons.radar), label: '即時'),
-              NavigationDestination(
-                icon: Icon(Icons.map_outlined),
-                label: '路線',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.person_outline),
-                label: '我的',
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1798,18 +1845,16 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 'now', label: Text('現在')),
-                      ButtonSegment(value: 'depart', label: Text('出發')),
-                      ButtonSegment(value: 'arrival', label: Text('抵達')),
-                    ],
-                    selected: {mode},
-                    onSelectionChanged: (v) => update(() => mode = v.first),
+                  _SelectionBar(
+                    const ['現在', '出發', '抵達'],
+                    const ['now', 'depart', 'arrival'].indexOf(mode),
+                    (i) => update(
+                      () => mode = const ['now', 'depart', 'arrival'][i],
+                    ),
+                    inset: true,
                   ),
                   Container(
-                    margin: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                    margin: const EdgeInsets.symmetric(vertical: 14),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 14,
@@ -1867,7 +1912,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   Row(
                     children: [
                       Expanded(
@@ -2525,6 +2570,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     if (row['badgeType'] == 'MAAS') {
       return JourneyCard(
         preferLifts: widget.owner.preferLifts,
+        timetableOnly: data?['fallback'] == true,
         row: row,
         stale: stale,
         onDetails: () => showJourney(row),
@@ -2802,7 +2848,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             if (bus) ...[
-              if (!stationHeader)
+              if (!stationHeader && (mode != 0 || widget.owner.preview))
                 Row(
                   children: [
                     Expanded(
@@ -2872,23 +2918,13 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   ),
                 ),
               if (canFilterTrain) ...[
-                SegmentedButton<String>(
-                  style: SegmentedButton.styleFrom(
-                    selectedBackgroundColor:
-                        Theme.of(context).brightness == Brightness.dark
-                        ? const Color(0xff067c84)
-                        : teal,
-                    selectedForegroundColor: Colors.white,
+                _SelectionBar(
+                  const ['全部', '南下', '北上'],
+                  const [null, '南下', '北上'].indexOf(trainDirection),
+                  (i) => setState(
+                    () => trainDirection = const [null, '南下', '北上'][i],
                   ),
-                  showSelectedIcon: false,
-                  segments: [
-                    for (final s in ['全部', '南下', '北上'])
-                      ButtonSegment(value: s, label: Text(s)),
-                  ],
-                  selected: {trainDirection ?? '全部'},
-                  onSelectionChanged: (s) => setState(
-                    () => trainDirection = s.first == '全部' ? null : s.first,
-                  ),
+                  inset: true,
                 ),
                 if (rows.isNotEmpty && visibleRows.isEmpty)
                   const _InfoStrip('此方向目前沒有班次，請切換至全部。'),
@@ -2956,7 +2992,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                         ),
                       _SectionBand('推薦路線（${rows.length}）'),
                     ],
-                    sorting(),
+                    if (result?['fallback'] != true) sorting(),
                     if (rerouted)
                       Wrap(
                         alignment: WrapAlignment.spaceBetween,
@@ -3017,53 +3053,59 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                             ),
                         ],
                       ),
+                    if (result?['fallback'] == true) sorting(),
                   ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        [
-                          if (demoResults) '示範資料',
-                          filter == 1
-                              ? '僅顯示公車方案'
-                              : filter == 2
-                              ? '僅顯示軌道方案 · 含轉乘步行'
-                              : timeMode == 'arrival' && planned != null
-                              ? '${_hm(planned)} 前抵達 · ${rows.length} 個方案'
-                              : sort == 'LEAST_WALK'
-                              ? '步行由少到多 · 兩端直線估算'
-                              : widget.owner.preferLifts
-                              ? '優先使用電梯／手扶梯'
-                              : _sortLabels[sort]!,
-                        ].join(' · '),
-                        style: Theme.of(context).textTheme.bodySmall,
+              if (result?['fallback'] != true)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          [
+                            if (demoResults) '示範資料',
+                            filter == 1
+                                ? '僅顯示公車方案'
+                                : filter == 2
+                                ? '僅顯示軌道方案 · 含轉乘步行'
+                                : timeMode == 'arrival' && planned != null
+                                ? '${_hm(planned)} 前抵達 · ${rows.length} 個方案'
+                                : sort == 'LEAST_WALK'
+                                ? '步行由少到多 · 兩端直線估算'
+                                : widget.owner.preferLifts
+                                ? '優先使用電梯／手扶梯'
+                                : _sortLabels[sort]!,
+                          ].join(' · '),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: resultPreferences,
-                      child: const Text('更多偏好'),
-                    ),
-                  ],
+                      TextButton(
+                        onPressed: resultPreferences,
+                        child: const Text('更多偏好'),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
             ] else if (mode == 0)
-              SegmentedButton<int>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: 0, label: Text('去程')),
-                  ButtonSegment(value: 1, label: Text('返程')),
-                ],
-                selected: {direction},
-                onSelectionChanged: (v) => setState(() {
+              _SelectionBar(
+                const ['去程', '返程'],
+                direction,
+                (i) => setState(() {
                   clearStop();
-                  direction = v.first;
+                  direction = i;
                 }),
+                inset: true,
               ),
-            if (bus) SizedBox(height: mode == 0 ? 6 : 15),
+            if (bus)
+              SizedBox(
+                height: mode == 0
+                    ? 6
+                    : mode == 2
+                    ? 20
+                    : 15,
+              ),
             if (patterns.length > 1)
               DropdownButton<String>(
                 value: selected,
@@ -3351,13 +3393,18 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   onPressed: () => changeBoard(-1),
                 ),
                 titleSpacing: 0,
-                toolbarHeight: mode == 2 ? 70 : 68,
+                toolbarHeight: 72,
                 title: ListTile(
                   contentPadding: EdgeInsets.zero,
                   textColor: Colors.white,
                   onTap: pickBoard,
                   title: Text(
                     mode == 1 ? stationName : boardName,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

@@ -31,10 +31,15 @@ void main() {
         },
       ],
     };
-    Future<void> show(bool stale) => t.pumpWidget(
+    Future<void> show(bool stale, {bool timetableOnly = false}) => t.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: JourneyCard(row: row, stale: stale, onDetails: () {}),
+          body: JourneyCard(
+            row: row,
+            stale: stale,
+            timetableOnly: timetableOnly,
+            onDetails: () {},
+          ),
         ),
       ),
     );
@@ -46,6 +51,11 @@ void main() {
     expect(find.textContaining('分後發車'), findsNothing);
     expect(find.textContaining('資料延遲'), findsOneWidget);
     expect(find.text(r'NT$ 25'), findsOneWidget);
+    await show(false, timetableOnly: true);
+    for (final label in ['表定', '18 分', '台北車站', '台北101', '查看行程詳情']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.textContaining('分後發車'), findsNothing);
   });
 
   testWidgets('偏好設定保存緩衝、無障礙與新行程通知，快訊與收藏可互換', (t) async {

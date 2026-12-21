@@ -81,6 +81,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.widgetWithText(NavigationDestination, '路線'));
     await t.pumpAndSettle();
+    await t.tap(find.byTooltip('路網工具'));
+    await t.pumpAndSettle();
     await t.tap(find.text('各線完整站序'));
     await t.pumpAndSettle();
     await t.tap(find.text('全站圖'));

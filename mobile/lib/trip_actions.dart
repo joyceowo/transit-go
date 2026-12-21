@@ -141,6 +141,8 @@ extension _CompareTrips on _JourneyDetailState {
       MaterialPageRoute(
         builder: (ctx) => Scaffold(
           appBar: AppBar(
+            toolbarHeight: 84,
+            titleSpacing: 0,
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -189,7 +191,25 @@ extension _CompareTrips on _JourneyDetailState {
                                 ),
                               ),
                               if (deadline != null)
-                                Text(_relative(p.end, deadline)),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(
+                                      ctx,
+                                    ).colorScheme.secondaryContainer,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    _relative(p.end, deadline),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
                               TextButton(
                                 onPressed: () => _shareArrival(
                                   ctx,
@@ -197,7 +217,10 @@ extension _CompareTrips on _JourneyDetailState {
                                   deadline,
                                   demo: widget.demo,
                                 ),
-                                child: const Text('分享抵達時間'),
+                                child: const Tooltip(
+                                  message: '分享抵達時間',
+                                  child: Icon(Icons.ios_share, size: 19),
+                                ),
                               ),
                             ],
                           ),

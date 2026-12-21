@@ -60,6 +60,18 @@ void main() {
         await tester.tap(find.text('路線').last);
         await tester.pumpAndSettle();
         expect(find.text('搜尋站名或站號'), findsOneWidget);
+        Offset center(String label) => tester.getCenter(find.text(label).first);
+        final tabs = ['路網圖', '公車', '軌道', '票價'].map(center).toList();
+        for (var i = 1; i < tabs.length; i++) {
+          expect(tabs[i].dx - tabs[i - 1].dx, closeTo(89, 2));
+          expect(tabs[i].dy, tabs.first.dy);
+        }
+        final first = center('淡水信義線');
+        expect(center('板南線').dy, first.dy);
+        expect(center('松山新店線').dy, first.dy);
+        expect(center('中和新蘆線').dx, closeTo(first.dx, 1));
+        expect(center('中和新蘆線').dy, greaterThan(first.dy));
+        expect(find.byTooltip('路網工具'), findsOneWidget);
         await expectLater(
           find.byKey(key),
           matchesGoldenFile('goldens/network.png'),

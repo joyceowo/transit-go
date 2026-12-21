@@ -295,6 +295,8 @@ class _StationTimetableState extends State<StationTimetable> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
+      toolbarHeight: 72,
+      titleSpacing: 0,
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -431,17 +433,13 @@ class _StationTimetableState extends State<StationTimetable> {
                     if (train &&
                         groups.length == 2 &&
                         groups.containsAll(['南下', '北上']))
-                      SegmentedButton<String>(
-                        showSelectedIcon: false,
-                        selected: {direction ?? ''},
-                        segments: const [
-                          ButtonSegment(value: '', label: Text('全部方向')),
-                          ButtonSegment(value: '南下', label: Text('南下')),
-                          ButtonSegment(value: '北上', label: Text('北上')),
-                        ],
-                        onSelectionChanged: (v) => setState(
-                          () => direction = v.first.isEmpty ? null : v.first,
+                      _SelectionBar(
+                        const ['全部方向', '南下', '北上'],
+                        const [null, '南下', '北上'].indexOf(direction),
+                        (i) => setState(
+                          () => direction = const [null, '南下', '北上'][i],
                         ),
+                        inset: true,
                       )
                     else if (groups.length > 1)
                       DropdownButton<String>(
@@ -563,12 +561,12 @@ class _StationTimetableState extends State<StationTimetable> {
                               ? 56
                               : 46,
                           alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
                           color: c.brightness == Brightness.dark
                               ? c.primaryContainer.withAlpha(95)
                               : hour.value.contains(next?['minute'])
-                              ? c.primaryContainer.withAlpha(125)
-                              : c.surfaceContainerLow,
+                              ? c.primaryContainer
+                              : c.primaryContainer.withAlpha(90),
                           child: Text(
                             "${serviceClock(hour.key * 60).split(':').first} 時",
                             textAlign: TextAlign.center,
@@ -582,9 +580,9 @@ class _StationTimetableState extends State<StationTimetable> {
                         ),
                         Expanded(
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 16, 0, 16),
+                            padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
                             child: Wrap(
-                              spacing: 11,
+                              spacing: 9,
                               runSpacing: 8,
                               children: [
                                 for (final m in hour.value)

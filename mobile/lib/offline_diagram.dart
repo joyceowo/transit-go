@@ -272,7 +272,32 @@ class _LocationExample extends CustomPainter {
           ..color = colors.primary,
       );
     }
-    canvas.drawCircle(b, 32, Paint()..color = blue.withValues(alpha: .16));
+    for (final (point, text) in [(a, '汐止區公所 · 160 m'), (b, '車站 · 450 m')]) {
+      final label = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+            color: colors.onSurface,
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final pos = point == a
+          ? Offset((a.dx - label.width - 10).clamp(4.0, size.width), a.dy + 10)
+          : Offset(b.dx + 10, b.dy - 52);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          (pos & label.size).inflate(4),
+          const Radius.circular(6),
+        ),
+        Paint()..color = colors.surface,
+      );
+      label.paint(canvas, pos);
+      label.dispose();
+    }
+    canvas.drawCircle(b, 24, Paint()..color = blue.withValues(alpha: .16));
     for (final p in [a, b]) {
       canvas.drawCircle(p, 10, Paint()..color = colors.surface);
       canvas.drawCircle(

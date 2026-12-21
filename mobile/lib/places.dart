@@ -341,6 +341,7 @@ class _PlacePickerState extends State<_PlacePicker> {
         hintText: '搜尋地點、車站或輸入地址',
         counterText: '',
         filled: true,
+        fillColor: Theme.of(context).colorScheme.surface,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide.none,
@@ -445,18 +446,23 @@ class _PlacePickerState extends State<_PlacePicker> {
           ? 1
           : shortcut
           ? .91
-          : .84,
+          : .856,
       child: Scaffold(
         backgroundColor: shortcut
             ? Theme.of(context).colorScheme.surface
             : null,
         appBar: AppBar(
+          toolbarHeight: issue != null ? 76 : null,
           automaticallyImplyLeading: false,
           title: Text(
             widget.title,
-            style: shortcut
-                ? TextStyle(color: Theme.of(context).colorScheme.onSurface)
-                : null,
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 19,
+              color: shortcut
+                  ? Theme.of(context).colorScheme.onSurface
+                  : Colors.white,
+            ),
           ),
           backgroundColor: shortcut
               ? Theme.of(context).colorScheme.surface
@@ -464,6 +470,15 @@ class _PlacePickerState extends State<_PlacePicker> {
           foregroundColor: shortcut
               ? Theme.of(context).colorScheme.onSurface
               : null,
+          bottom: shortcut
+              ? null
+              : PreferredSize(
+                  preferredSize: const Size.fromHeight(62),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: field,
+                  ),
+                ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
@@ -480,9 +495,33 @@ class _PlacePickerState extends State<_PlacePicker> {
         ),
         body: SafeArea(
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: shortcut
+                ? const EdgeInsets.all(16)
+                : const EdgeInsets.fromLTRB(14, 10, 14, 16),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
+              if (message != null)
+                Row(
+                  children: [
+                    Expanded(
+                      child: _InfoStrip(
+                        message!,
+                        status: _TransitStatus.tight,
+                        icon: issue == null
+                            ? Icons.info_outline
+                            : Icons.location_off_outlined,
+                      ),
+                    ),
+                    if (issue == LocationIssue.blocked ||
+                        issue == LocationIssue.disabled)
+                      TextButton(
+                        onPressed: issue == LocationIssue.disabled
+                            ? Geolocator.openLocationSettings
+                            : Geolocator.openAppSettings,
+                        child: const Text('開啟設定'),
+                      ),
+                  ],
+                ),
               if (shortcut) ...[
                 ListTile(
                   dense: true,
@@ -499,8 +538,7 @@ class _PlacePickerState extends State<_PlacePicker> {
                 ),
                 const SizedBox(height: 10),
               ],
-              field,
-              SizedBox(height: shortcut ? 24 : 12),
+              if (shortcut) ...[field, const SizedBox(height: 24)],
               if (shortcut) ...[
                 FilledButton(
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
@@ -548,22 +586,6 @@ class _PlacePickerState extends State<_PlacePicker> {
                 ),
               const SizedBox(height: 10),
               if (busy) const LinearProgressIndicator(),
-              if (message != null)
-                _InfoStrip(
-                  message!,
-                  status: _TransitStatus.tight,
-                  icon: issue == null
-                      ? Icons.info_outline
-                      : Icons.location_off_outlined,
-                ),
-              if (issue == LocationIssue.blocked ||
-                  issue == LocationIssue.disabled)
-                TextButton(
-                  onPressed: issue == LocationIssue.disabled
-                      ? Geolocator.openLocationSettings
-                      : Geolocator.openAppSettings,
-                  child: const Text('開啟設定'),
-                ),
               for (final p in matches)
                 Card(
                   elevation: 0,
@@ -579,19 +601,25 @@ class _PlacePickerState extends State<_PlacePicker> {
                     ),
                   ),
                 ),
-              if (q.isEmpty && !shortcut)
-                for (final e in widget.owner.shortcuts.entries)
-                  ListTile(
-                    leading: Icon(
-                      e.key == '住家'
-                          ? Icons.trip_origin
-                          : Icons.location_on_outlined,
-                      color: green,
-                    ),
-                    title: Text(_endpointLabel(e.key)),
-                    subtitle: Text(e.value['label']),
-                    onTap: () => Navigator.pop(context, e.value),
+              if (q.isEmpty && !shortcut && widget.owner.shortcuts.isNotEmpty)
+                Card(
+                  child: Column(
+                    children: [
+                      for (final e in widget.owner.shortcuts.entries)
+                        ListTile(
+                          leading: Icon(
+                            e.key == '住家'
+                                ? Icons.trip_origin
+                                : Icons.location_on_outlined,
+                            color: green,
+                          ),
+                          title: Text(_endpointLabel(e.key)),
+                          subtitle: Text(e.value['label']),
+                          onTap: () => Navigator.pop(context, e.value),
+                        ),
+                    ],
                   ),
+                ),
               const SizedBox(height: 12),
               _SectionBand(q.isEmpty ? '常用地點與交通樞紐' : '符合的車站'),
               if (hubs.isEmpty)
@@ -611,7 +639,13 @@ class _PlacePickerState extends State<_PlacePicker> {
                               : Icons.train_outlined,
                           rail: !shortcut,
                         ),
-                        title: Text(p['label']),
+                        title: Text(
+                          p['label'],
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
                         trailing: Icon(
                           shortcut ? Icons.chevron_right : Icons.north_west,
                           size: 18,

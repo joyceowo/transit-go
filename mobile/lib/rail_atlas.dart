@@ -271,8 +271,9 @@ class _AllStations extends StatefulWidget {
   State<_AllStations> createState() => _AllStationsState();
 }
 
+// V11 uses a 390 × 412 viewBox. railLayout stores each unit as 1.75.
 double _railScale(Size size) =>
-    (size.width / 865).clamp(0.0, size.height / 755);
+    (size.width / 390).clamp(0.0, size.height / 412) * .944 / 1.75;
 Offset _railPoint(Size size, String name) =>
     size.center(Offset.zero) +
     (railLayout[name]! - const Offset(432.5, 377.5)) * _railScale(size);
