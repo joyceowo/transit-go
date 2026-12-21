@@ -427,16 +427,56 @@ Future<int?> _chooseOption(
   ),
 );
 
+class _ReminderDefaults extends StatelessWidget {
+  const _ReminderDefaults(this.prefs);
+  final SharedPreferences prefs;
+  @override
+  Widget build(BuildContext context) => StatefulBuilder(
+    builder: (ctx, update) => Card(
+      child: Column(
+        children: [
+          for (final (id, title, icon, description) in [
+            ('leave', '出門提醒', Icons.alarm, '新釘選行程出門前 5 分鐘'),
+            ('stop', '前一站提醒', Icons.notifications_none, '每一段下車前提醒'),
+            ('missed', '接不上時立即通知', Icons.alt_route, '偵測到轉乘失敗時'),
+          ]) ...[
+            if (id != 'leave') const Divider(height: 1),
+            SwitchListTile.adaptive(
+              dense: true,
+              secondary: _ModeIcon(icon),
+              title: Text(title),
+              subtitle: id == 'missed' ? null : Text(description),
+              value: prefs.getBool(_reminderKeys[id]!) ?? (id != 'missed'),
+              onChanged: (v) {
+                prefs.setBool(_reminderKeys[id]!, v);
+                update(() {});
+              },
+            ),
+          ],
+          const Divider(height: 1),
+          const ListTile(
+            dense: true,
+            leading: _ModeIcon(Icons.nights_stay_outlined),
+            title: Text('末班車提醒'),
+            subtitle: Text('依離線時刻表另行設定'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 Future<bool> _permissionGuide(
   BuildContext context, {
   required bool location,
 }) async {
+  final prefs = context.findAncestorStateOfType<_GreenWayState>()?.widget.prefs;
   return await Navigator.push<bool>(
         context,
         MaterialPageRoute(
           builder: (ctx) => Scaffold(
             appBar: AppBar(
-              title: Text(location ? '定位授權' : '通知授權'),
+              title: location ? const Text('定位授權') : null,
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
@@ -449,7 +489,7 @@ Future<bool> _permissionGuide(
             ),
             body: SafeArea(
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: location ? const EdgeInsets.all(16) : EdgeInsets.zero,
                 children: [
                   if (location)
                     Padding(
@@ -468,65 +508,78 @@ Future<bool> _permissionGuide(
                         ),
                       ),
                     ),
-                  _PageHero(
-                    location ? '允許搭搭虎使用你的位置' : '該出門、該下車時提醒你',
-                    location
-                        ? '開啟即時看板時取得一次位置，將座標傳給交通服務查詢附近班次。看板不在背景追蹤位置。'
-                        : '在乘車途中接收到站或轉乘提醒。',
-                  ),
-                  const SizedBox(height: 12),
                   if (!location)
-                    Card(
-                      child: ListTile(
-                        leading: const _ModeIcon(Icons.notifications_active),
-                        title: const Text('下一站下車'),
-                        subtitle: const Text('即將抵達下車站，請準備下車。'),
-                        trailing: Text(
-                          '範例',
-                          style: Theme.of(ctx).textTheme.labelMedium,
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      color: Theme.of(ctx).appBarTheme.backgroundColor,
+                      child: const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '該出門、該下車時\n提醒你',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 25,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            '只在接力時提醒你，之後可在偏好設定調整。',
+                            style: TextStyle(color: Colors.white),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    _PageHero(
+                      '允許搭搭虎使用你的位置',
+                      '開啟即時看板時取得一次位置，將座標傳給交通服務查詢附近班次。看板不在背景追蹤位置。',
+                    ),
+                  if (location)
+                    const SizedBox(height: 12)
+                  else
+                    Material(
+                      color: Theme.of(ctx).appBarTheme.backgroundColor,
+                      child: Card(
+                        margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                        child: const ListTile(
+                          leading: _ModeIcon(Icons.notifications_active),
+                          title: Text('下一站下車'),
+                          subtitle: Text('即將抵達下車站，請準備下車。'),
+                          trailing: Text('範例'),
                         ),
                       ),
                     ),
-                  if (!location) const _SectionBand('接力提醒項目'),
-                  Card(
-                    child: Column(
-                      children: [
-                        if (!location) ...[
-                          const ListTile(
-                            leading: _ModeIcon(Icons.alarm),
-                            title: Text('出門提醒'),
-                            subtitle: Text('在釘選行程設定出門時間與重複日。'),
-                          ),
-                          const Divider(height: 1),
-                        ],
-                        ListTile(
-                          leading: _ModeIcon(
-                            location
-                                ? Icons.my_location
-                                : Icons.notifications_active_outlined,
-                          ),
-                          title: Text(location ? '找出目前的上車位置' : '前一站提醒'),
-                          subtitle: Text(
-                            location
-                                ? '定位後可在地圖確認，再設為起點或終點。'
-                                : '依本次行程可用的時刻或站序提醒下車。',
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: _ModeIcon(
-                            location ? Icons.search : Icons.directions_transit,
-                          ),
-                          title: Text(location ? '手動搜尋地點' : '接不上時通知'),
-                          subtitle: Text(
-                            location
-                                ? '也可以輸入地址、選擇車站或在地圖上選點。'
-                                : '依轉乘評估與行程設定通知，略過授權仍可查看進度。',
-                          ),
-                        ),
-                      ],
+                  if (!location) ...[
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 14),
+                      child: _SectionBand('新行程提醒預設'),
                     ),
-                  ),
+                    if (prefs != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: _ReminderDefaults(prefs),
+                      )
+                    else
+                      const _InfoStrip('釘選行程時可設定出門、下車與轉乘提醒。'),
+                  ] else
+                    const Card(
+                      child: Column(
+                        children: [
+                          ListTile(
+                            leading: _ModeIcon(Icons.my_location),
+                            title: Text('找出目前的上車位置'),
+                            subtitle: Text('定位後可在地圖確認，再設為起點或終點。'),
+                          ),
+                          Divider(height: 1),
+                          ListTile(
+                            leading: _ModeIcon(Icons.search),
+                            title: Text('手動搜尋地點'),
+                            subtitle: Text('也可以輸入地址、選擇車站或在地圖上選點。'),
+                          ),
+                        ],
+                      ),
+                    ),
                   const _PrivacyTile(),
                 ],
               ),
@@ -537,12 +590,18 @@ Future<bool> _permissionGuide(
                 child: Row(
                   children: [
                     Expanded(
-                      child: FilledButton(
+                      child: FilledButton.icon(
+                        icon: Icon(
+                          location
+                              ? Icons.my_location
+                              : Icons.notifications_none,
+                        ),
                         onPressed: () => Navigator.pop(ctx, true),
-                        child: Text(location ? '允許使用位置' : '開啟通知'),
+                        label: Text(location ? '允許使用位置' : '開啟通知'),
                       ),
                     ),
-                    TextButton(
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
                       onPressed: () => Navigator.pop(ctx, false),
                       child: const Text('之後再說'),
                     ),

@@ -61,6 +61,72 @@ extension on _GreenWayState {
   }
 }
 
+const _reminderKeys = {
+  'leave': 'defaultLeaveReminder',
+  'stop': 'defaultStopReminder',
+  'missed': 'defaultMissedReminder',
+};
+
+Set<int> _defaultDays(SharedPreferences? prefs) {
+  final days = prefs
+      ?.getStringList('pinDays')
+      ?.map(int.tryParse)
+      .whereType<int>()
+      .where((d) => d >= 1 && d <= 7)
+      .toSet();
+  return days == null || days.isEmpty ? {1, 2, 3, 4, 5} : days;
+}
+
+Widget _weekPicker(ColorScheme colors, Set<int> days, StateSetter update) =>
+    Row(
+      children: [
+        for (int i = 1; i <= 7; i++)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(2),
+              child: Semantics(
+                selected: days.contains(i),
+                label: '星期${_week[i - 1]}',
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: Material(
+                      shape: CircleBorder(
+                        side: BorderSide(
+                          width: 1.4,
+                          color: days.contains(i)
+                              ? colors.primary
+                              : colors.outline,
+                        ),
+                      ),
+                      color: days.contains(i) ? colors.primary : colors.surface,
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => update(() {
+                          if (!days.add(i)) days.remove(i);
+                        }),
+                        child: Center(
+                          child: Text(
+                            _week[i - 1],
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: days.contains(i)
+                                  ? colors.onPrimary
+                                  : colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+
 Future<bool> _pinSheet(
   BuildContext context,
   _GreenWayState owner,
@@ -74,12 +140,16 @@ Future<bool> _pinSheet(
   int? goal = owner.goalMinute(pair.first, pair.last);
 
   final days = <int>{
-    ...(old?['days'] as List? ?? [1, 2, 3, 4, 5]).cast<int>(),
+    ...(old?['days'] as List?)?.cast<int>() ?? _defaultDays(owner.widget.prefs),
   };
   final time = plan.start.add(const Duration(hours: 8));
   int minute = old?['minute'] ?? time.hour * 60 + time.minute;
   final flags = <String, bool>{
-    for (final k in ['leave', 'missed', 'stop']) k: old?[k] ?? true,
+    for (final k in ['leave', 'missed', 'stop'])
+      k:
+          old?[k] ??
+          owner.widget.prefs?.getBool(_reminderKeys[k]!) ??
+          (k != 'missed'),
   };
   String name = label;
   final pin = await showModalBottomSheet<Json>(
@@ -156,56 +226,7 @@ Future<bool> _pinSheet(
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    for (int i = 1; i <= 7; i++)
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.all(2),
-                          child: Semantics(
-                            selected: days.contains(i),
-                            label: '星期${_week[i - 1]}',
-                            child: Center(
-                              child: AspectRatio(
-                                aspectRatio: 1,
-                                child: Material(
-                                  shape: CircleBorder(
-                                    side: BorderSide(
-                                      width: 1.4,
-                                      color: days.contains(i)
-                                          ? colors.primary
-                                          : colors.outline,
-                                    ),
-                                  ),
-                                  color: days.contains(i)
-                                      ? colors.primary
-                                      : colors.surface,
-                                  child: InkWell(
-                                    customBorder: const CircleBorder(),
-                                    onTap: () => update(() {
-                                      if (!days.add(i)) days.remove(i);
-                                    }),
-                                    child: Center(
-                                      child: Text(
-                                        _week[i - 1],
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
-                                          color: days.contains(i)
-                                              ? colors.onPrimary
-                                              : colors.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                _weekPicker(colors, days, update),
                 const SizedBox(height: 10),
                 for (final (id, title, note) in [
                   ('leave', '出門提醒', '每個選定日出門前 5 分鐘通知'),

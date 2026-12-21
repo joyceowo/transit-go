@@ -597,7 +597,7 @@ class _NetworkMapState extends State<_NetworkMap> {
                       children: [
                         if (widget.fareMode || from == null && to == null)
                           Wrap(
-                            spacing: 4,
+                            spacing: widget.fareMode ? 0 : 4,
                             runSpacing: 2,
                             alignment: WrapAlignment.center,
                             children: [
@@ -614,35 +614,47 @@ class _NetworkMapState extends State<_NetworkMap> {
                                         horizontal: 4,
                                         vertical: 6,
                                       ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          CircleAvatar(
-                                            radius: 11,
-                                            backgroundColor: e.value.$2,
-                                            child: Text(
-                                              e.key,
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                                color:
-                                                    e.value.$2
-                                                            .computeLuminance() >
-                                                        .31
-                                                    ? Colors.black
-                                                    : Colors.white,
+                                      child: SizedBox(
+                                        width: widget.fareMode
+                                            ? (MediaQuery.sizeOf(
+                                                            context,
+                                                          ).width -
+                                                          24) /
+                                                      3 -
+                                                  8
+                                            : null,
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            CircleAvatar(
+                                              radius: 11,
+                                              backgroundColor: e.value.$2,
+                                              child: Text(
+                                                e.key,
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.bold,
+                                                  color:
+                                                      e.value.$2
+                                                              .computeLuminance() >
+                                                          .31
+                                                      ? Colors.black
+                                                      : Colors.white,
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            e.value.$1,
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.bold,
+                                            const SizedBox(width: 4),
+                                            Flexible(
+                                              child: Text(
+                                                e.value.$1,
+                                                style: const TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),

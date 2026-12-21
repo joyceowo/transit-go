@@ -1410,6 +1410,10 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     final elapsed = scheduledStart == null
         ? null
         : completedAt?.difference(scheduledStart).inMinutes;
+    final alert = onboard && !done && warned && !atEnd && dismissedAt != part;
+    final imminent = alert && stops.length - index == 2;
+    final compact = imminent && remains != null && remains > 1;
+    final banner = imminent && !compact && theme.brightness == Brightness.light;
     final metrics = _Metrics([
       if (elapsed != null && elapsed >= 0) ('自表定出發', '$elapsed 分'),
       ('乘車段數', '${rides.length} 段'),
@@ -1493,22 +1497,30 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
         bottom: done,
         child: Column(
           children: [
-            if (onboard && !done && warned && !atEnd && dismissedAt != part)
+            if (alert)
               ConstrainedBox(
                 constraints: BoxConstraints(
                   maxHeight: MediaQuery.sizeOf(context).height * .28,
                 ),
                 child: SingleChildScrollView(
                   child: Card(
-                    margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    elevation: 4,
+                    margin: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                    elevation: banner ? 5 : 1,
                     color: theme.brightness == Brightness.dark
                         ? _TransitStatus.tight.background(theme.brightness)
                         : theme.colorScheme.surface,
                     child: ListTile(
-                      leading: const _ModeIcon(Icons.notifications_active),
+                      dense: !banner,
+                      leading: banner
+                          ? null
+                          : const Icon(Icons.notifications_active_outlined),
                       title: Text(title),
-                      subtitle: Text(message),
+                      isThreeLine: banner,
+                      subtitle: Text(
+                        imminent
+                            ? '下一站 $target 下車${transfer ? " · 轉乘 ${rides[part + 1]['name']}" : ""}${banner ? "\n${widget.demo ? '示範行程 · ' : ''}${notifications ? '已啟用提醒' : '未啟用系統通知 · 請留在此頁'}" : ""}'
+                            : message,
+                      ),
 
                       trailing: IconButton(
                         tooltip: '收起提醒',
@@ -1524,7 +1536,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                 key: ValueKey((part, onboard, walking, done)),
                 padding: const EdgeInsets.all(14),
                 children: [
-                  if (!done && rides.length > 1)
+                  if (!done && rides.length > 1 && !alert)
                     _LegProgress(
                       rides.length,
                       missedConnection && onboard ? part + 1 : part,
@@ -1544,7 +1556,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                         highlight: true,
                       ),
                     ),
-                  if (widget.demo && !done)
+                  if (widget.demo && !done && !alert)
                     _InfoStrip(
                       onboard && !atEnd ? '示範行程 · 可按下一站體驗提醒' : '示範行程 · 不可用於搭乘',
                     ),
@@ -1672,13 +1684,44 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       ],
                     ),
                   ] else ...[
-                    if (onboard &&
-                        warned &&
-                        stops.length - index == 2 &&
-                        !atEnd &&
-                        dismissedAt != part &&
-                        remains != null &&
-                        remains > 1)
+                    if (banner) ...[
+                      Material(
+                        color: teal,
+                        borderRadius: BorderRadius.circular(18),
+                        child: Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                '${leg["name"]} · 下一站 $target',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 18,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              LinearProgressIndicator(
+                                value: index / (stops.length - 1),
+                                color: Colors.white,
+                                backgroundColor: Colors.white30,
+                              ),
+                              const SizedBox(height: 12),
+                              FilledButton.tonal(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.white.withAlpha(38),
+                                  foregroundColor: Colors.white,
+                                ),
+                                onPressed: () =>
+                                    setState(() => dismissedAt = part),
+                                child: const Text('繼續接力'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ] else if (compact)
                       Card(
                         child: ListTile(
                           leading: _TransportBadge(
@@ -1709,13 +1752,33 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                         ),
                         Text("${_name(stops.first, '上車站')} → $target"),
                       ]),
-                    if (onboard && stopReminder && !notifications)
+                    if (alert && !banner)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          [
+                            if (widget.demo) '示範行程',
+                            if (stopReminder && !notifications)
+                              '未啟用系統通知 · 請保留此頁查看提醒',
+                            if (!widget.demo && notifications) '請留意車上廣播',
+                          ].join(' · '),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      )
+                    else if (!alert &&
+                        onboard &&
+                        stopReminder &&
+                        !notifications)
                       const _InfoStrip(
                         '未啟用系統通知 · 請保留此頁查看提醒',
                         icon: Icons.notifications_off_outlined,
                         status: _TransitStatus.tight,
                       ),
-                    if (connection case final next?)
+                    if (compact) stationPanel(),
+                    if (connection case final next?
+                        when !banner ||
+                            missedConnection ||
+                            transferError != null)
                       _JourneyPanel(transferWidgets(next)),
                     if (firstBuffer != null)
                       _InfoStrip(
@@ -1789,7 +1852,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                           child: const Text('設定精確提醒（選用）'),
                         ),
                     ] else ...[
-                      stationPanel(),
+                      if (!compact && !banner) stationPanel(),
                       if (Platform.isAndroid &&
                           notifications &&
                           stopReminder &&

@@ -219,11 +219,29 @@ void main() {
     await t.tap(find.text('全日班表'));
     await t.pumpAndSettle();
     expect(find.textContaining('預估 次日 00:04'), findsOneWidget);
-    expect(find.textContaining('次日 00:08  區間 3'), findsOneWidget);
-    expect(find.textContaining('次日 00:25  區間 4'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(ListTile, '區間 3'),
+        matching: find.text('次日 00:08'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.widgetWithText(ListTile, '區間 4'),
+        matching: find.text('次日 00:25'),
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('前日'), findsNothing);
     expect(find.textContaining('翌日'), findsNothing);
-    expect(find.textContaining('南下 · 往 新竹'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(ListTile, '往 新竹'),
+        matching: find.textContaining('南下'),
+      ),
+      findsOneWidget,
+    );
   });
   testWidgets('夜間班距截止和末班發車分開，站牌可進入即時看板', (t) async {
     var opened = false;

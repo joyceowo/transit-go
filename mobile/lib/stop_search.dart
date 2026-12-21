@@ -7,7 +7,7 @@ Future<Json?> _showStopSearch(BuildContext context, Query query) =>
       useSafeArea: true,
       clipBehavior: Clip.antiAlias,
       builder: (_) =>
-          FractionallySizedBox(heightFactor: .8, child: _StopSearch(query)),
+          FractionallySizedBox(heightFactor: .85, child: _StopSearch(query)),
     );
 
 class _StopSearch extends StatefulWidget {
@@ -18,6 +18,7 @@ class _StopSearch extends StatefulWidget {
 }
 
 class _StopSearchState extends State<_StopSearch> {
+  String? region;
   final input = TextEditingController();
   int revision = 0;
   bool loading = false;
@@ -31,6 +32,7 @@ class _StopSearchState extends State<_StopSearch> {
   }
 
   void reset() {
+    region = null;
     revision++;
     setState(() {
       loading = false;
@@ -75,7 +77,15 @@ class _StopSearchState extends State<_StopSearch> {
 
   @override
   Widget build(BuildContext context) {
-    final rows = (data?['rows'] as List? ?? []).cast<Json>();
+    final all = (data?['rows'] as List? ?? []).cast<Json>();
+    final rows = all
+        .where(
+          (r) =>
+              region == null ||
+              ((r['id'] as String).startsWith('Taipei/') ? '臺北市' : '新北市') ==
+                  region,
+        )
+        .toList();
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -100,7 +110,7 @@ class _StopSearchState extends State<_StopSearch> {
                 textInputAction: TextInputAction.search,
                 onSubmitted: (_) => search(),
                 decoration: InputDecoration(
-                  labelText: '站牌名稱，例如台北車站',
+                  hintText: '站牌名稱，例如台北車站',
                   suffixIcon: IconButton(
                     tooltip: '查詢站牌',
                     icon: const Icon(Icons.search),
@@ -109,9 +119,18 @@ class _StopSearchState extends State<_StopSearch> {
                 ),
               ),
             ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
-              child: _SectionBand('公車 · 雙北站牌'),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final city in [null, '臺北市', '新北市'])
+                  ChoiceChip(
+                    showCheckmark: false,
+                    shape: const StadiumBorder(),
+                    label: Text(city ?? '全部'),
+                    selected: region == city,
+                    onSelected: (_) => setState(() => region = city),
+                  ),
+              ],
             ),
             if (loading) const LinearProgressIndicator(),
             Expanded(
@@ -124,15 +143,21 @@ class _StopSearchState extends State<_StopSearch> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (data != null && rows.isEmpty)
+                          SizedBox(height: MediaQuery.sizeOf(ctx).height * .07),
+
+                        if (data != null && rows.isEmpty)
                           _StatePanel(
-                            icon: Icons.search_off,
-                            title: '找不到「${input.text.trim()}」',
+                            icon: Icons.search,
+                            title: all.isEmpty
+                                ? '找不到「${input.text.trim()}」'
+                                : '$region 沒有符合站牌',
                             detail: '目前清單查無符合的站牌。請縮短關鍵字或試試下方站名。',
                           ),
                         if (!loading &&
                             (input.text.isEmpty ||
                                 data != null && rows.isEmpty))
                           Wrap(
+                            alignment: WrapAlignment.center,
                             spacing: 8,
                             children: [
                               for (final name in ['捷運市政府站', '台北車站', '板橋車站'])
@@ -153,8 +178,8 @@ class _StopSearchState extends State<_StopSearch> {
                           _InfoStrip(
                             data == null
                                 ? '搜尋雙北各路線的沿途站名。選擇路線與方向後查看即時到站。'
-                                : data!['total'] > rows.length
-                                ? "共 ${data!['total']} 筆，顯示前 ${rows.length} 筆。請輸入更完整的站名。"
+                                : data!['total'] > all.length
+                                ? "共 ${data!['total']} 筆，載入前 ${all.length} 筆。請輸入更完整的站名。"
                                 : '找到 ${rows.length} 筆站牌，請核對方向與站序。',
                           ),
                       ],
@@ -165,6 +190,8 @@ class _StopSearchState extends State<_StopSearch> {
                       ? '臺北市'
                       : '新北市';
                   return Card(
+                    margin: EdgeInsets.zero,
+                    shape: const RoundedRectangleBorder(),
                     child: ListTile(
                       leading: const _TransportBadge(0),
                       title: Text("${row['name']} · ${row['stopName']}"),

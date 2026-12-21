@@ -42,13 +42,23 @@ class _ServiceNoticesState extends State<_ServiceNotices> {
   Widget build(BuildContext context) => !owner.preview
       ? _OfficialNotices(query: owner.widget.query, owner: owner)
       : Scaffold(
-          appBar: AppBar(title: const Text('營運快訊')),
+          appBar: AppBar(
+            toolbarHeight: 70,
+            title: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('營運快訊'),
+                Text('示範情境 · 非實際營運公告', style: TextStyle(fontSize: 12)),
+              ],
+            ),
+          ),
           body: SafeArea(
             child: ListView(
               padding: const EdgeInsets.all(14),
               children: [
                 ...[
                   _NoticesTabs(owner, favorites: false),
+                  const SizedBox(height: 10),
                   Wrap(
                     spacing: 6,
                     children: [
@@ -67,53 +77,81 @@ class _ServiceNoticesState extends State<_ServiceNotices> {
                         ),
                     ],
                   ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      '以下為設計稿的情境示範，非實際營運公告。',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                  ),
+                  const SizedBox(height: 10),
                   for (final issue in _Disruption.values.where(
                     (i) => filter == null || filter == i,
                   ))
                     Card(
-                      child: ListTile(
-                        tileColor:
-                            (issue == _Disruption.offline
-                                    ? _TransitStatus.tight
-                                    : _TransitStatus.missed)
-                                .background(Theme.of(context).brightness),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        leading: Icon(
-                          issue.icon,
-                          color:
-                              (issue == _Disruption.offline
-                                      ? _TransitStatus.tight
-                                      : _TransitStatus.missed)
-                                  .foreground(Theme.of(context).brightness),
-                        ),
-                        title: Text(issue.title),
-                        subtitle: Text(issue.note),
-                        trailing: Text(
-                          issue == _Disruption.offline ? "查看班次" : "查看方案",
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.primary,
-                            fontWeight: FontWeight.bold,
+                      clipBehavior: Clip.antiAlias,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: Column(
+                        children: [
+                          ListTile(
+                            dense: true,
+                            minTileHeight: 68,
+                            tileColor:
+                                (issue == _Disruption.offline
+                                        ? _TransitStatus.tight
+                                        : _TransitStatus.missed)
+                                    .background(Theme.of(context).brightness),
+                            shape: const RoundedRectangleBorder(),
+                            leading: Icon(
+                              issue.icon,
+                              color:
+                                  (issue == _Disruption.offline
+                                          ? _TransitStatus.tight
+                                          : _TransitStatus.missed)
+                                      .foreground(Theme.of(context).brightness),
+                            ),
+                            title: Text(issue.title),
+                            subtitle: Text(issue.note),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => _DisruptionPage(issue: issue),
+                              ),
+                            ),
                           ),
-                        ),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => _DisruptionPage(issue: issue),
+                          ListTile(
+                            dense: true,
+                            minTileHeight: issue == _Disruption.missed
+                                ? 86
+                                : 72,
+                            title: Text(switch (issue) {
+                              _Disruption.missed => '可改搭接續班次',
+                              _Disruption.offline => '依表定時刻確認轉乘',
+                              _Disruption.storm => '確認受影響的路段',
+                            }),
+                            subtitle: issue == _Disruption.missed
+                                ? const Text('查看替代車次與轉乘時間')
+                                : null,
+                            trailing: FilledButton.tonal(
+                              style: issue == _Disruption.missed
+                                  ? FilledButton.styleFrom(
+                                      backgroundColor: Theme.of(
+                                        context,
+                                      ).colorScheme.primary,
+                                      foregroundColor: Theme.of(
+                                        context,
+                                      ).colorScheme.onPrimary,
+                                    )
+                                  : null,
+                              child: Text(
+                                issue == _Disruption.offline ? '查看班次' : '查看方案',
+                              ),
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => _DisruptionPage(issue: issue),
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
                 ],
-                FilledButton.tonalIcon(
+                OutlinedButton.icon(
                   icon: const Icon(Icons.radar),
                   label: const Text('查看即時看板'),
                   onPressed: () {

@@ -582,6 +582,37 @@ Future<int?> _chooseSpeed(BuildContext context, int current) {
 }
 
 class _CommutePage extends StatelessWidget {
+  Future<void> editGoal(BuildContext context) async {
+    final prefs = owner.widget.prefs;
+    if (prefs == null) return;
+    final n = await _chooseTime(
+      context,
+      prefs.getInt('workTime') ?? 540,
+      arrival: true,
+      prefs: prefs,
+    );
+    if (n == null) return;
+    await prefs.setInt('workTime', n);
+    if (owner.mounted) owner.refreshCommute();
+    if (Platform.isAndroid) {
+      try {
+        if (await _CommuteToolsState.channel.invokeMethod<bool>(
+              'workWidget',
+              n,
+            ) ==
+            true) {
+          return;
+        }
+      } on PlatformException catch (_) {
+      } on MissingPluginException catch (_) {}
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('時間已儲存，桌面小工具未更新。')));
+      }
+    }
+  }
+
   const _CommutePage({required this.owner});
   final _GreenWayState owner;
   @override
@@ -602,14 +633,19 @@ class _CommutePage extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
-              _PageHero(
-                leave != null
-                    ? _clockText(leave)
-                    : goal != null
-                    ? _clockText(goal)
-                    : '設定抵達時間',
-                "${owner.shortcuts['住家']?['label'] ?? '常用起點'} → ${owner.shortcuts['公司']?['label'] ?? '常用終點'}${leave != null && goal != null ? ' · 目標 ${_clockText(goal)}' : ''}",
-                eyebrow: leave != null ? '今日出門提醒' : '目標抵達時間',
+              InkWell(
+                onTap: owner.widget.prefs == null
+                    ? null
+                    : () => editGoal(context),
+                child: _PageHero(
+                  leave != null
+                      ? _clockText(leave)
+                      : goal != null
+                      ? _clockText(goal)
+                      : '設定抵達時間',
+                  "${owner.shortcuts['住家']?['label'] ?? '常用起點'} → ${owner.shortcuts['公司']?['label'] ?? '常用終點'}${leave != null && goal != null ? ' · 目標 ${_clockText(goal)}' : ''}",
+                  eyebrow: leave != null ? '今日出門提醒' : '目標抵達時間',
+                ),
               ),
               Card(
                 margin: EdgeInsets.zero,
@@ -843,14 +879,22 @@ class _CommutePage extends StatelessWidget {
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, update) {
             return Scaffold(
-              appBar: AppBar(title: Text(title)),
+              appBar: AppBar(
+                toolbarHeight: favorites ? null : 70,
+                title: Text(title),
+              ),
               body: SafeArea(
                 child: ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: favorites
+                      ? const EdgeInsets.all(16)
+                      : const EdgeInsets.fromLTRB(10, 10, 10, 16),
                   children: favorites
                       ? [
-                          _NoticesTabs(owner, favorites: true),
-                          const SizedBox(height: 12),
+                          if (owner.saved.isNotEmpty ||
+                              owner.savedStops.isNotEmpty) ...[
+                            _NoticesTabs(owner, favorites: true),
+                            const SizedBox(height: 12),
+                          ],
                           SegmentedButton<bool>(
                             showSelectedIcon: false,
                             segments: [
@@ -868,8 +912,6 @@ class _CommutePage extends StatelessWidget {
                                 update(() => stops = value.first),
                           ),
                           const SizedBox(height: 12),
-                          if (!stops && owner.saved.isNotEmpty)
-                            const _SectionBand('常用接力'),
                           if (stops && owner.savedStops.isEmpty)
                             _StatePanel(
                               icon: Icons.directions_bus_outlined,
@@ -889,7 +931,7 @@ class _CommutePage extends StatelessWidget {
                                 top: MediaQuery.sizeOf(ctx).height * .19,
                               ),
                               child: _StatePanel(
-                                icon: Icons.hub,
+                                icon: Icons.share,
                                 title: '還沒有收藏行程',
                                 detail: '在路線規劃點選星號，即可儲存常用起訖點。',
                                 action: Column(
@@ -903,7 +945,7 @@ class _CommutePage extends StatelessWidget {
                                       label: const Text('規劃路線'),
                                     ),
                                     if (owner.recentPlaces.isEmpty)
-                                      TextButton.icon(
+                                      FilledButton.tonalIcon(
                                         icon: const Icon(Icons.history),
                                         label: const Text('從最近搜尋挑選'),
                                         onPressed: () =>
@@ -945,46 +987,63 @@ class _CommutePage extends StatelessWidget {
                                 afterChange: () => update(() {}),
                                 beforeOpen: () => Navigator.pop(ctx),
                               ),
-                          if (stops && owner.savedStops.isNotEmpty)
+                          if (owner.savedStops.isNotEmpty)
                             const _SectionBand('收藏站牌'),
-                          if (stops)
-                            for (final key in owner.savedStops)
-                              stopTile(
-                                key,
-                                beforeOpen: () => Navigator.pop(ctx),
-                                afterChange: () => update(() {}),
+                          for (final key in owner.savedStops)
+                            stopTile(
+                              key,
+                              beforeOpen: () => Navigator.pop(ctx),
+                              afterChange: () => update(() {}),
+                            ),
+                          if (owner.saved.isEmpty && owner.savedStops.isEmpty)
+                            Center(
+                              child: TextButton(
+                                onPressed: () {
+                                  Navigator.pop(ctx);
+                                  owner.navigator.currentState!.push(
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          _ServiceNotices(owner: owner),
+                                    ),
+                                  );
+                                },
+                                child: const Text('營運快訊'),
                               ),
+                            ),
                         ]
                       : [
                           const _SectionBand('接力計算'),
                           Card(
-                            child: ListTile(
-                              leading: const _ModeIcon(Icons.directions_walk),
-                              title: const Text('步行速度'),
-                              subtitle: Text(
-                                '${[60, 75, 90][owner.speed]} 公尺／分',
-                              ),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () async {
-                                final next = await _chooseSpeed(
-                                  ctx,
-                                  owner.speed,
-                                );
-                                if (next == null || !ctx.mounted) return;
-                                owner.chooseSpeed(next);
-                                update(() {});
-                              },
-                            ),
-                          ),
-                          if (owner.widget.prefs
-                              case final SharedPreferences prefs) ...[
-                            Card(
-                              child: Column(
-                                children: [
+                            child: Column(
+                              children: [
+                                ListTile(
+                                  leading: const _ModeIcon(
+                                    Icons.directions_walk,
+                                  ),
+                                  title: const Text('步行速度'),
+                                  dense: true,
+                                  trailing: Text(
+                                    '${[60, 75, 90][owner.speed]} 公尺／分',
+                                  ),
+                                  subtitle: const Text('影響每一段步行時間估算'),
+                                  onTap: () async {
+                                    final next = await _chooseSpeed(
+                                      ctx,
+                                      owner.speed,
+                                    );
+                                    if (next == null || !ctx.mounted) return;
+                                    owner.chooseSpeed(next);
+                                    update(() {});
+                                  },
+                                ),
+                                if (owner.widget.prefs
+                                    case final SharedPreferences prefs) ...[
+                                  const Divider(height: 1),
                                   ListTile(
                                     leading: const _ModeIcon(
                                       Icons.timer_outlined,
                                     ),
+                                    dense: true,
                                     title: const Text('轉乘緩衝'),
                                     subtitle: const Text('首段公車到站前預留時間'),
                                     trailing: Text(
@@ -1007,6 +1066,7 @@ class _CommutePage extends StatelessWidget {
                                     secondary: const _ModeIcon(
                                       Icons.elevator_outlined,
                                     ),
+                                    dense: true,
                                     title: const Text('無障礙動線優先'),
                                     subtitle: const Text('優先使用電梯／手扶梯'),
                                     value: owner.preferLifts,
@@ -1017,49 +1077,31 @@ class _CommutePage extends StatelessWidget {
                                     },
                                   ),
                                 ],
-                              ),
+                              ],
                             ),
-                            const _SectionBand('通知'),
-                            Card(
-                              child: Column(
-                                children: [
-                                  for (final (key, name, icon) in [
-                                    (
-                                      'defaultStopReminder',
-                                      '前一站提醒',
-                                      Icons.notifications_none,
-                                    ),
-                                    (
-                                      'defaultMissedReminder',
-                                      '接不上時立即通知',
-                                      Icons.alt_route,
-                                    ),
-                                  ])
-                                    SwitchListTile(
-                                      secondary: _ModeIcon(icon),
-                                      title: Text(name),
-                                      value:
-                                          prefs.getBool(key) ??
-                                          (key == 'defaultStopReminder'),
-                                      onChanged: (v) {
-                                        prefs.setBool(key, v);
-                                        update(() {});
-                                      },
-                                    ),
-                                  const Padding(
-                                    padding: EdgeInsets.all(12),
-                                    child: Text(
-                                      '適用於新行程。已釘選的行程依各自設定，系統通知需另行授權。',
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                          ),
+                          if (owner.widget.prefs
+                              case final SharedPreferences prefs) ...[
+                            const SizedBox(height: 10),
+                            const _SectionBand('通知 · 新行程預設'),
+                            _ReminderDefaults(prefs),
                           ],
+                          const SizedBox(height: 10),
                           const _SectionBand('顯示'),
                           Card(
                             child: Column(
                               children: [
+                                SwitchListTile(
+                                  secondary: const _ModeIcon(
+                                    Icons.dark_mode_outlined,
+                                  ),
+                                  title: const Text('深色模式'),
+                                  value: owner.dark,
+                                  onChanged: (value) {
+                                    owner.changeDark(value);
+                                    update(() {});
+                                  },
+                                ),
                                 if (Platform.isAndroid)
                                   ListTile(
                                     leading: const _ModeIcon(Icons.format_size),
@@ -1083,17 +1125,6 @@ class _CommutePage extends StatelessWidget {
                                       }
                                     },
                                   ),
-                                SwitchListTile(
-                                  secondary: const _ModeIcon(
-                                    Icons.dark_mode_outlined,
-                                  ),
-                                  title: const Text('深色模式'),
-                                  value: owner.dark,
-                                  onChanged: (value) {
-                                    owner.changeDark(value);
-                                    update(() {});
-                                  },
-                                ),
                               ],
                             ),
                           ),
@@ -1158,10 +1189,12 @@ Widget _savedPair(
   return Card(
     elevation: 0,
     child: ListTile(
-      leading: const Icon(Icons.route),
+      leading: const _ModeIcon(Icons.route),
       title: Text('${ids.first['label']} → ${ids.last['label']}'),
       subtitle: owner.pins[key] == null
-          ? null
+          ? beforeOpen == null
+                ? null
+                : const Text('依目前時間重新規劃')
           : Text(_pinSummary(owner.pins[key]!)),
       onTap: () {
         beforeOpen?.call();

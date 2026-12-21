@@ -638,12 +638,16 @@ Future<void> show(int n) async {
   }
   await tab(3);
   final page = elements.map((e) => e.widget).whereType<_CommutePage>().first;
-  if ([84, 91, 92, 93, 94, 101].contains(k)) {
+  if (k == 84) {
+    page.editGoal(ctx);
+    return;
+  }
+  if ([91, 92, 93, 94, 101].contains(k)) {
     push(
       CommuteTools(
         prefs: owner.widget.prefs,
         nightServices: owner.nightServices,
-        section: k == 84 || k == 101
+        section: k == 101
             ? CommuteSection.time
             : k <= 92
             ? CommuteSection.pass
@@ -653,10 +657,6 @@ Future<void> show(int n) async {
     if (k == 92) {
       await settle();
       await expand('本月累計');
-    }
-    if (k == 84) {
-      await settle();
-      _chooseTime(ctx, 540, arrival: true);
     }
     if (k == 101) {
       await settle();

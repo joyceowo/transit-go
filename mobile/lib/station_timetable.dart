@@ -484,9 +484,15 @@ class _StationTimetableState extends State<StationTimetable> {
                         _InfoStrip(
                           '離線班表 · ${offlineDates.join("、")} · 請核對臨時異動',
                         ),
-                      if (train && (alertsUnknown || stale))
-                        _InfoStrip(
-                          stale ? '車次公告已過期，請更新班次再確認。' : '部分車次公告無法核對，請確認車站資訊。',
+                      if (train && stale)
+                        const _InfoStrip('車次公告已過期，請更新班次再確認。')
+                      else if (train && alertsUnknown)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Text(
+                            '部分車次公告無法核對，請確認車站資訊。',
+                            style: Theme.of(ctx).textTheme.bodySmall,
+                          ),
                         ),
                       if (train && cancelledAhead.isNotEmpty && !partial)
                         _InfoStrip(
@@ -553,24 +559,22 @@ class _StationTimetableState extends State<StationTimetable> {
                         Container(
                           width: hour.key >= 24 ? 76 : 56,
                           alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          color: hour.value.contains(next?['minute'])
-                              ? c.primary
-                              : c.primaryContainer,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          color: c.primaryContainer.withAlpha(95),
                           child: Text(
                             "${serviceClock(hour.key * 60).split(':').first} 時",
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: hour.value.contains(next?['minute'])
-                                  ? c.onPrimary
-                                  : c.onPrimaryContainer,
+                                  ? c.primary
+                                  : c.onSurfaceVariant,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
                         Expanded(
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+                            padding: const EdgeInsets.fromLTRB(12, 16, 0, 16),
                             child: Wrap(
                               spacing: 12,
                               runSpacing: 8,
@@ -614,6 +618,17 @@ class _StationTimetableState extends State<StationTimetable> {
                     : null,
                 child: ListTile(
                   dense: train,
+                  minTileHeight: train ? 72 : null,
+                  leading: train && row['end'] == null
+                      ? Text(
+                          serviceClock(row['minute']),
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: Theme.of(ctx).colorScheme.primary,
+                          ),
+                        )
+                      : null,
                   contentPadding: train
                       ? const EdgeInsets.symmetric(horizontal: 12)
                       : EdgeInsets.zero,
@@ -632,17 +647,60 @@ class _StationTimetableState extends State<StationTimetable> {
                           ),
                         )
                       : null,
-                  title: Text(
-                    '${serviceClock(row["minute"])}${row["end"] == null ? "" : "–${serviceClock(row["until"])}"}  ${row["service"]}',
-                  ),
+                  title: train && row['end'] == null
+                      ? Wrap(
+                          spacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color:
+                                    Theme.of(ctx).brightness == Brightness.dark
+                                    ? const Color(0xff263c58)
+                                    : const Color(0xffe8edf5),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 2,
+                                  horizontal: 6,
+                                ),
+                                child: Text(
+                                  row['service'],
+                                  style: TextStyle(
+                                    color:
+                                        Theme.of(ctx).brightness ==
+                                            Brightness.dark
+                                        ? Colors.white
+                                        : const Color(0xff203c68),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (railDirection(station, row) != null)
+                              Text(
+                                '往 ${row['destination']}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                          ],
+                        )
+                      : Text(
+                          '${serviceClock(row["minute"])}${row["end"] == null ? "" : "–${serviceClock(row["until"])}"}  ${row["service"]}',
+                        ),
                   subtitle: Text(
                     [
                       group(row),
                       if (bus && (row['note'] ?? '').isNotEmpty)
                         '起站 ${row["note"]}',
-                      if (train && railDirection(station, row) != null)
+                      if (train &&
+                          row['end'] != null &&
+                          railDirection(station, row) != null)
                         '往 ${row["destination"]}',
-                      if (!bus)
+                      if (!bus && (!train || platform.isNotEmpty))
                         platform.isEmpty ? '月臺未提供' : platform.substring(3),
                       if (row['minMinutes'] != null)
                         '每 ${row["minMinutes"]}–${row["maxMinutes"] ?? row["minMinutes"]} 分',
@@ -650,7 +708,7 @@ class _StationTimetableState extends State<StationTimetable> {
                         '停駛或取消停靠'
                       else if (obs?['estimatedDeparture'] != null)
                         '預估 ${serviceClock(until(row))} 發車'
-                      else
+                      else if (!train)
                         '表定',
                       if (!stale && row['trainAlert']?['detail'] is String)
                         row['trainAlert']['detail'],

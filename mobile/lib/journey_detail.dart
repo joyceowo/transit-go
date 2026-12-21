@@ -598,6 +598,46 @@ class _JourneyDetailState extends State<_JourneyDetail> {
     if (mounted && leg['footPath'] != null) setState(() {});
   }
 
+  bool fullSavedTimeline = false;
+  Widget savedTimeline() {
+    final legs = plan.legs.where((l) => l['mode'] != 'WAIT').toList();
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (i, l) in legs.indexed)
+              _StationStep(
+                '${_hm(_time(l["depart"]))}  ${i == 0 ? widget.origin["label"] : l["from"] ?? _name(_points(l).firstOrNull ?? {}, "轉乘站")}',
+                first: i == 0,
+                active: i == 0,
+                icon: l['mode'] == 'WALK' ? Icons.directions_walk : null,
+                description: [
+                  _service(l),
+                  if (l['meters'] != null) '${l["meters"]} m',
+                  if (l['minutes'] != null) '${l["minutes"]} 分',
+                ].join(' · '),
+                onTap: () => showSegment(l),
+                trailing: const Icon(Icons.chevron_right, size: 16),
+              ),
+            _StationStep(
+              '${plan.arrival}  ${widget.destination["label"]}',
+              last: true,
+              icon: Icons.flag,
+            ),
+            OutlinedButton.icon(
+              onPressed: () => setState(() => fullSavedTimeline = true),
+              label: const Text('展開完整站序'),
+              icon: const Icon(Icons.expand_more),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget directBusDetail() {
     final colors = Theme.of(context).colorScheme;
     final ride = plan.rides.single;
@@ -1054,30 +1094,44 @@ class _JourneyDetailState extends State<_JourneyDetail> {
                                 ],
                               ),
                             ),
-                          InkWell(
-                            onTap:
-                                direct &&
-                                    plan.legs.first['mode'] == 'WALK' &&
-                                    _points(plan.legs.first).length >= 2
-                                ? () => showSegment(plan.legs.first)
-                                : null,
-                            child: _RelayVerdict(
-                              status: status,
-                              title: issue >= 0
-                                  ? '第 ${issue + 1} 段接不上'
-                                  : stale
-                                  ? '資料延遲'
-                                  : direct
-                                  ? '直達，不需接力'
-                                  : status == _RelayStatus.ready
-                                  ? '${plan.rides.length} 段都接得上'
-                                  : status.label,
-                              detail: detail.isEmpty
-                                  ? '依表定時間估算，請以現場資訊為準'
-                                  : detail,
+                          if (savedDirect &&
+                              issue < 0 &&
+                              !stale &&
+                              !liveFailed &&
+                              !fullSavedTimeline)
+                            savedTimeline()
+                          else ...[
+                            InkWell(
+                              onTap:
+                                  direct &&
+                                      plan.legs.first['mode'] == 'WALK' &&
+                                      _points(plan.legs.first).length >= 2
+                                  ? () => showSegment(plan.legs.first)
+                                  : null,
+                              child: _RelayVerdict(
+                                status: status,
+                                title: issue >= 0
+                                    ? '第 ${issue + 1} 段接不上'
+                                    : stale
+                                    ? '資料延遲'
+                                    : direct
+                                    ? '直達，不需接力'
+                                    : status == _RelayStatus.ready
+                                    ? '${plan.rides.length} 段都接得上'
+                                    : status.label,
+                                detail: detail.isEmpty
+                                    ? '依表定時間估算，請以現場資訊為準'
+                                    : detail,
+                              ),
                             ),
-                          ),
-                          for (final w in timeline(colors)) w,
+                            for (final w in timeline(colors)) w,
+                            if (savedDirect && fullSavedTimeline)
+                              TextButton(
+                                onPressed: () =>
+                                    setState(() => fullSavedTimeline = false),
+                                child: const Text('收合完整站序'),
+                              ),
+                          ],
                           for (final hint in hints)
                             _InfoStrip(hint, icon: Icons.elevator_outlined),
                           if (hints.isNotEmpty)
@@ -1108,14 +1162,29 @@ class _JourneyDetailState extends State<_JourneyDetail> {
                               icon: const Icon(Icons.map_outlined),
                               label: const Text('路線總覽'),
                             ),
-                          _SectionBand(
-                            widget.owner.saved.contains(key) ? '行程操作' : '行程詳情',
-                          ),
-                          _TripTools(
-                            legs: plan.legs,
-                            demo: widget.demo,
-                            showStart: false,
-                          ),
+                          if (savedDirect)
+                            ExpansionTile(
+                              title: const Text('行程操作'),
+                              children: [
+                                _TripTools(
+                                  legs: plan.legs,
+                                  demo: widget.demo,
+                                  showStart: false,
+                                ),
+                              ],
+                            )
+                          else ...[
+                            _SectionBand(
+                              widget.owner.saved.contains(key)
+                                  ? '行程操作'
+                                  : '行程詳情',
+                            ),
+                            _TripTools(
+                              legs: plan.legs,
+                              demo: widget.demo,
+                              showStart: false,
+                            ),
+                          ],
                           if (row['liveBoard'] == true)
                             ..._stopList(_points(row)),
                           if (row['liveBoard'] != true)

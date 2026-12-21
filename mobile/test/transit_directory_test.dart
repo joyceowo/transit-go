@@ -102,6 +102,29 @@ void main() {
     expect(find.text('2 分'), findsOneWidget);
   });
 
+  testWidgets('從臺北的臺鐵看板切到本機路網對應的捷運月臺', (tester) async {
+    final paths = <String>[];
+    await tester.pumpWidget(
+      GreenWay(
+        query: (path, body) async {
+          paths.add(path);
+          return {'source': 'Demo', 'stops': [], 'candidates': []};
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, '即時'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ActionChip, '臺鐵'));
+    await tester.pumpAndSettle();
+    expect(paths.last, 'rail/TRA/1000');
+    final platform = find.text('BL12 · 查看本站班次');
+    await tester.ensureVisible(platform);
+    await tester.pumpAndSettle();
+    await tester.tap(platform);
+    await tester.pumpAndSettle();
+    expect(paths.last, 'rail/TRTC/BL12');
+  });
   testWidgets('即時看板能選擇清單內的臺鐵車站', (tester) async {
     final paths = <String>[];
     await tester.pumpWidget(
@@ -125,7 +148,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ActionChip, '臺鐵'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, '臺北'));
+    await tester.tap(find.widgetWithText(ListTile, '臺北'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '0900');
     await tester.pumpAndSettle();

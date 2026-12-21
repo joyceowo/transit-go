@@ -225,7 +225,7 @@ Future<Json?> _pickPlace(
   useSafeArea: true,
   clipBehavior: Clip.antiAlias,
   builder: (_) => FractionallySizedBox(
-    heightFactor: .88,
+    heightFactor: title.startsWith('設定常用') ? .91 : .88,
     child: _PlacePicker(owner: owner, title: title, initial: initial),
   ),
 );
@@ -444,10 +444,23 @@ class _PlacePickerState extends State<_PlacePicker> {
       appBar: AppBar(
         automaticallyImplyLeading: false,
         title: Text(widget.title),
+        backgroundColor: widget.title.startsWith('設定常用')
+            ? Theme.of(context).colorScheme.surface
+            : null,
+        foregroundColor: widget.title.startsWith('設定常用')
+            ? Theme.of(context).colorScheme.onSurface
+            : null,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('關閉', style: TextStyle(color: Colors.white)),
+            child: Text(
+              '關閉',
+              style: TextStyle(
+                color: widget.title.startsWith('設定常用')
+                    ? Theme.of(context).colorScheme.primary
+                    : Colors.white,
+              ),
+            ),
           ),
         ],
       ),
@@ -457,15 +470,13 @@ class _PlacePickerState extends State<_PlacePicker> {
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           children: [
             if (widget.title.startsWith('設定常用')) ...[
-              const _SectionBand('選擇地點'),
-              Card(
-                child: ListTile(
-                  leading: const _ModeIcon(Icons.place_outlined),
-                  title: Text(widget.initial['label']),
-                  subtitle: const Text('目前選擇'),
-                  trailing: const Icon(Icons.map_outlined),
-                  onTap: () => showMap(widget.initial),
-                ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(widget.initial['label']),
+                subtitle: const Text('目前選擇'),
+                trailing: const Icon(Icons.map_outlined),
+                onTap: () => showMap(widget.initial),
               ),
             ],
             field,
@@ -522,7 +533,7 @@ class _PlacePickerState extends State<_PlacePicker> {
                   ),
                 ),
               ),
-            if (q.isEmpty)
+            if (q.isEmpty && !widget.title.startsWith('設定常用'))
               for (final e in widget.owner.shortcuts.entries)
                 ListTile(
                   leading: Icon(
@@ -731,7 +742,8 @@ Future<String?> _editPlaceName(
   String value = point['label'] == '已選位置' ? '' : point['label'];
   return showModalBottomSheet<String>(
     context: context,
-    showDragHandle: true,
+    showDragHandle: other == null,
+    clipBehavior: Clip.antiAlias,
     isScrollControlled: true,
     useSafeArea: true,
     builder: (context) {
@@ -742,20 +754,37 @@ Future<String?> _editPlaceName(
       return SafeArea(
         child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
-            20,
+            other == null ? 20 : 0,
             0,
-            20,
+            other == null ? 20 : 0,
             MediaQuery.viewInsetsOf(context).bottom + 16,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const _SectionBand('常用地點'),
+              if (other != null)
+                Material(
+                  color: Theme.of(context).appBarTheme.backgroundColor,
+                  child: ListTile(
+                    textColor: Colors.white,
+                    title: const Text('常用地點'),
+                    subtitle: const Text('設定起點與終點'),
+                    trailing: TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text(
+                        '關閉',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                const _SectionBand('常用地點'),
               if (other != null && _located(other) && _located(point))
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
                   child: SizedBox(
-                    height: 220,
+                    height: MediaQuery.sizeOf(context).height * .29,
                     child: _OfflineDiagram([
                       <String, dynamic>{
                         'mode': 'WALK',
@@ -768,30 +797,39 @@ Future<String?> _editPlaceName(
                   ),
                 ),
               if (other != null)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const _ModeIcon(Icons.flag_outlined),
-                  title: Text(other['label']),
-                  subtitle: const Text('行程另一端'),
+                Card(
+                  child: ListTile(
+                    leading: const _ModeIcon(Icons.flag_outlined),
+                    title: Text(other['label']),
+                    subtitle: const Text('行程另一端'),
+                  ),
                 ),
-              const _SectionBand('編輯地點名稱'),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const _ModeIcon(Icons.place),
-                title: Text(point['label']),
-                subtitle: _located(point)
-                    ? Text(
-                        "${point['lat'].toStringAsFixed(5)}, ${point['lng'].toStringAsFixed(5)}",
-                      )
-                    : null,
+              Card(
+                child: ListTile(
+                  leading: const _ModeIcon(Icons.place),
+                  title: Text(point['label']),
+                  subtitle: _located(point)
+                      ? Text(
+                          "${point['lat'].toStringAsFixed(5)}, ${point['lng'].toStringAsFixed(5)}",
+                        )
+                      : null,
+                ),
               ),
-              TextFormField(
-                initialValue: value,
-                autofocus: true,
-                maxLength: 40,
-                decoration: const InputDecoration(hintText: '例如圖書館'),
-                onChanged: (text) => value = text,
-                onFieldSubmitted: (_) => save(),
+              if (other != null && _located(other) && _located(point))
+                _InfoStrip(
+                  '兩地直線距離約 ${Geolocator.distanceBetween(other['lat'], other['lng'], point['lat'], point['lng']).round()} 公尺 · 更名不會變更位置',
+                  icon: Icons.alt_route,
+                ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: TextFormField(
+                  initialValue: value,
+                  autofocus: other == null,
+                  maxLength: 40,
+                  decoration: const InputDecoration(hintText: '例如圖書館'),
+                  onChanged: (text) => value = text,
+                  onFieldSubmitted: (_) => save(),
+                ),
               ),
               Row(
                 children: [

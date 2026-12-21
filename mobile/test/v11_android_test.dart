@@ -28,6 +28,8 @@ void main() {
     await tap('4 分');
     expect(prefs.getInt('relayReserve'), 4);
     await tap('無障礙動線優先');
+    await tap('出門提醒');
+    expect(prefs.getBool('defaultLeaveReminder'), false);
     await tap('前一站提醒');
     await tap('接不上時立即通知');
     expect(prefs.getBool('preferLifts'), true);
@@ -157,6 +159,17 @@ void main() {
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(prefs.getInt('workTime'), 540);
+    expect(prefs.getStringList('pinDays'), isNull);
+    await tester.tap(find.text('目標抵達時間'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('六'));
+    await tester.tap(find.text('提前 3 分'));
+    await tester.ensureVisible(find.text('儲存'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('儲存'));
+    await tester.pumpAndSettle();
+    expect(prefs.getInt('relayReserve'), 3);
+    expect(prefs.getStringList('pinDays'), contains('6'));
     await tester.pumpWidget(const SizedBox());
   });
 }

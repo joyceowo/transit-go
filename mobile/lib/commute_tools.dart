@@ -6,62 +6,154 @@ Future<int?> _chooseTime(
   BuildContext context,
   int initial, {
   bool arrival = false,
+  SharedPreferences? prefs,
 }) {
   var choice = initial;
+  final days = _defaultDays(prefs);
+  var leave = prefs?.getBool('defaultLeaveReminder') ?? true;
+  var reserve = prefs?.getInt('relayReserve') ?? 2;
+  var editing = !arrival;
   return showModalBottomSheet<int>(
     context: context,
     useSafeArea: true,
     isScrollControlled: true,
     clipBehavior: Clip.antiAlias,
-    builder: (ctx) => SafeArea(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ColoredBox(
-              color: Theme.of(ctx).appBarTheme.backgroundColor ?? teal,
-              child: ListTile(
-                textColor: Colors.white,
-                title: Text(arrival ? '行程設定' : '選擇時間'),
-                subtitle: arrival ? const Text('設定目標抵達時間') : null,
-                trailing: TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text(
-                    '取消',
-                    style: TextStyle(color: Colors.white),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, update) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ColoredBox(
+                color: Theme.of(ctx).appBarTheme.backgroundColor ?? teal,
+                child: ListTile(
+                  textColor: Colors.white,
+                  title: Text(arrival ? '行程設定' : '選擇時間'),
+                  subtitle: arrival ? const Text('設定目標抵達時間') : null,
+                  trailing: TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text(
+                      '取消',
+                      style: TextStyle(color: Colors.white),
+                    ),
                   ),
                 ),
               ),
-            ),
-            if (arrival)
-              const Padding(
-                padding: EdgeInsets.all(14),
-                child: _SectionBand('目標抵達時間'),
-              ),
-            CupertinoTimerPicker(
-              mode: CupertinoTimerPickerMode.hm,
-              initialTimerDuration: Duration(minutes: initial),
-              onTimerDurationChanged: (d) => choice = d.inMinutes,
-            ),
-            if (arrival)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14),
-                child: _InfoStrip(
-                  '目標用於比較預計抵達時間。重複日與出門提醒可在行程詳情中釘選設定。',
-                  icon: Icons.schedule,
+              if (arrival)
+                const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: _SectionBand('目標抵達時間'),
+                ),
+              if (arrival)
+                Card(
+                  margin: const EdgeInsets.symmetric(horizontal: 14),
+                  child: ListTile(
+                    title: Text(
+                      _clockText(choice),
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    trailing: const Icon(Icons.schedule),
+                    onTap: () => update(() => editing = !editing),
+                  ),
+                ),
+              if (editing)
+                CupertinoTimerPicker(
+                  mode: CupertinoTimerPickerMode.hm,
+                  initialTimerDuration: Duration(minutes: initial),
+                  onTimerDurationChanged: (d) =>
+                      update(() => choice = d.inMinutes),
+                ),
+              if (arrival && prefs != null)
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _SectionBand('重複日期 · 新釘選行程'),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: _weekPicker(
+                            Theme.of(ctx).colorScheme,
+                            days,
+                            update,
+                          ),
+                        ),
+                      ),
+                      if (days.isEmpty) const Text('請選擇至少一天'),
+                      const _SectionBand('首段公車提前多久到站'),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Wrap(
+                            spacing: 8,
+                            children: [
+                              for (final n in {0, 3, 10, reserve})
+                                ChoiceChip(
+                                  showCheckmark: false,
+                                  shape: const StadiumBorder(),
+                                  label: Text(n == 0 ? '剛好' : '提前 $n 分'),
+                                  selected: reserve == n,
+                                  onSelected: (_) => update(() => reserve = n),
+                                ),
+                              ActionChip(
+                                label: const Text('自訂'),
+                                onPressed: () async {
+                                  final n = await _chooseOption(ctx, '額外預留時間', [
+                                    for (int i = 0; i <= 10; i++) '$i 分',
+                                  ], reserve);
+                                  if (n != null && ctx.mounted) {
+                                    update(() => reserve = n);
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const _InfoStrip(
+                        '依班次與步行時間推算出門時間。釘選行程後才會排程，已釘選的設定不變。',
+                        icon: Icons.alt_route,
+                      ),
+                      Card(
+                        child: SwitchListTile(
+                          title: const Text('出門提醒'),
+                          subtitle: const Text('新釘選行程出門前 5 分鐘通知'),
+                          value: leave,
+                          onChanged: (v) => update(() => leave = v),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: days.isEmpty
+                        ? null
+                        : () {
+                            if (arrival && prefs != null) {
+                              prefs.setStringList(
+                                'pinDays',
+                                days.map((d) => '$d').toList(),
+                              );
+                              prefs.setBool('defaultLeaveReminder', leave);
+                              prefs.setInt('relayReserve', reserve);
+                            }
+                            Navigator.pop(ctx, choice);
+                          },
+                    child: const Text('儲存'),
+                  ),
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(ctx, choice),
-                  child: const Text('儲存'),
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
@@ -605,6 +697,7 @@ class _CommuteToolsState extends State<CommuteTools>
                       context,
                       work ?? 540,
                       arrival: true,
+                      prefs: widget.prefs,
                     );
                     if (n == null || !mounted) return;
                     setState(() => work = n);
@@ -689,24 +782,36 @@ class _CommuteToolsState extends State<CommuteTools>
                       if (widget.section == null ||
                           i == 0 ||
                           (monthly ? i == 3 : i != 3)) ...[
-                        TextField(
-                          controller: fares[i],
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                ['月票價格', '每日來回車資', '每月往返天數', '已搭乘等值車資'][i],
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 112,
+                              child: TextField(
+                                textAlign: TextAlign.right,
+                                controller: fares[i],
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                  LengthLimitingTextInputFormatter(6),
+                                ],
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  suffixText: i == 2 ? '天' : '元',
+                                  border: InputBorder.none,
+                                  contentPadding: const EdgeInsets.all(8),
+                                ),
+                                onChanged: (v) => updateFare(i, v),
+                              ),
+                            ),
                           ],
-                          decoration: InputDecoration(
-                            isDense: true,
-                            suffixText: i == 2 ? '天' : '元',
-                            labelText: [
-                              '月票價格',
-                              '每日來回車資',
-                              '每月往返天數',
-                              '已搭乘等值車資',
-                            ][i],
-                          ),
-                          onChanged: (v) => updateFare(i, v),
                         ),
                         if (widget.section != null &&
                             !monthly &&
