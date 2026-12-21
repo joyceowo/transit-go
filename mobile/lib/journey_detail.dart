@@ -530,7 +530,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
   AppBar header() => AppBar(
     backgroundColor: widget.owner.dark ? _relayDarkBar : teal,
     foregroundColor: Colors.white,
-    toolbarHeight: 48,
+    toolbarHeight: 72,
     leadingWidth: 50,
     leading: const BackButton(
       style: ButtonStyle(iconSize: WidgetStatePropertyAll(19)),
@@ -558,6 +558,13 @@ class _JourneyDetailState extends State<_JourneyDetail> {
       ],
     ),
     actions: [
+      if (plan.legs.any((l) => _points(l).where(_located).length >= 2) &&
+          !(direct && widget.owner.saved.contains(key)))
+        IconButton(
+          tooltip: '路線總覽',
+          onPressed: () => _openRouteGuide(context, plan.legs, widget.demo),
+          icon: const Icon(Icons.map_outlined, size: 20),
+        ),
       IconButton(
         tooltip: '分享完整行程',
         onPressed: share,
@@ -923,19 +930,6 @@ class _JourneyDetailState extends State<_JourneyDetail> {
         child: Column(
           children: [
             if (busy) const LinearProgressIndicator(),
-            if (canMap && !savedDirect)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.tonalIcon(
-                    onPressed: () =>
-                        _openRouteGuide(context, plan.legs, widget.demo),
-                    icon: const Icon(Icons.map_outlined),
-                    label: const Text('路線總覽'),
-                  ),
-                ),
-              ),
             Expanded(
               child: Stack(
                 fit: StackFit.expand,

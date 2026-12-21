@@ -252,6 +252,7 @@ class _PlacePickerState extends State<_PlacePicker> {
   String? message;
   LocationIssue? issue;
   int revision = 0;
+  int resultFilter = 0;
   bool busy = false;
   @override
   void dispose() {
@@ -334,7 +335,10 @@ class _PlacePickerState extends State<_PlacePicker> {
       controller: input,
       textInputAction: TextInputAction.search,
       maxLength: 80,
-      onChanged: (_) => setState(reset),
+      onChanged: (_) => setState(() {
+        reset();
+        resultFilter = 0;
+      }),
       onSubmitted: (_) => lookup(false),
       decoration: InputDecoration(
         isDense: true,
@@ -346,12 +350,15 @@ class _PlacePickerState extends State<_PlacePicker> {
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide.none,
         ),
-        prefixIcon: widget.mapMode && input.text.isNotEmpty
+        prefixIcon: input.text.isNotEmpty
             ? IconButton(
                 tooltip: '清除搜尋',
                 onPressed: () {
                   input.clear();
-                  setState(reset);
+                  setState(() {
+                    reset();
+                    resultFilter = 0;
+                  });
                 },
                 icon: const Icon(Icons.close),
               )
@@ -564,97 +571,121 @@ class _PlacePickerState extends State<_PlacePicker> {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: busy ? null : () => lookup(true),
                 ),
-              ] else
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: busy ? null : () => lookup(true),
-                        icon: const Icon(Icons.my_location),
-                        label: const Text('目前位置'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => showMap(widget.initial),
-                        icon: const Icon(Icons.map_outlined),
-                        label: const Text('地圖選點'),
-                      ),
-                    ),
-                  ],
-                ),
-              const SizedBox(height: 10),
-              if (busy) const LinearProgressIndicator(),
-              for (final p in matches)
-                Card(
-                  elevation: 0,
-                  child: ListTile(
-                    leading: const _ModeIcon(Icons.place),
-                    title: Text(p['label']),
-                    subtitle: const Text('點選套用，或在地圖確認'),
-                    onTap: () => Navigator.pop(context, p),
-                    trailing: IconButton(
-                      tooltip: '地圖確認',
-                      icon: const Icon(Icons.map_outlined),
-                      onPressed: () => showMap(p),
-                    ),
-                  ),
-                ),
-              if (q.isEmpty && !shortcut && widget.owner.shortcuts.isNotEmpty)
+              ] else if (q.isEmpty)
                 Card(
                   child: Column(
                     children: [
-                      for (final e in widget.owner.shortcuts.entries)
+                      ListTile(
+                        dense: true,
+                        leading: const _ModeIcon(Icons.my_location),
+                        title: const Text('目前位置'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: busy ? null : () => lookup(true),
+                      ),
+                      for (final e in widget.owner.shortcuts.entries) ...[
+                        const Divider(height: 1, indent: 60),
                         ListTile(
-                          leading: Icon(
+                          dense: true,
+                          leading: _ModeIcon(
                             e.key == '住家'
-                                ? Icons.trip_origin
-                                : Icons.location_on_outlined,
-                            color: green,
+                                ? Icons.home_outlined
+                                : Icons.business_outlined,
                           ),
                           title: Text(_endpointLabel(e.key)),
                           subtitle: Text(e.value['label']),
                           onTap: () => Navigator.pop(context, e.value),
                         ),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 12),
-              _SectionBand(q.isEmpty ? '常用地點與交通樞紐' : '符合的車站'),
-              if (hubs.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text('熱門車站無符合項目，按搜尋查詢地址。'),
-                ),
-              Card(
-                child: Column(
-                  children: [
-                    for (final p in hubs)
+                      ],
+                      const Divider(height: 1, indent: 60),
                       ListTile(
                         dense: true,
-                        leading: _ModeIcon(
-                          shortcut
-                              ? Icons.place_outlined
-                              : Icons.train_outlined,
-                          rail: !shortcut,
+                        leading: const _ModeIcon(Icons.map_outlined),
+                        title: const Text('地圖選點'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => showMap(widget.initial),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final (i, name) in const ['全部', '車站', '地址'].indexed)
+                      ChoiceChip(
+                        label: Text(name),
+                        selected: resultFilter == i,
+                        showCheckmark: false,
+                        selectedColor: Theme.of(context).colorScheme.primary,
+                        labelStyle: TextStyle(
+                          color: resultFilter == i
+                              ? Theme.of(context).colorScheme.onPrimary
+                              : null,
                         ),
-                        title: Text(
-                          p['label'],
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                          ),
-                        ),
-                        trailing: Icon(
-                          shortcut ? Icons.chevron_right : Icons.north_west,
-                          size: 18,
-                        ),
-                        onTap: () => Navigator.pop(context, p),
+                        onSelected: (_) {
+                          setState(() => resultFilter = i);
+                          if (i == 2 && !busy && matches.isEmpty) lookup(false);
+                        },
                       ),
                   ],
                 ),
-              ),
+              const SizedBox(height: 10),
+              if (busy) const LinearProgressIndicator(),
+              if (shortcut || resultFilter != 1)
+                for (final p in matches)
+                  Card(
+                    elevation: 0,
+                    child: ListTile(
+                      leading: const _ModeIcon(Icons.place),
+                      title: Text(p['label']),
+                      subtitle: const Text('點選套用，或在地圖確認'),
+                      onTap: () => Navigator.pop(context, p),
+                      trailing: IconButton(
+                        tooltip: '地圖確認',
+                        icon: const Icon(Icons.map_outlined),
+                        onPressed: () => showMap(p),
+                      ),
+                    ),
+                  ),
+              if (shortcut || resultFilter != 2) ...[
+                const SizedBox(height: 12),
+                _SectionBand(q.isEmpty ? '常用地點與交通樞紐' : '符合的車站'),
+                if (hubs.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('熱門車站無符合項目，按搜尋查詢地址。'),
+                  ),
+                Card(
+                  child: Column(
+                    children: [
+                      for (final (index, p) in hubs.indexed) ...[
+                        if (index > 0) const Divider(height: 1, indent: 60),
+                        ListTile(
+                          dense: true,
+                          leading: _ModeIcon(
+                            shortcut
+                                ? Icons.place_outlined
+                                : Icons.train_outlined,
+                            rail: !shortcut,
+                          ),
+                          title: Text(
+                            p['label'],
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
+                          ),
+                          trailing: Icon(
+                            shortcut ? Icons.chevron_right : Icons.north_west,
+                            size: 18,
+                          ),
+                          onTap: () => Navigator.pop(context, p),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
               const Text('地址搜尋使用裝置的地理編碼服務。定位只讀取一次，套用後會將座標用於路線規劃。'),
             ],
           ),
@@ -1054,15 +1085,30 @@ class _ShortcutSettings extends StatelessWidget {
       for (final name in ['住家', '公司'])
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: _ModeIcon(
-            name == '住家' ? Icons.home_outlined : Icons.business_outlined,
-          ),
+          leading: compact
+              ? null
+              : _ModeIcon(
+                  name == '住家' ? Icons.home_outlined : Icons.business_outlined,
+                ),
           dense: true,
-          title: Text(
-            compact ? (name == '住家' ? '起點' : '終點') : _endpointLabel(name),
-          ),
-          subtitle: compact && owner.shortcuts[name] == null
-              ? const Text('地址、站牌或車站')
+          title: compact
+              ? Wrap(
+                  spacing: 16,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      name == '住家' ? '起點' : '終點',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      owner.shortcuts[name]?['label'] ?? '地址、站牌或車站',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                )
+              : Text(_endpointLabel(name)),
+          subtitle: compact
+              ? null
               : Text(
                   owner.shortcuts[name]?['label'] ?? '點選設定 · 儲存在此裝置',
                   maxLines: 1,

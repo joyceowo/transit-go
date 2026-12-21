@@ -84,50 +84,121 @@ class JourneyCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!showTimetable) ...[
-                Wrap(
-                  spacing: 12,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final compact =
+                        box.maxWidth < 290 ||
+                        MediaQuery.textScalerOf(context).scale(16) > 19;
+                    final title = Text(
                       summary,
                       style: theme.textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w800,
+                        color: theme.colorScheme.primary,
                       ),
-                    ),
-                    Text(
+                    );
+                    final duration = Text(
                       "${row['totalDurationMinutes']} 分鐘",
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (final leg in legs.where(_rideLeg))
-                      Container(
-                        decoration: BoxDecoration(
-                          color: leg['mode'] == 'BUS'
-                              ? const Color(0xff3f565c)
-                              : _lineInk(leg),
-                          borderRadius: BorderRadius.circular(6),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    );
+                    Widget walk(Json leg) {
+                      final start = _time(leg['depart']),
+                          end = _time(leg['arrive']);
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.directions_walk, size: 16),
+                            if (start != null &&
+                                end != null &&
+                                end.isAfter(start))
+                              Text(
+                                '${(end.difference(start).inSeconds / 60).ceil()}',
+                                style: theme.textTheme.labelSmall,
+                              ),
+                          ],
                         ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          _service(leg),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
+                      );
+                    }
+
+                    final bars = [
+                      for (final leg in legs.where(_rideLeg))
+                        Container(
+                          decoration: BoxDecoration(
+                            color: leg['mode'] == 'BUS'
+                                ? const Color(0xff3f565c)
+                                : _lineInk(leg),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 5,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                leg['mode'] == 'BUS'
+                                    ? Icons.directions_bus_outlined
+                                    : Icons.train_outlined,
+                                color: Colors.white,
+                                size: 14,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  _service(leg),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                  ],
+                    ];
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (compact)
+                          Wrap(spacing: 12, children: [title, duration])
+                        else
+                          Row(
+                            children: [
+                              Expanded(child: title),
+                              duration,
+                            ],
+                          ),
+                        const SizedBox(height: 8),
+                        if (compact || bars.length > 3)
+                          Wrap(spacing: 6, runSpacing: 4, children: bars)
+                        else
+                          Row(
+                            children: [
+                              if (legs.isNotEmpty &&
+                                  legs.first['mode'] == 'WALK' &&
+                                  bars.length < 3)
+                                walk(legs.first),
+                              for (final (index, bar) in bars.indexed) ...[
+                                if (index > 0) const SizedBox(width: 6),
+                                Expanded(child: bar),
+                              ],
+                              if (legs.isNotEmpty &&
+                                  legs.last['mode'] == 'WALK' &&
+                                  bars.length < 3)
+                                walk(legs.last),
+                            ],
+                          ),
+                      ],
+                    );
+                  },
                 ),
+                const SizedBox(height: 8),
               ],
               if (showTimetable) ...[
                 for (final ride in plan.rides) ...[
@@ -240,25 +311,48 @@ class JourneyCard extends StatelessWidget {
                   ),
                 ),
               const Divider(height: 1),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 10,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    "${changes == 0 ? '直達' : '轉乘 $changes 次'} · 步行 ${row['walkMeters']} m",
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  Text(fare, style: theme.textTheme.labelLarge),
-                  if (row['fare']?['tpassIncluded'] == true)
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  runSpacing: 4,
+                  spacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
                     Text(
-                      'TPASS',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: theme.colorScheme.primary,
-                      ),
+                      "${changes == 0 ? '直達' : '轉乘 $changes 次'} · 步行 ${row['walkMeters']} m",
+                      style: theme.textTheme.bodySmall,
                     ),
-                ],
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        Text(fare, style: theme.textTheme.labelLarge),
+                        if (row['fare']?['tpassIncluded'] == true)
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              child: Text(
+                                'TPASS',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
               if (hints.isNotEmpty)
                 Text(hints.join('\n'), style: const TextStyle(color: teal)),
@@ -843,7 +937,12 @@ class _CommutePage extends StatelessWidget {
         : null;
     final leave = pin?['leave'] == true ? pin!['minute'] as int? : null;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+      padding: EdgeInsets.fromLTRB(
+        leave == null ? 12 : 0,
+        leave == null ? 8 : 0,
+        leave == null ? 12 : 0,
+        16,
+      ),
       children: [
         if (leave == null)
           const Padding(
@@ -1137,7 +1236,7 @@ class _CommutePage extends StatelessWidget {
           builder: (ctx, update) {
             return Scaffold(
               appBar: AppBar(
-                toolbarHeight: favorites ? null : 72,
+                toolbarHeight: 72,
                 titleSpacing: 0,
                 title: Text(
                   title,
@@ -1159,21 +1258,14 @@ class _CommutePage extends StatelessWidget {
                             _NoticesTabs(owner, favorites: true),
                             const SizedBox(height: 12),
                           ],
-                          SegmentedButton<bool>(
-                            showSelectedIcon: false,
-                            segments: [
-                              ButtonSegment(
-                                value: false,
-                                label: Text('接力 ${owner.saved.length}'),
-                              ),
-                              ButtonSegment(
-                                value: true,
-                                label: Text('車站 ${owner.savedStops.length}'),
-                              ),
+                          _SelectionBar(
+                            [
+                              '接力 ${owner.saved.length}',
+                              '車站 ${owner.savedStops.length}',
                             ],
-                            selected: {stops},
-                            onSelectionChanged: (value) =>
-                                update(() => stops = value.first),
+                            stops ? 1 : 0,
+                            (i) => update(() => stops = i == 1),
+                            inset: true,
                           ),
                           const SizedBox(height: 12),
                           if (stops && owner.savedStops.isEmpty)
@@ -1554,28 +1646,47 @@ class _RelayHome extends StatelessWidget {
             ],
           ),
         ),
-        const _SectionBand('還不想設定？'),
-        ListTile(
-          leading: const Icon(Icons.swap_vert),
-          title: const Text('先規劃一條路線'),
-          subtitle: const Text('輸入起點和終點查一查'),
-          onTap: () => owner.selectTab(0),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: _SectionBand('還不想設定？'),
         ),
-        ListTile(
-          leading: const Icon(Icons.info_outline),
-          title: const Text('看附近的即時到站'),
-          subtitle: const Text('需要位置權限'),
-          onTap: () => owner.selectTab(1),
-        ),
-        ListTile(
-          leading: const Icon(Icons.help_outline),
-          title: const Text('什麼是接力？'),
-          subtitle: const Text('了解轉乘緩衝與改接方案'),
-          onTap: () => _relayHelp(context),
+        Card(
+          margin: const EdgeInsets.symmetric(horizontal: 14),
+          child: Column(
+            children: [
+              for (final (i, item) in [
+                (
+                  Icons.swap_vert,
+                  '先規劃一條路線',
+                  '輸入起點和終點查一查',
+                  () => owner.selectTab(0),
+                ),
+                (Icons.sensors, '看附近的即時到站', '需要位置權限', () => owner.selectTab(1)),
+                (
+                  Icons.help_outline,
+                  '什麼是接力？',
+                  '了解轉乘緩衝與改接方案',
+                  () => _relayHelp(context),
+                ),
+              ].indexed) ...[
+                if (i > 0) const Divider(height: 1, indent: 62),
+                ListTile(
+                  leading: _ModeIcon(item.$1),
+                  title: Text(
+                    item.$2,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  subtitle: Text(item.$3),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: item.$4,
+                ),
+              ],
+            ],
+          ),
         ),
         if (owner.saved.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(6, 18, 0, 6),
+            padding: const EdgeInsets.fromLTRB(16, 18, 0, 6),
             child: Text('我的收藏', style: theme.textTheme.titleMedium),
           ),
           for (final key in owner.saved) _savedPair(owner, key),

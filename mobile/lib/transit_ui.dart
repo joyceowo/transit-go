@@ -252,8 +252,9 @@ class _RideClockCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Card(
-      color: urgent ? Theme.of(context).scaffoldBackgroundColor : null,
-      shape: urgent ? const RoundedRectangleBorder() : null,
+      color: Theme.of(context).scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(),
+      elevation: 0,
       margin: const EdgeInsets.symmetric(vertical: 8),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -273,7 +274,7 @@ class _RideClockCard extends StatelessWidget {
                     ? _TransitStatus.tight.foreground(colors.brightness)
                     : colors.primary,
                 fontWeight: FontWeight.w900,
-                fontSize: urgent ? 56 : 52,
+                fontSize: urgent ? 62 : 60,
                 height: 1.18,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),

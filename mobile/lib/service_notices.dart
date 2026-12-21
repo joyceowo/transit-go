@@ -5,27 +5,21 @@ class _NoticesTabs extends StatelessWidget {
   final _GreenWayState owner;
   final bool favorites;
   @override
-  Widget build(BuildContext context) => SegmentedButton<bool>(
-    showSelectedIcon: false,
-    selected: {favorites},
-    segments: const [
-      ButtonSegment(value: false, label: Text('營運快訊')),
-      ButtonSegment(value: true, label: Text('我的收藏')),
-    ],
-    onSelectionChanged: (v) {
-      final nav = Navigator.of(context);
-      nav.pop();
-      if (v.first) {
-        _CommutePage(
-          owner: owner,
-        )._openPersonal(nav.overlay!.context, '我的收藏', favorites: true);
-      } else {
-        nav.push(
-          MaterialPageRoute(builder: (_) => _ServiceNotices(owner: owner)),
-        );
-      }
-    },
-  );
+  Widget build(BuildContext context) =>
+      _SelectionBar(const ['營運快訊', '我的收藏'], favorites ? 1 : 0, (i) {
+        if ((i == 1) == favorites) return;
+        final nav = Navigator.of(context);
+        nav.pop();
+        if (i == 1) {
+          _CommutePage(
+            owner: owner,
+          )._openPersonal(nav.overlay!.context, '我的收藏', favorites: true);
+        } else {
+          nav.push(
+            MaterialPageRoute(builder: (_) => _ServiceNotices(owner: owner)),
+          );
+        }
+      }, inset: true);
 }
 
 class _ServiceNotices extends StatefulWidget {

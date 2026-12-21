@@ -67,7 +67,7 @@ void main() {
 
   testWidgets('全程、步行與乘車站序可相互切換，地圖淡化其他路段', (t) async {
     await start(t);
-    await open(t, find.text('路線總覽'));
+    await open(t, find.byTooltip('路線總覽'));
     String style() =>
         t.widget<MapLibreMap>(find.byType(MapLibreMap)).styleString;
     expect(style(), contains('#E4002B'));
@@ -89,8 +89,8 @@ void main() {
 
   testWidgets('相鄰乘車段以班次間隔顯示轉乘時間', (t) async {
     await start(t, title: '轉乘示範 · 公車 → 捷運');
-    expect(find.text('路線總覽').hitTestable(), findsOneWidget);
-    await open(t, find.text('路線總覽'));
+    expect(find.byTooltip('路線總覽').hitTestable(), findsOneWidget);
+    await open(t, find.byTooltip('路線總覽'));
     await open(t, find.text('東門轉乘'));
     expect(find.textContaining('第 3 / 5 步'), findsOneWidget);
     expect(find.text('轉乘時間含候車'), findsOneWidget);
@@ -100,7 +100,7 @@ void main() {
 
   testWidgets('站內轉乘保留下一班車和候車時間', (t) async {
     await start(t, title: '三段接力示範 · 公車 → 臺鐵 → 捷運');
-    await open(t, find.text('路線總覽'));
+    await open(t, find.byTooltip('路線總覽'));
     await open(t, find.text('松山車站轉乘'));
     expect(find.textContaining('210 m · 另候車 3 分'), findsOneWidget);
     expect(find.text('區間車 1142'), findsOneWidget);
@@ -125,7 +125,7 @@ void main() {
 
   testWidgets('分段步行、乘車站序與下車後步行', (t) async {
     await start(t);
-    expect(find.text('路線總覽'), findsOneWidget);
+    expect(find.byTooltip('路線總覽'), findsOneWidget);
     await open(t, find.textContaining('步行').first);
     expect(find.text('步行地圖'), findsOneWidget);
     expect(find.textContaining('Google'), findsNothing);

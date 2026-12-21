@@ -5,7 +5,7 @@ class _OfflineDiagram extends StatelessWidget {
   const _OfflineDiagram(
     this.legs, {
     this.vehicles = const [],
-    this.showGrid = false,
+    this.showGrid = true,
   });
   final List<Json> legs, vehicles;
   final bool showGrid;

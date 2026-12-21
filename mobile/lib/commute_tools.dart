@@ -862,16 +862,21 @@ class _CommuteToolsState extends State<CommuteTools>
                 else
                   Column(
                     children: [
-                      const Text('距離自訂末班發車'),
+                      const Text('自訂末班發車時間'),
                       Text(
-                        '${left.first} 分',
+                        _clockText(
+                          (now.hour * 60 + now.minute + left.first) % 1440,
+                        ),
                         style: Theme.of(context).textTheme.displayMedium
                             ?.copyWith(
                               fontWeight: FontWeight.bold,
                               color: Theme.of(context).colorScheme.primary,
                             ),
                       ),
-                      Text(bulletin, textAlign: TextAlign.center),
+                      Text(
+                        '距發車 ${left.first} 分 · $bulletin',
+                        textAlign: TextAlign.center,
+                      ),
                       const SizedBox(height: 12),
                     ],
                   ),

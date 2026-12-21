@@ -633,6 +633,7 @@ void main() {
     await t.pumpAndSettle();
     await tap(t, find.text('即時'));
     await tap(t, find.widgetWithText(ActionChip, '公車'));
+    await tap(t, find.byTooltip('搜尋此方向站牌'));
     await t.enterText(find.byType(TextField), '找不到');
     await t.pumpAndSettle();
     expect(find.textContaining('查無站點'), findsOneWidget);

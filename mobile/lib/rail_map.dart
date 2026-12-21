@@ -258,140 +258,187 @@ class _NetworkMapState extends State<_NetworkMap> {
     final lines = _regional.entries.where(
       (e) => e.value.any((stop) => stop.startsWith('$code ')),
     );
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => FractionallySizedBox(
-        heightFactor: .84,
-        child: SafeArea(
-          child: FutureBuilder<Json>(
-            future: data,
-            builder: (ctx, snap) {
-              final rows = (snap.data?['stops'] as List? ?? const [])
-                  .whereType<Json>()
-                  .where((r) => r['stationId'] == code);
-              return ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                children: [
-                  Text(
-                    '${_lines[code[0]]?.$1} · $name · $code',
-                    style: Theme.of(ctx).textTheme.titleLarge,
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (ctx) => Scaffold(
+          appBar: AppBar(
+            toolbarHeight: 72,
+            titleSpacing: 0,
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$name　$code',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
                   ),
-                  if (snap.hasError)
-                    _InfoStrip('無法讀取班次 · ${snap.error}')
-                  else if (!snap.hasData)
-                    const LinearProgressIndicator()
-                  else if (rows.isEmpty)
-                    const _InfoStrip('離線資料沒有此站班次')
-                  else ...[
-                    const _InfoStrip('示範班次 · 僅供操作預覽'),
-                    LayoutBuilder(
-                      builder: (context, box) {
-                        final count =
-                            MediaQuery.textScalerOf(context).scale(144) * 2 <
-                                    box.maxWidth &&
-                                rows.length > 1
-                            ? 2
-                            : 1;
-                        return Wrap(
-                          children: [
-                            for (final row in rows)
-                              SizedBox(
-                                width: box.maxWidth / count,
-                                child: Card(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(14),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          "往 ${row['destination']}",
-                                          style: Theme.of(
-                                            ctx,
-                                          ).textTheme.titleMedium,
-                                        ),
-                                        Text(
-                                          row['etaSeconds'] is! num
-                                              ? '未提供'
-                                              : row['etaSeconds'] < 60
-                                              ? '將進站'
-                                              : "${(row['etaSeconds'] / 60).ceil()} 分",
-                                          style: Theme.of(ctx)
-                                              .textTheme
-                                              .headlineSmall
-                                              ?.copyWith(
-                                                color: Theme.of(
-                                                  ctx,
-                                                ).colorScheme.primary,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                        ),
-                                        if (row['platform'] != null)
-                                          Text("${row['platform']} 月臺"),
-                                      ],
+                ),
+                Text(
+                  '${_lines[code[0]]?.$1} · 示範班次',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          body: SafeArea(
+            child: FutureBuilder<Json>(
+              future: data,
+              builder: (ctx, snap) {
+                final rows = (snap.data?['stops'] as List? ?? const [])
+                    .whereType<Json>()
+                    .where((r) => r['stationId'] == code);
+                return ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Wrap(
+                        spacing: 8,
+                        children: [
+                          Chip(
+                            avatar: CircleAvatar(
+                              backgroundColor: _lines[code[0]]?.$2,
+                              child: Text(
+                                code[0],
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                            label: Text(_lines[code[0]]!.$1),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (snap.hasError)
+                      _InfoStrip('無法讀取班次 · ${snap.error}')
+                    else if (!snap.hasData)
+                      const LinearProgressIndicator()
+                    else if (rows.isEmpty)
+                      const _InfoStrip('離線資料沒有此站班次')
+                    else ...[
+                      LayoutBuilder(
+                        builder: (context, box) {
+                          final count =
+                              MediaQuery.textScalerOf(context).scale(144) * 2 <
+                                      box.maxWidth &&
+                                  rows.length > 1
+                              ? 2
+                              : 1;
+                          return Wrap(
+                            children: [
+                              for (final row in rows)
+                                SizedBox(
+                                  width: box.maxWidth / count,
+                                  child: Card(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            "往 ${row['destination']}",
+                                            style: Theme.of(
+                                              ctx,
+                                            ).textTheme.titleMedium,
+                                          ),
+                                          Text(
+                                            row['etaSeconds'] is! num
+                                                ? '未提供'
+                                                : row['etaSeconds'] < 60
+                                                ? '將進站'
+                                                : "${(row['etaSeconds'] / 60).ceil()} 分",
+                                            style: Theme.of(ctx)
+                                                .textTheme
+                                                .headlineSmall
+                                                ?.copyWith(
+                                                  color: Theme.of(
+                                                    ctx,
+                                                  ).colorScheme.primary,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                          ),
+                                          if (row['platform'] != null)
+                                            Text("${row['platform']} 月臺"),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
-                  for (final line in lines) ...[
-                    _SectionBand(line.key),
-                    for (final stop in line.value)
-                      ListTile(
-                        selected: _stopName(stop) == name,
-                        selectedTileColor: Theme.of(
-                          ctx,
-                        ).colorScheme.primaryContainer,
-                        dense: true,
-                        visualDensity: VisualDensity.compact,
-                        leading: SizedBox(
-                          width: 26,
-                          height: 48,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Positioned(
-                                top: line.value.first == stop ? 24 : 0,
-                                bottom: line.value.last == stop ? 24 : 0,
-                                width: 3,
-                                child: ColoredBox(color: _lines[code[0]]!.$2),
-                              ),
-                              Container(
-                                width: 15,
-                                height: 15,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    width: 3,
-                                    color: _lines[code[0]]!.$2,
-                                  ),
-                                  color: _stopName(stop) == name
-                                      ? _lines[code[0]]!.$2
-                                      : Theme.of(ctx).colorScheme.surface,
-                                ),
-                              ),
                             ],
-                          ),
-                        ),
-                        title: Text(_stopName(stop)),
-                        trailing: Text(stop.split(' ').first),
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          select(_stopName(stop));
+                          );
                         },
                       ),
+                    ],
+                    for (final line in lines) ...[
+                      _SectionBand(line.key),
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            for (final stop in line.value)
+                              ListTile(
+                                selected: _stopName(stop) == name,
+                                selectedTileColor: Theme.of(
+                                  ctx,
+                                ).colorScheme.primaryContainer,
+                                dense: true,
+                                visualDensity: VisualDensity.compact,
+                                leading: SizedBox(
+                                  width: 26,
+                                  height: 48,
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      Positioned(
+                                        top: line.value.first == stop ? 24 : 0,
+                                        bottom: line.value.last == stop
+                                            ? 24
+                                            : 0,
+                                        width: 3,
+                                        child: ColoredBox(
+                                          color: _lines[code[0]]!.$2,
+                                        ),
+                                      ),
+                                      Container(
+                                        width: 15,
+                                        height: 15,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            width: 3,
+                                            color: _lines[code[0]]!.$2,
+                                          ),
+                                          color: _stopName(stop) == name
+                                              ? _lines[code[0]]!.$2
+                                              : Theme.of(
+                                                  ctx,
+                                                ).colorScheme.surface,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                title: Text(_stopName(stop)),
+                                trailing: Text(stop.split(' ').first),
+                                onTap: () {
+                                  Navigator.pop(ctx);
+                                  select(_stopName(stop));
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
-                ],
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),

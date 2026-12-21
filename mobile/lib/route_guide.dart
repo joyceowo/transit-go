@@ -675,15 +675,16 @@ class _RouteGuideState extends State<_RouteGuide> {
     final i = selected;
     final c = Theme.of(context).colorScheme;
     final target = i == null
-        ? 380.0
+        ? (example ? 380.0 : 250.0)
         : diagram(i)
         ? 336.0
         : steps[i]['mode'] == 'WALK'
-        ? 282.0
+        ? 258.0
         : 410.0;
     return Scaffold(
       backgroundColor: c.surface,
       appBar: AppBar(
+        toolbarHeight: 72,
         titleSpacing: 0,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

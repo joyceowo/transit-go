@@ -72,8 +72,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('規劃'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('收藏起訖點'));
     await tester.tap(find.byTooltip('收藏起訖點'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('搜尋路線'));
     await tester.tap(find.text('搜尋路線'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('捷運示範線').first);

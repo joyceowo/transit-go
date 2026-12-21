@@ -43,10 +43,10 @@ void main() {
     await t.pumpWidget(GreenWay(query: previewQuery));
     await t.pumpAndSettle();
     await tap(t, find.text('規劃'));
-    await tap(t, find.text('現在出發'));
+    await tap(t, find.text('23:45 出發'));
     await tap(t, find.text('15 分鐘後'));
     await tap(t, find.text('取消'));
-    await tap(t, find.text('現在出發'));
+    await tap(t, find.text('23:45 出發'));
     await tap(t, find.text('抵達'));
     await tap(t, find.text('30 分鐘後'));
     await tap(t, find.text('套用時間'));

@@ -337,18 +337,26 @@ Future<void> app(int n, {int? flow}) async {
     'explainedNotifications': flow == 8,
     if (n != 9 && n != 96) ...{
       '住家': jsonEncode(
-        capturing && commuteScenes.contains(n)
+        capturing && (commuteScenes.contains(n) || n == 2)
             ? relayPoint(0)
             : _BoardState.hubs[0],
       ),
       '公司': jsonEncode(
-        capturing && commuteScenes.contains(n)
+        capturing && (commuteScenes.contains(n) || n == 2)
             ? relayPoint(8)
             : _BoardState.hubs[1],
       ),
     },
     'workTime': 540,
     'tpass3': n == 92 ? fixture['passPaid'] : 600,
+    if (n == 2)
+      'journeyPins': [
+        jsonEncode({
+          'key': pairKey(relayPoint(1), relayPoint(7)),
+          'minute': 495,
+          'days': [1, 2, 3, 4, 5],
+        }),
+      ],
     if (n == 5) ...{
       'tpass2': 22,
       'journeyPins': [
@@ -473,8 +481,18 @@ Future<void> show(int n) async {
     if (k == 2) {
       b.setState(
         () => owner.recentPlaces.addAll([
-          (_BoardState.hubs[0], _BoardState.hubs[1]),
-          (relayPoint(1), relayPoint(7)),
+          (
+            _BoardState.hubs[0],
+            _BoardState.hubs[1],
+            _wallNow().subtract(const Duration(days: 1)),
+            _journeyModes.first,
+          ),
+          (
+            relayPoint(1),
+            relayPoint(7),
+            _wallNow().subtract(const Duration(days: 3)),
+            _journeyModes.first,
+          ),
         ]),
       );
       return;
@@ -580,7 +598,7 @@ Future<void> show(int n) async {
       await settle();
       final g = state<_RouteGuideState>();
       if (k != 33 && k != 36) {
-        g.show(const {34: 1, 35: 2, 37: 0, 38: 2, 39: 6, 40: 6, 59: 6}[k]);
+        g.show(const {34: 1, 35: 2, 37: 0, 38: 0, 39: 6, 40: 6, 59: 6}[k]);
         if (k == 40) {
           g.liftRoute = true;
           g.fraction = .80;
@@ -698,7 +716,11 @@ Future<void> show(int n) async {
       r.token = 'v11-$n';
       if (k >= 43 && k <= 50) {
         r.onboard = true;
-        r.index = k >= 46 ? 2 : 1;
+        r.index = k == 49 || k == 50
+            ? r.stops.length - 2
+            : k >= 46
+            ? 2
+            : 1;
         r.source = k == 44 ? '手動' : '時間推算';
         r.boarded = epoch.add(Duration(minutes: sample ? 3 : 6));
         r.warned = [46, 49, 50].contains(k);

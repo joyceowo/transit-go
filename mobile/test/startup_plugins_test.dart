@@ -19,6 +19,8 @@ void main() {
     pending.complete(settings);
     await t.pumpAndSettle();
     expect(find.text('路線規劃'), findsOneWidget);
+    await t.tap(find.widgetWithText(NavigationDestination, '我的'));
+    await t.pumpAndSettle();
     await t.tap(find.byTooltip('切換深淺色'));
     await t.pumpAndSettle();
     expect(settings.getBool('dark'), isTrue);

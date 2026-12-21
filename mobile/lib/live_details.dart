@@ -154,6 +154,8 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
         : '月臺與車廂擁擠度';
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 72,
+        titleSpacing: 0,
         title: Text(title),
         actions: [
           IconButton(

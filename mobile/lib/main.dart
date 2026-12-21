@@ -575,7 +575,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
   void selectRelayDirection(bool home) =>
       setState(() => relayReturningHome = home);
 
-  final recentPlaces = <(Json, Json)>[];
+  final recentPlaces = <(Json, Json, DateTime, String)>[];
   int _tab = const bool.fromEnvironment('BUS_FIRST') ? 1 : 4;
   int get tab => _tab;
   set tab(int value) {
@@ -735,7 +735,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
   @override
   Widget build(BuildContext context) {
     AppBar header() => AppBar(
-      toolbarHeight: tab == 2 || tab == 3 ? 72 : null,
+      toolbarHeight: tab == 2 || tab == 3 || tab == 1 ? 72 : null,
       shape: tab == 4
           ? const Border(bottom: BorderSide(color: Colors.white24))
           : null,
@@ -830,7 +830,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
             onPressed: () => selectTab(1),
             icon: const Icon(Icons.gps_fixed, size: 20),
           ),
-        ] else if (tab != 4 || !_hasRelayRoute(shortcuts))
+        ] else if (tab != 0 && (tab != 4 || !_hasRelayRoute(shortcuts)))
           IconButton(
             tooltip: '切換深淺色',
             onPressed: () {
@@ -900,7 +900,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
           color: (dark ? _darkTheme : _lightTheme).colorScheme.surface,
           child: Padding(
             padding: EdgeInsets.only(
-              bottom: tab == 2
+              bottom: tab == 2 || tab == 0 || tab == 1
                   ? (24.0 - MediaQuery.paddingOf(context).bottom).clamp(
                       0.0,
                       20.0,
@@ -1088,34 +1088,62 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
   int filter = 0;
   String timeMode = 'now', pattern = '';
   DateTime? planned;
+  Timer? _clockTick;
+  void _updatePlannerClock() {
+    _clockTick?.cancel();
+    if (planned != null || showingResults) return;
+    _clockTick = Timer(Duration(seconds: 60 - _wallNow().second), () {
+      if (mounted) setState(() {});
+    });
+  }
 
   Widget pointPicker(bool start) {
     final current = start ? origin : destination;
     final title = start ? '選擇起點' : '選擇終點';
-    return ListTile(
-      leading: Icon(
-        start ? Icons.trip_origin : Icons.location_on_outlined,
-        color: start ? teal : blue,
+    return Tooltip(
+      message: title,
+      child: InkWell(
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 53.5),
+          padding: const EdgeInsets.fromLTRB(16, 8, 60, 8),
+          child: Row(
+            children: [
+              Text(
+                start ? '起點' : '終點',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Text(
+                  current['label'],
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        onTap: () async {
+          final point = await _pickPlace(context, widget.owner, title, current);
+          if (!mounted || point == null) return;
+          if (start) {
+            if (samePoint(point, destination)) destination = origin;
+            origin = point;
+          } else {
+            if (samePoint(point, origin)) origin = destination;
+            destination = point;
+          }
+          load();
+        },
       ),
-      subtitle: Text(start ? '起點' : '終點'),
-      title: Text(
-        current['label'],
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: Tooltip(message: title, child: const Icon(Icons.search)),
-      onTap: () async {
-        final point = await _pickPlace(context, widget.owner, title, current);
-        if (!mounted || point == null) return;
-        if (start) {
-          if (samePoint(point, destination)) destination = origin;
-          origin = point;
-        } else {
-          if (samePoint(point, origin)) origin = destination;
-          destination = point;
-        }
-        load();
-      },
     );
   }
 
@@ -1157,9 +1185,11 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       stations[mode][station] ??
       (mode == 0 ? station.substring(station.indexOf('/') + 1) : station);
   final stopSearch = TextEditingController();
+  bool searchStops = false;
   String? selectedUid;
   int? selectedSeq;
   void clearStop() {
+    searchStops = false;
     stopSearch.clear();
     selectedUid = null;
     selectedSeq = null;
@@ -1272,6 +1302,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _idle?.cancel();
     relayRefresh?.cancel();
+    _clockTick?.cancel();
     stopSearch.dispose();
     timer?.cancel();
     super.dispose();
@@ -1296,6 +1327,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     if (!widget.bus && !widget.relay) {
       widget.owner.route(origin, destination);
       if (!showingResults) {
+        if (mounted) setState(() {});
         version++;
         timer?.cancel();
         relayRefresh?.cancel();
@@ -1538,7 +1570,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         children: [
           Wrap(
-            spacing: 6,
+            spacing: 8,
             children: [
               for (final (i, label) in ['全部', '公車', '捷運', '臺鐵', '收藏'].indexed)
                 if (i > 0 && i < 4 && (center == null || error != null))
@@ -1551,6 +1583,14 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                 else
                   ChoiceChip(
                     showCheckmark: false,
+                    selectedColor: Theme.of(context).colorScheme.primary,
+                    labelStyle: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color:
+                          (favoritesOnly ? i == 4 : i == (nearbyMode ?? -1) + 1)
+                          ? Theme.of(context).colorScheme.onPrimary
+                          : Theme.of(context).colorScheme.onSurface,
+                    ),
                     shape: const StadiumBorder(),
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     label: Text(label),
@@ -1603,12 +1643,34 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
               Row(
                 children: [
                   Expanded(
-                    child: TextButton.icon(
-                      onPressed: chooseCenter,
-                      icon: const Icon(Icons.place_outlined, size: 16),
-                      label: Text(
-                        '${center!['label']} · ${radius}m',
-                        overflow: TextOverflow.ellipsis,
+                    child: InkWell(
+                      onTap: chooseCenter,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            favoritesOnly
+                                ? '收藏站牌'
+                                : switch (nearbyMode) {
+                                    0 =>
+                                      data?['source'] == 'Demo'
+                                          ? '公車站牌 · 示範資料'
+                                          : '公車站牌',
+                                    1 => '捷運與輕軌 · 附近到站',
+                                    2 => '臺鐵車站',
+                                    _ => '附近站點',
+                                  },
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            '${center!['label']} · ${radius}m',
+                            style: Theme.of(context).textTheme.bodySmall,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -1647,24 +1709,30 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     icon: const Icon(Icons.manage_search),
                     onPressed: () => changeBoard(nearbyMode ?? 0),
                   ),
+                  IconButton(
+                    tooltip: '更新',
+                    onPressed: load,
+                    icon: const Icon(Icons.refresh),
+                  ),
                 ],
               ),
           ],
-          _SectionBand(
-            favoritesOnly
-                ? '收藏站牌'
-                : switch (nearbyMode) {
-                    0 => data?['source'] == 'Demo' ? '公車站牌 · 示範資料' : '公車站牌',
-                    1 => '捷運與輕軌 · 附近到站',
-                    2 => '臺鐵車站',
-                    _ => '附近站點',
-                  },
-            action: IconButton(
-              tooltip: '更新',
-              onPressed: load,
-              icon: const Icon(Icons.refresh),
+          if (favoritesOnly || center == null)
+            _SectionBand(
+              favoritesOnly
+                  ? '收藏站牌'
+                  : switch (nearbyMode) {
+                      0 => data?['source'] == 'Demo' ? '公車站牌 · 示範資料' : '公車站牌',
+                      1 => '捷運與輕軌 · 附近到站',
+                      2 => '臺鐵車站',
+                      _ => '附近站點',
+                    },
+              action: IconButton(
+                tooltip: '更新',
+                onPressed: load,
+                icon: const Icon(Icons.refresh),
+              ),
             ),
-          ),
           if (favoritesOnly) ...[
             if (widget.owner.savedStops.isEmpty)
               const _InfoStrip('尚無收藏站牌，可在公車看板點選星號。'),
@@ -1713,7 +1781,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                       ),
                       horizontalTitleGap: 10,
                       dense: true,
-                      minTileHeight: 66,
+                      minTileHeight: 77,
                       leading: _TransportBadge(r['boardMode']),
                       title: Text(
                         "${r['routeLabel']} · ${r['name'] ?? r['service'] ?? '車站'}",
@@ -1726,7 +1794,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.primary,
                           fontWeight: FontWeight.w800,
-                          fontSize: 18,
+                          fontSize: 21,
                         ),
                       ),
                       onTap: () {
@@ -1812,6 +1880,23 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     });
     owner.widget.prefs?.setBool('preferLifts', choice.$2);
     if (reload) load();
+  }
+
+  void shiftTime(int minutes) {
+    final now = appNow();
+    final next = (planned ?? now).add(Duration(minutes: minutes));
+    if (!next.isAfter(now)) {
+      if (planned == null) {
+        chooseTime();
+        return;
+      }
+      planned = null;
+      timeMode = 'now';
+    } else {
+      planned = next;
+      if (timeMode == 'now') timeMode = 'depart';
+    }
+    load();
   }
 
   Future<void> chooseTime() async {
@@ -1948,55 +2033,6 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     if (showingResults) await load();
   }
 
-  Widget controls() {
-    final key = pairKey(origin, destination);
-    const modes = _journeyModes;
-    return Row(
-      children: [
-        if (data?['source'] != 'Demo' ||
-            widget.owner.preview ||
-            planned != null)
-          Expanded(
-            child: TextButton.icon(
-              onPressed: chooseTime,
-              icon: const Icon(Icons.schedule, size: 16),
-              label: Text(planningTimeLabel),
-            ),
-          )
-        else
-          const Spacer(),
-        IconButton(
-          tooltip: '運具篩選：${modes[filter]}',
-          icon: Icon(
-            [
-              Icons.tune,
-              Icons.directions_bus_outlined,
-              Icons.train_outlined,
-            ][filter],
-          ),
-          onPressed: chooseMode,
-        ),
-        IconButton(
-          tooltip: '交換起訖點',
-          icon: const Icon(Icons.swap_vert),
-          onPressed: () {
-            final previous = origin;
-            origin = destination;
-            destination = previous;
-            load();
-          },
-        ),
-        IconButton(
-          tooltip: '收藏起訖點',
-          icon: Icon(
-            widget.owner.saved.contains(key) ? Icons.star : Icons.star_outline,
-          ),
-          onPressed: () => widget.owner.togglePair(key),
-        ),
-      ],
-    );
-  }
-
   String get planningTimeLabel {
     final time = planned;
     if (time == null) return '現在出發';
@@ -2011,178 +2047,465 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     recent.removeWhere(
       (pair) => samePoint(pair.$1, origin) && samePoint(pair.$2, destination),
     );
-    recent.insert(0, (origin, destination));
+    recent.insert(0, (origin, destination, _wallNow(), _journeyModes[filter]));
     if (recent.length > 5) recent.removeLast();
     setState(() => showingResults = true);
     load();
   }
 
+  AppBar plannerHeader() => AppBar(
+    toolbarHeight: 72,
+    titleSpacing: 18,
+    title: const Padding(
+      padding: EdgeInsets.only(top: 22),
+      child: Text('路線規劃'),
+    ),
+    actionsPadding: const EdgeInsets.only(top: 22, right: 2),
+    actions: [
+      ...?widget.plannerBar?.actions,
+      IconButton(
+        tooltip: '設定出發與抵達時間',
+        icon: const Icon(Icons.schedule, size: 20),
+        onPressed: chooseTime,
+      ),
+    ],
+  );
+
   Widget plannerForm() {
+    _updatePlannerClock();
     final owner = widget.owner;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
-      children: [
-        if (_hasRelayRoute(owner.shortcuts))
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final home in [true, false])
-                ActionChip(
-                  avatar: Icon(
-                    home ? Icons.home_outlined : Icons.work_outline,
-                    size: 17,
-                  ),
-                  label: Text(home ? '回家' : '常用行程'),
-                  onPressed: () {
-                    origin = owner.shortcuts[home ? '公司' : '住家']!;
-                    destination = owner.shortcuts[home ? '住家' : '公司']!;
-                    searchRoutes();
-                  },
-                ),
-            ],
-          ),
-        _ReturnNotice(owner),
-        Card(
-          child: Column(
-            children: [
-              pointPicker(true),
-              const Divider(height: 1, indent: 56),
-              pointPicker(false),
-              const Divider(height: 1),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: controls(),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        FilledButton.icon(
-          onPressed: searchRoutes,
-          icon: const Icon(Icons.search),
-          label: const Text('搜尋路線'),
-        ),
-        if (owner.preview || owner.widget.query == previewQuery)
-          FilledButton.tonalIcon(
-            onPressed: () => _openRouteGuide(context, _guideExample(), true),
-            icon: const Icon(Icons.map_outlined),
-            label: const Text('分步地圖示範 · 七張 → 華山'),
-          ),
-        Wrap(
-          spacing: 8,
+    final c = Theme.of(context).colorScheme;
+    final key = pairKey(origin, destination);
+    final wall = _wallNow();
+    final accentSurface = c.brightness == Brightness.light
+        ? const Color(0xffd9f0f0)
+        : c.primary.withAlpha(26);
+    Widget panel(Widget child) => Material(
+      color: c.surface,
+      clipBehavior: Clip.antiAlias,
+      elevation: 1,
+      shadowColor: Colors.black26,
+      borderRadius: BorderRadius.circular(20),
+      child: child,
+    );
+    Widget heading(String title, {Widget? action}) => Padding(
+      padding: const EdgeInsets.only(top: 7, left: 6),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: Row(
           children: [
-            for (final name in ['住家', '公司'])
-              ActionChip(
-                avatar: Icon(
-                  name == '住家' ? Icons.trip_origin : Icons.location_on_outlined,
-                  size: 16,
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                  color: c.onSurfaceVariant,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
                 ),
-                label: Text(
-                  owner.shortcuts[name]?['label'] ?? _endpointLabel(name),
-                ),
-                onPressed: () async {
-                  final point =
-                      owner.shortcuts[name] ??
-                      await _pickPlace(
-                        context,
-                        owner,
-                        '設定${_endpointLabel(name)}',
-                        destination,
-                      );
-                  if (!mounted || point == null) return;
-                  if (owner.shortcuts[name] == null) {
-                    owner.shortcut(name, point);
-                  }
-                  if (samePoint(point, origin)) origin = destination;
-                  destination = point;
-                  load();
-                },
               ),
-            ActionChip(
-              avatar: const Icon(Icons.map_outlined, size: 16),
-              label: const Text('路網選站'),
-              onPressed: () => owner.selectTab(2),
             ),
-            ActionChip(
-              avatar: const Icon(Icons.pin_drop_outlined, size: 16),
-              label: const Text('地圖選點'),
-              onPressed: () async {
-                final picked = await Navigator.push<Json>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        _PlacePicker.map(owner: owner, initial: destination),
-                  ),
-                );
-                if (!mounted || picked == null) return;
-                if (samePoint(picked, origin)) origin = destination;
-                destination = picked;
-                load();
-              },
-            ),
+            ?action,
           ],
         ),
-        if (error != null) ...[_InfoStrip(error!)],
-        preferences(),
-        if (owner.recentPlaces.isNotEmpty) ...[
-          _SectionBand(
-            '最近搜尋',
-            action: TextButton(
-              onPressed: () => setState(owner.recentPlaces.clear),
-              child: const Text('清除'),
+      ),
+    );
+    Widget tile(
+      IconData icon,
+      String title,
+      String description,
+      VoidCallback tap, {
+      bool recent = false,
+      bool pinned = false,
+    }) => ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      horizontalTitleGap: 12,
+      minTileHeight: 67.5,
+      leading: recent
+          ? CircleAvatar(
+              radius: 18,
+              backgroundColor: accentSurface,
+              child: Icon(icon, size: 19, color: c.primary),
+            )
+          : Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: accentSurface,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: c.primary, size: 21),
+            ),
+      title: Text(
+        title,
+        style: const TextStyle(
+          fontWeight: FontWeight.w800,
+          fontSize: 16,
+          height: 1.3,
+        ),
+      ),
+      subtitle: Text(
+        description,
+        style: TextStyle(fontSize: 13, color: c.onSurfaceVariant),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (pinned && MediaQuery.textScalerOf(context).scale(12) < 16)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                color: c.primary.withAlpha(26),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.device_hub, size: 14, color: c.primary),
+                  Text(
+                    ' 接力',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: c.primary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(width: 6),
+          Icon(Icons.chevron_right, size: 19, color: c.onSurfaceVariant),
+        ],
+      ),
+      onTap: tap,
+    );
+    Widget history((Json, Json, DateTime, String) pair) {
+      final date = pair.$3;
+      final days = DateUtils.dateOnly(
+        wall,
+      ).difference(DateUtils.dateOnly(date)).inDays;
+      final day = days == 0
+          ? '今天'
+          : days == 1
+          ? '昨天'
+          : days < 7
+          ? '週${'一二三四五六日'[date.weekday - 1]}'
+          : '${date.month}/${date.day}';
+      final pinned = owner.pins.containsKey(pairKey(pair.$1, pair.$2));
+      return tile(
+        Icons.schedule,
+        "${pair.$1['label']} → ${pair.$2['label']}",
+        pinned
+            ? '$day · 已釘選為接力'
+            : '$day ${_clockText(date.hour * 60 + date.minute)} · ${pair.$4}',
+        () {
+          origin = pair.$1;
+          destination = pair.$2;
+          searchRoutes();
+        },
+        recent: true,
+        pinned: pinned,
+      );
+    }
+
+    return SingleChildScrollView(
+      child: Stack(
+        children: [
+          Positioned(
+            top: -1,
+            left: 0,
+            right: 0,
+            height: 57,
+            child: ColoredBox(
+              color: Theme.of(context).appBarTheme.backgroundColor ?? teal,
             ),
           ),
-          Card(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final pair in owner.recentPlaces)
-                  ListTile(
-                    leading: const _ModeIcon(Icons.history),
-                    title: Text("${pair.$1['label']} → ${pair.$2['label']}"),
-                    subtitle: const Text('沿用目前的時間與運具偏好'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      origin = pair.$1;
-                      destination = pair.$2;
-                      searchRoutes();
-                    },
+                panel(
+                  Column(
+                    children: [
+                      Stack(
+                        alignment: Alignment.centerRight,
+                        children: [
+                          Column(
+                            children: [
+                              pointPicker(true),
+                              const Divider(height: 1),
+                              pointPicker(false),
+                            ],
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(right: 10),
+                            child: IconButton.outlined(
+                              tooltip: '交換起訖點',
+                              style: IconButton.styleFrom(
+                                backgroundColor: c.surface,
+                                foregroundColor: c.primary,
+                                minimumSize: const Size.square(44),
+                              ),
+                              icon: const Icon(Icons.swap_vert, size: 24),
+                              onPressed: () {
+                                final previous = origin;
+                                origin = destination;
+                                destination = previous;
+                                load();
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 1),
+                      IntrinsicHeight(
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: TextButton(
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(0, 45),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  textStyle: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                onPressed: chooseTime,
+                                child: Text(
+                                  planned == null
+                                      ? '${_clockText(wall.hour * 60 + wall.minute)} 出發'
+                                      : planningTimeLabel,
+                                ),
+                              ),
+                            ),
+                            const VerticalDivider(width: 1),
+                            Expanded(
+                              child: Tooltip(
+                                message: '運具篩選：${_journeyModes[filter]}',
+                                child: TextButton(
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(0, 45),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    textStyle: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  onPressed: chooseMode,
+                                  child: Text(_journeyModes[filter]),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 14, 4, 12),
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 50),
+                      textStyle: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    onPressed: searchRoutes,
+                    icon: const Icon(Icons.search, size: 19),
+                    label: const Text('搜尋路線'),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ChipTheme(
+                    data: ChipTheme.of(context).copyWith(
+                      shape: const StadiumBorder(),
+                      side: BorderSide(color: c.outline),
+                      labelStyle: TextStyle(
+                        color: c.onSurfaceVariant,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      backgroundColor: c.surface,
+                    ),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final name in ['住家', '公司'])
+                          ActionChip(
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            avatar: Icon(
+                              name == '住家'
+                                  ? Icons.home_outlined
+                                  : Icons.business_outlined,
+                              size: 16,
+                            ),
+                            label: Text(
+                              owner.shortcuts[name]?['label'] ??
+                                  _endpointLabel(name),
+                            ),
+                            onPressed: () async {
+                              final point =
+                                  owner.shortcuts[name] ??
+                                  await _pickPlace(
+                                    context,
+                                    owner,
+                                    '設定${_endpointLabel(name)}',
+                                    destination,
+                                  );
+                              if (!mounted || point == null) return;
+                              if (owner.shortcuts[name] == null) {
+                                owner.shortcut(name, point);
+                              }
+                              if (samePoint(point, origin)) {
+                                origin = destination;
+                              }
+                              destination = point;
+                              load();
+                            },
+                          ),
+                        ActionChip(
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+
+                          label: const Text('路網選站'),
+                          onPressed: () => owner.selectTab(2),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (error != null) _InfoStrip(error!),
+                _ReturnNotice(owner),
+                if (owner.recentPlaces.isNotEmpty) ...[
+                  heading(
+                    '最近搜尋',
+                    action: TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 40),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () => setState(owner.recentPlaces.clear),
+                      child: const Text('清除'),
+                    ),
+                  ),
+                  panel(
+                    Column(
+                      children: [
+                        for (final (i, pair) in owner.recentPlaces.indexed) ...[
+                          if (i > 0)
+                            const Divider(height: 1, indent: 64, endIndent: 16),
+                          history(pair),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                heading('快速查詢'),
+                panel(
+                  Column(
+                    children: [
+                      tile(
+                        Icons.dark_mode_outlined,
+                        '末班車查詢',
+                        '查看離線時刻表與末班車倒數',
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CommuteTools(
+                              prefs: owner.widget.prefs,
+                              nightServices: owner.nightServices,
+                              section: CommuteSection.schedule,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1, indent: 64, endIndent: 16),
+                      tile(
+                        Icons.confirmation_number_outlined,
+                        '站間票價',
+                        '捷運、臺鐵票價與首末班車',
+                        () => _openOfficialTransit(context, owner),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                heading('規劃工具'),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    IconButton(
+                      tooltip: '收藏起訖點',
+                      onPressed: () => owner.togglePair(key),
+                      icon: Icon(
+                        owner.saved.contains(key)
+                            ? Icons.star
+                            : Icons.star_outline,
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.pin_drop_outlined, size: 16),
+                      label: const Text('地圖選點'),
+                      onPressed: () async {
+                        final picked = await Navigator.push<Json>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => _PlacePicker.map(
+                              owner: owner,
+                              initial: destination,
+                            ),
+                          ),
+                        );
+                        if (!mounted || picked == null) return;
+                        if (samePoint(picked, origin)) origin = destination;
+                        destination = picked;
+                        load();
+                      },
+                    ),
+                    if (_hasRelayRoute(owner.shortcuts))
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final home in [true, false])
+                            ActionChip(
+                              avatar: Icon(
+                                home ? Icons.home_outlined : Icons.work_outline,
+                                size: 17,
+                              ),
+                              label: Text(home ? '回家' : '常用行程'),
+                              onPressed: () {
+                                origin = owner.shortcuts[home ? '公司' : '住家']!;
+                                destination =
+                                    owner.shortcuts[home ? '住家' : '公司']!;
+                                searchRoutes();
+                              },
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+                if (owner.preview || owner.widget.query == previewQuery)
+                  FilledButton.tonalIcon(
+                    onPressed: () =>
+                        _openRouteGuide(context, _guideExample(), true),
+                    icon: const Icon(Icons.map_outlined),
+                    label: const Text('分步地圖示範 · 七張 → 華山'),
+                  ),
+
+                preferences(),
               ],
             ),
           ),
         ],
-        const _SectionBand('快速查詢'),
-        Card(
-          child: Column(
-            children: [
-              ListTile(
-                leading: const _ModeIcon(Icons.nights_stay_outlined),
-                title: const Text('末班車查詢'),
-                subtitle: const Text('查看離線時刻表與末班車倒數'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => CommuteTools(
-                      prefs: owner.widget.prefs,
-                      nightServices: owner.nightServices,
-                      section: CommuteSection.schedule,
-                    ),
-                  ),
-                ),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const _ModeIcon(Icons.confirmation_number_outlined),
-                title: const Text('官方班表與票價'),
-                subtitle: const Text('公車、捷運、輕軌與臺鐵'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _openOfficialTransit(context, owner),
-              ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -2676,7 +2999,13 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       );
     }
     if (!bus && !showingResults) {
-      return Scaffold(appBar: widget.plannerBar, body: plannerForm());
+      return Scaffold(
+        backgroundColor: Theme.of(context).brightness == Brightness.light
+            ? const Color(0xffeff4f4)
+            : null,
+        appBar: plannerHeader(),
+        body: plannerForm(),
+      );
     }
     if (!bus) rows = rankJourneys(rows, sort, widget.owner.preferLifts);
     final canFilterTrain =
@@ -2833,6 +3162,15 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
               .firstOrNull
         : null;
     final rerouted = !bus && result?['excluded'] != null;
+    final summaryTools =
+        !bus &&
+        sort != 'LEAST_WALK' &&
+        result?['fallback'] != true &&
+        !widget.owner.preferLifts &&
+        filter == 0;
+    final mapLegs = !bus && rows.isNotEmpty && rows.first['legs'] is List
+        ? (rows.first['legs'] as List).cast<Json>()
+        : const <Json>[];
     final content = PopScope(
       canPop: bus || !showingResults,
       onPopInvokedWithResult: (didPop, _) {
@@ -2963,7 +3301,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     bottom: Radius.circular(20),
                   ),
                 ),
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
                 child: Column(
                   children: [
                     if (result?['excluded'] != null ||
@@ -2992,72 +3330,55 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                         ),
                       _SectionBand('推薦路線（${rows.length}）'),
                     ],
-                    if (result?['fallback'] != true) sorting(),
-                    if (rerouted)
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        spacing: 10,
-                        children: [
-                          TextButton.icon(
-                            icon: const Icon(Icons.schedule),
-                            label: Text(planningTimeLabel),
+                    if (result?['fallback'] != true &&
+                        sort != 'LEAST_WALK' &&
+                        !rerouted)
+                      sorting(),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextButton.icon(
                             onPressed: chooseTime,
-                          ),
-                          TextButton.icon(
-                            icon: const Icon(Icons.tune),
-                            label: Text(_journeyModes[filter]),
-                            onPressed: resultPreferences,
-                          ),
-                        ],
-                      )
-                    else
-                      Row(
-                        children: [
-                          TextButton.icon(
                             icon: const Icon(Icons.schedule, size: 16),
-                            label: Text(planningTimeLabel),
-                            onPressed: chooseTime,
+                            label: Text(
+                              summaryTools ? '時間' : planningTimeLabel,
+                            ),
                           ),
+                        ),
+                        Expanded(
+                          child: TextButton.icon(
+                            onPressed: resultPreferences,
+                            icon: const Icon(Icons.tune, size: 16),
+                            label: Text(
+                              summaryTools ? '運具偏好' : _journeyModes[filter],
+                            ),
+                          ),
+                        ),
+                        if (summaryTools &&
+                            mapLegs.any((leg) => _points(leg).length >= 2))
                           Expanded(
                             child: TextButton.icon(
-                              icon: const Icon(Icons.tune, size: 16),
-                              label: Text(_journeyModes[filter]),
-                              onPressed: resultPreferences,
+                              onPressed: () => _openRouteGuide(
+                                context,
+                                mapLegs,
+                                result?['source'] == 'Demo',
+                              ),
+                              icon: const Icon(Icons.map_outlined, size: 16),
+                              label: const Text('地圖'),
                             ),
                           ),
-                          for (final delta in [-10, 10])
-                            IconButton(
-                              tooltip: delta < 0 ? '較早' : '較晚',
-                              icon: Icon(
-                                delta < 0
-                                    ? Icons.chevron_left
-                                    : Icons.chevron_right,
-                              ),
-                              onPressed: delta < 0 && planned == null
-                                  ? null
-                                  : () {
-                                      final next = (planned ?? appNow()).add(
-                                        Duration(minutes: delta),
-                                      );
-                                      if (!next.isAfter(appNow())) {
-                                        planned = null;
-                                        timeMode = 'now';
-                                      } else {
-                                        planned = next;
-                                        if (timeMode == 'now') {
-                                          timeMode = 'depart';
-                                        }
-                                      }
-                                      load();
-                                    },
-                            ),
-                        ],
-                      ),
-                    if (result?['fallback'] == true) sorting(),
+                      ],
+                    ),
+                    if (result?['fallback'] == true ||
+                        sort == 'LEAST_WALK' ||
+                        rerouted)
+                      sorting(),
                   ],
                 ),
               ),
-              if (result?['fallback'] != true)
+              if (summaryTools)
+                const SizedBox(height: 14)
+              else if (result?['fallback'] != true)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Row(
@@ -3089,14 +3410,35 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   ),
                 ),
             ] else if (mode == 0)
-              _SelectionBar(
-                const ['去程', '返程'],
-                direction,
-                (i) => setState(() {
-                  clearStop();
-                  direction = i;
-                }),
-                inset: true,
+              Row(
+                children: [
+                  Expanded(
+                    child: _SelectionBar(
+                      const ['去程', '返程'],
+                      direction,
+                      (i) => setState(() {
+                        clearStop();
+                        direction = i;
+                      }),
+                      inset: true,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '搜尋此方向站牌',
+                    icon: Icon(
+                      searchStops || stopSearch.text.isNotEmpty
+                          ? Icons.close
+                          : Icons.search,
+                    ),
+                    onPressed: () => setState(() {
+                      if (searchStops || stopSearch.text.isNotEmpty) {
+                        clearStop();
+                      } else {
+                        searchStops = true;
+                      }
+                    }),
+                  ),
+                ],
               ),
             if (bus)
               SizedBox(
@@ -3128,10 +3470,14 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
               )
             else if (result == null)
               ...boardTools,
-            if (bus && mode == 0 && result != null)
+            if (bus &&
+                mode == 0 &&
+                result != null &&
+                (searchStops || stopSearch.text.isNotEmpty))
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: TextField(
+                  autofocus: searchStops,
                   controller: stopSearch,
                   onChanged: (_) => setState(() => selectedUid = null),
                   decoration: InputDecoration(
@@ -3478,6 +3824,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
               [
                 planningTimeLabel,
                 _journeyModes[filter],
+                if (demoResults && summaryTools) '示範資料',
                 if (result != null) '${rows.length} 個方案',
               ].join(' · '),
               maxLines: 1,
@@ -3509,6 +3856,46 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
             ),
         ],
       ),
+      bottomNavigationBar: rows.isEmpty || result?['fallback'] == true
+          ? null
+          : Material(
+              color: Theme.of(context).colorScheme.surface,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonal(
+                        onPressed: () => shiftTime(-10),
+                        child: const Text('較早'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: OutlinedButton(
+                        onPressed: chooseTime,
+                        child: Text(
+                          planned == null
+                              ? '${_hm(appNow())} 出發'
+                              : planningTimeLabel,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.tonal(
+                        onPressed: () => shiftTime(10),
+                        child: const Text('較晚'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
       body: content,
     );
   }

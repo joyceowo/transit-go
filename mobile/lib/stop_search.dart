@@ -125,6 +125,14 @@ class _StopSearchState extends State<_StopSearch> {
                 for (final city in [null, '臺北市', '新北市'])
                   ChoiceChip(
                     showCheckmark: false,
+                    selectedColor: Theme.of(context).colorScheme.primary,
+                    backgroundColor: Theme.of(context).colorScheme.surface,
+                    labelStyle: TextStyle(
+                      color: region == city
+                          ? Theme.of(context).colorScheme.onPrimary
+                          : null,
+                      fontWeight: FontWeight.bold,
+                    ),
                     shape: const StadiumBorder(),
                     label: Text(city ?? '全部'),
                     selected: region == city,
@@ -162,6 +170,10 @@ class _StopSearchState extends State<_StopSearch> {
                             children: [
                               for (final name in ['捷運市政府站', '台北車站', '板橋車站'])
                                 ActionChip(
+                                  shape: const StadiumBorder(),
+                                  backgroundColor: Theme.of(
+                                    context,
+                                  ).colorScheme.surface,
                                   label: Text(name),
                                   onPressed: () {
                                     input.text = name;
@@ -174,7 +186,9 @@ class _StopSearchState extends State<_StopSearch> {
                           const _InfoStrip('部分縣市清單暫時無法取得，僅列出可查到的站牌。'),
                         if (error != null)
                           _InfoStrip(error!)
-                        else if (!loading && (data == null || rows.isNotEmpty))
+                        else if (!loading &&
+                            (data == null ||
+                                data!['total'] > all.length && rows.isNotEmpty))
                           _InfoStrip(
                             data == null
                                 ? '搜尋雙北各路線的沿途站名。選擇路線與方向後查看即時到站。'
@@ -191,7 +205,11 @@ class _StopSearchState extends State<_StopSearch> {
                       : '新北市';
                   return Card(
                     margin: EdgeInsets.zero,
-                    shape: const RoundedRectangleBorder(),
+                    shape: Border(
+                      bottom: BorderSide(
+                        color: Theme.of(ctx).colorScheme.outlineVariant,
+                      ),
+                    ),
                     child: ListTile(
                       leading: const _TransportBadge(0),
                       title: Text("${row['name']} · ${row['stopName']}"),

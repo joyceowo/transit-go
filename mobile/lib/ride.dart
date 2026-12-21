@@ -1544,8 +1544,51 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
         ? transferWidgets(next)
         : const <Widget>[];
     final showMissedStops =
-        onboard && missedConnection && !alert && !atEnd && stops.length > 2;
-    final skipInfo = compact || (!alert && onboard && missedConnection) ? 1 : 0;
+        onboard &&
+        (missedConnection || transferError != null) &&
+        !alert &&
+        !atEnd &&
+        stops.length > 2;
+    final showStationPanel = onboard && !compact && !banner && !showMissedStops;
+    Widget boardingStops() {
+      final first = stops.first, last = stops.last;
+      return _JourneyPanel([
+        _StationStep(
+          _name(first, '上車站'),
+          first: true,
+          icon: Icons.directions_bus_outlined,
+          description: '上車站',
+          trailing: Text(_hm(departure)),
+        ),
+        if (stops.length > 2)
+          if (expandedStops)
+            for (final p in stops.skip(1).take(stops.length - 2))
+              _StationStep(_name(p, '沿途站'))
+          else
+            TextButton.icon(
+              onPressed: () => setState(() => expandedStops = true),
+              icon: const Icon(Icons.expand_more),
+              label: Text('沿途 ${stops.length - 2} 站'),
+            ),
+        _StationStep(
+          _name(last, '下車站'),
+          last: true,
+          icon: Icons.flag,
+          description: '下車站',
+          trailing: Text(_hm(_time(leg['arrive']))),
+        ),
+        if (expandedStops && stops.length > 2)
+          TextButton(
+            onPressed: () => setState(() => expandedStops = false),
+            child: const Text('收合站序'),
+          ),
+      ]);
+    }
+
+    final skipInfo =
+        compact || missedWhileWaiting || (!alert && onboard && missedConnection)
+        ? 1
+        : 0;
     final urgentTransfer =
         !onboard &&
         !missedWhileWaiting &&
@@ -1735,6 +1778,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                 padding: const EdgeInsets.all(14),
                 children: [
                   if (!done &&
+                      !walking &&
                       rides.length > 1 &&
                       !alert &&
                       (!onboard || missedConnection))
@@ -1744,6 +1788,11 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       missedConnection,
                     ),
                   if (urgentTransfer && !walking && !done) countdown,
+                  if (missedWhileWaiting &&
+                      !walking &&
+                      !done &&
+                      transferInfo.isNotEmpty)
+                    transferInfo.first,
                   if (missedWhileWaiting &&
                       option != null &&
                       !walking &&
@@ -1778,8 +1827,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       missedConnection &&
                       transferInfo.isNotEmpty)
                     transferInfo.first,
-                  if (widget.demo && !done && !alert && !onboard)
-                    const _InfoStrip('示範行程 · 不可用於搭乘'),
+
                   if (done) ...[
                     if ((lateness ?? 0) > 0) ...[
                       _StatePanel(
@@ -1860,7 +1908,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(16),
                           child: SizedBox(
-                            height: MediaQuery.sizeOf(context).height * .32,
+                            height: MediaQuery.sizeOf(context).height * .44,
                             child: _OfflineDiagram(after.toList()),
                           ),
                         ),
@@ -1993,15 +2041,19 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       approachingPanel(times)
                     else if (onboard)
                       rideOverview(remains, atEnd)
-                    else
-                      _JourneyPanel([
-                        Text(
+                    else if (!missedWhileWaiting)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
                           "第 ${part + 1} / ${rides.length} 段 · ${leg['name']}",
-                          style: theme.textTheme.titleMedium,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                        Text("${_name(stops.first, '上車站')} → $target"),
-                      ]),
-                    if (widget.demo && !done && !alert && onboard)
+                      ),
+                    if (showStationPanel) stationPanel(),
+                    if (widget.demo && !alert && onboard)
                       _InfoStrip(atEnd ? '示範行程 · 不可用於搭乘' : '示範行程 · 可按下一站體驗提醒'),
                     if (alert && !banner && !compact)
                       Padding(
@@ -2046,11 +2098,15 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       ),
                     if (!onboard) ...[
                       if (!missedWhileWaiting && !urgentTransfer) countdown,
+                      if (!missedWhileWaiting && stops.length >= 2)
+                        boardingStops(),
+                      if (widget.demo) const _InfoStrip('示範行程 · 不可用於搭乘'),
                       for (final l in before) walkTile(l),
-                      if (!missedWhileWaiting && rides.length > 1)
+                      if (!missedWhileWaiting &&
+                          (part + 1 < rides.length || stops.length < 2))
                         _JourneyPanel([
                           for (final (j, ride) in rides.indexed)
-                            if (j >= part)
+                            if (j > part || stops.length < 2 && j == part)
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 leading: CircleAvatar(
@@ -2095,8 +2151,6 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                           child: const Text('設定精確提醒（選用）'),
                         ),
                     ] else ...[
-                      if (!compact && !banner && !showMissedStops)
-                        stationPanel(),
                       if (Platform.isAndroid &&
                           notifications &&
                           stopReminder &&

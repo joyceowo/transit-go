@@ -57,7 +57,7 @@ void main() {
     }
 
     await tap(find.text('規劃'));
-    await tap(find.text('官方班表與票價'));
+    await tap(find.text('站間票價'));
     await tap(find.text('臺鐵'));
     for (var i = 0; i < 2; i++) {
       await tap(find.text('查詢班表'));
@@ -262,13 +262,13 @@ void main() {
     }
 
     await tap('規劃');
-    final official = find.text('官方班表與票價').hitTestable();
+    final official = find.text('站間票價').hitTestable();
     await t.scrollUntilVisible(
       official,
       250,
       scrollable: find.byType(Scrollable).first,
     );
-    await tap('官方班表與票價');
+    await tap('站間票價');
     for (final (mode, system, station) in [
       ('淡海輕軌', 'NTDLRT', 'V01'),
       ('安坑輕軌', 'NTALRT', 'K09'),

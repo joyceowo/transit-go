@@ -4,6 +4,48 @@ import 'package:greenway/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('V11 規劃表單對齊兩站、交換按鈕及搜尋列', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    t.view.padding = const FakeViewPadding(top: 22, bottom: 4);
+    t.view.viewPadding = const FakeViewPadding(top: 22, bottom: 4);
+    addTearDown(() {
+      t.view.resetPadding();
+      t.view.resetViewPadding();
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+      replayClock = null;
+    });
+    replayClock = ReplayClock(DateTime.utc(2026, 12, 17, 0, 15))
+      ..pause()
+      ..reset();
+    await t.pumpWidget(GreenWay(query: previewQuery));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(NavigationDestination, '規劃'));
+    await t.pumpAndSettle();
+    final start = t.getRect(find.byTooltip('選擇起點'));
+    final end = t.getRect(find.byTooltip('選擇終點'));
+    final swap = t.getCenter(find.byTooltip('交換起訖點'));
+    expect(start.top, closeTo(106, 3));
+    expect(start.height, closeTo(54, 1));
+    expect(end.top, closeTo(161, 3));
+    expect(end.height, start.height);
+    expect(swap.dx, closeTo(344, 3));
+    expect(swap.dy, closeTo(160, 3));
+    expect(t.getCenter(find.text('08:15 出發')).dx, closeTo(103, 3));
+    expect(t.getCenter(find.text('全部運具').first).dx, closeTo(286, 3));
+    expect(t.getCenter(find.text('搜尋路線')).dy, closeTo(299, 3));
+    await t.tapAt(swap);
+    await t.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byTooltip('選擇起點'),
+        matching: find.text('台北101／世貿'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('搜尋卡依首段步行算緩衝，過期停止倒數並保留票價', (t) async {
     final start = appNow().toUtc().add(const Duration(minutes: 1));
     String at(int minutes) =>
