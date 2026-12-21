@@ -155,7 +155,7 @@ Future<bool> _pinSheet(
   final pin = await showModalBottomSheet<Json>(
     context: context,
     backgroundColor: Theme.of(context).colorScheme.surface,
-    barrierColor: const Color(0x80051c20),
+    barrierColor: const Color(0x800d2a2f),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
@@ -206,7 +206,14 @@ Future<bool> _pinSheet(
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('目標抵達時間'),
-                  subtitle: Text(goal == null ? '不設定' : _clockText(goal!)),
+                  subtitle: Text(
+                    goal == null ? '不設定' : _clockText(goal!),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                      color: colors.primary,
+                    ),
+                  ),
                   onTap: () async {
                     final value = await _chooseTime(ctx, goal ?? 540);
                     if (ctx.mounted && value != null) {
@@ -234,6 +241,7 @@ Future<bool> _pinSheet(
                   ('stop', '前一站提醒', '每一段下車前震動'),
                 ]) ...[
                   SwitchListTile(
+                    dense: true,
                     contentPadding: EdgeInsets.zero,
                     title: Text(
                       title,

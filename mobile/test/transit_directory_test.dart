@@ -98,7 +98,14 @@ void main() {
     expect(find.text('647 · 沿途站牌'), findsOneWidget);
     await tester.tap(find.widgetWithText(ListTile, '大崎腳'));
     await tester.pumpAndSettle();
-    expect(find.text('即時看板'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.textContaining('647'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('選擇路線'), findsOneWidget);
     expect(find.text('2 分'), findsOneWidget);
   });
 

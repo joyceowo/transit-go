@@ -1083,7 +1083,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
                                             Text(
                                               v,
                                               style: const TextStyle(
-                                                fontSize: 21,
+                                                fontSize: 22,
                                                 fontWeight: FontWeight.w900,
                                               ),
                                             ),

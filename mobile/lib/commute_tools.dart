@@ -15,6 +15,7 @@ Future<int?> _chooseTime(
   var editing = !arrival;
   return showModalBottomSheet<int>(
     context: context,
+    barrierColor: const Color(0x800d2a2f),
     useSafeArea: true,
     isScrollControlled: true,
     clipBehavior: Clip.antiAlias,
@@ -51,7 +52,8 @@ Future<int?> _chooseTime(
                     title: Text(
                       _clockText(choice),
                       style: const TextStyle(
-                        fontSize: 24,
+                        fontSize: 27,
+                        fontFeatures: [FontFeature.tabularFigures()],
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -754,6 +756,7 @@ class _CommuteToolsState extends State<CommuteTools>
                   daily == 0
                       ? '請填每日車資'
                       : '往返 ${(price / daily).ceil()} 天回本 · 每月往返 $days 天',
+                  emphasize: true,
                   eyebrow: savings >= 0 ? '預估每月省' : '每月預估單買車票可省',
                 ),
                 const _InfoStrip('試算結果僅供參考，請填入同一票期可抵用的車資。'),

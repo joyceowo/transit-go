@@ -584,7 +584,7 @@ class _StationTimetableState extends State<StationTimetable> {
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(12, 16, 0, 16),
                             child: Wrap(
-                              spacing: 12,
+                              spacing: 11,
                               runSpacing: 8,
                               children: [
                                 for (final m in hour.value)
@@ -631,7 +631,8 @@ class _StationTimetableState extends State<StationTimetable> {
                       ? Text(
                           serviceClock(row['minute']),
                           style: TextStyle(
-                            fontSize: 20,
+                            fontSize: 19,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                             fontWeight: FontWeight.w800,
                             color: Theme.of(ctx).colorScheme.onSurface,
                           ),

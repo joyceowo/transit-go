@@ -169,6 +169,7 @@ extension _CompareTrips on _JourneyDetailState {
                 if (ordered.isEmpty) const _InfoStrip('目前沒有其他可用路線，請調整出發時間或運具。'),
                 for (final p in ordered)
                   Card(
+                    margin: const EdgeInsets.fromLTRB(2, 4, 2, 10),
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(
@@ -181,6 +182,7 @@ extension _CompareTrips on _JourneyDetailState {
                                   '${p.arrival} 抵達',
                                   style: TextStyle(
                                     fontSize: 24,
+                                    height: 1.2,
                                     fontWeight: FontWeight.w900,
                                     color: Theme.of(ctx).colorScheme.primary,
                                   ),

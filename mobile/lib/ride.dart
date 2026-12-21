@@ -1082,7 +1082,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
         : leg['name'];
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       clipBehavior: Clip.antiAlias,
       foregroundDecoration: const BoxDecoration(
         gradient: RadialGradient(
@@ -1107,7 +1107,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
         ),
       ),
       child: DefaultTextStyle.merge(
-        style: const TextStyle(color: Colors.white, height: 1.45, fontSize: 14),
+        style: const TextStyle(color: Colors.white, height: 1.32, fontSize: 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1142,7 +1142,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                 ),
               ],
             ),
-            const Divider(color: Colors.white30, height: 26),
+            const Divider(color: Colors.white30, height: 14),
             Text(
               atEnd
                   ? (estimated ? '預估已到站 · 請確認站名' : '已到下車站 · 請確認站名')
@@ -1152,7 +1152,11 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
             ),
             Text(
               target,
-              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w900,
+                height: 1.25,
+              ),
             ),
             const SizedBox(height: 6),
             if (atEnd)
@@ -1346,8 +1350,6 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                     ? (source == '時間推算' ? '預估位置' : '目前位置')
                     : i == 0
                     ? '上車站'
-                    : i == index + 1
-                    ? '下一站點'
                     : null,
                 trailing: i == last
                     ? Container(
@@ -1386,14 +1388,26 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
   }
 
   Widget rideActions(bool atEnd, Json? finalWalk) {
+    final actionStyle = Theme.of(context).brightness == Brightness.dark
+        ? FilledButton.styleFrom(
+            backgroundColor: const Color(0xff067c84),
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 52),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          )
+        : null;
     final primary = walking
         ? FilledButton.icon(
+            style: actionStyle,
             onPressed: finish,
             icon: const Icon(Icons.flag),
             label: const Text('確認抵達目的地'),
           )
         : onboard
         ? FilledButton.icon(
+            style: actionStyle,
             onPressed: leave,
             icon: const Icon(Icons.check),
             label: Text(
@@ -1402,6 +1416,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
             ),
           )
         : FilledButton.icon(
+            style: actionStyle,
             onPressed: starting ? null : board,
             icon: const Icon(Icons.notifications_active_outlined),
             label: const Text('已上車，開始提醒'),
@@ -1527,6 +1542,23 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
             (!banner || missedConnection || transferError != null)
         ? transferWidgets(next)
         : const <Widget>[];
+    final skipInfo = compact || (!alert && onboard && missedConnection) ? 1 : 0;
+    final urgentTransfer =
+        !onboard &&
+        !missedWhileWaiting &&
+        part > 0 &&
+        next != null &&
+        (timeBuffer(next, appNow()) ?? 120) < 120;
+    late final countdown = _RideClockCard(
+      urgent:
+          (firstBuffer != null && firstBuffer < 120) ||
+          (next != null && (timeBuffer(next, appNow()) ?? 120) < 120),
+      part == 0 ? '表定發車倒數' : '下一段表定發車倒數',
+      boardingMinutes,
+      departure == null
+          ? '請以站牌或月臺資訊為準'
+          : "${taipei(departure.toIso8601String())} · ${_name(stops.first, '上車站')}",
+    );
     final metrics = _Metrics([
       if (elapsed != null && elapsed >= 0) ('自表定出發', '$elapsed 分'),
       ('乘車段數', '${rides.length} 段'),
@@ -1616,9 +1648,21 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                 margin: const EdgeInsets.symmetric(horizontal: 12),
                 child: ListTile(
                   dense: true,
+                  title: Text(
+                    '下一站 · $target 下車',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                    ),
+                  ),
                   leading: const _ModeIcon(Icons.notifications_active_outlined),
-                  title: Text('下一站 · $target 下車'),
-                  subtitle: Text(title),
+                  subtitle: Wrap(
+                    children: [
+                      Text(title),
+                      if (transfer)
+                        Text(' · 第 ${part + 1} / ${rides.length} 段'),
+                    ],
+                  ),
                   trailing: Text(
                     '預估剩 $remains 分',
                     style: TextStyle(
@@ -1637,14 +1681,18 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                 child: SingleChildScrollView(
                   child: Card(
                     margin: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-                    elevation: banner ? 5 : 1,
+                    elevation: banner ? 3 : 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
                     color: theme.brightness == Brightness.dark
                         ? _TransitStatus.tight.background(theme.brightness)
                         : theme.colorScheme.surface,
                     child: ListTile(
                       dense: !banner,
+                      visualDensity: banner ? null : VisualDensity.standard,
                       leading: banner
-                          ? null
+                          ? const _ModeIcon(Icons.notifications_active_outlined)
                           : const Icon(Icons.notifications_active_outlined),
                       title: Text(title),
                       isThreeLine: banner,
@@ -1674,6 +1722,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       missedConnection && onboard ? part + 1 : part,
                       missedConnection,
                     ),
+                  if (urgentTransfer && !walking && !done) countdown,
                   if (transferError != null &&
                       widget.demo &&
                       !done &&
@@ -1688,6 +1737,11 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                         highlight: true,
                       ),
                     ),
+                  if (!alert &&
+                      onboard &&
+                      missedConnection &&
+                      transferInfo.isNotEmpty)
+                    transferInfo.first,
                   if (widget.demo && !done && !alert)
                     _InfoStrip(
                       onboard && !atEnd ? '示範行程 · 可按下一站體驗提醒' : '示範行程 · 不可用於搭乘',
@@ -1854,8 +1908,6 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                         ),
                       ),
                     ] else if (compact) ...[
-                      if (transfer)
-                        _LegProgress(rides.length, part, missedConnection),
                       if (transferInfo.isNotEmpty) transferInfo.first,
                       approachingPanel(times),
                       Card(
@@ -1929,10 +1981,8 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                         status: _TransitStatus.tight,
                       ),
 
-                    if (transferInfo.length > (compact ? 1 : 0))
-                      _JourneyPanel(
-                        transferInfo.skip(compact ? 1 : 0).toList(),
-                      ),
+                    if (transferInfo.length > skipInfo)
+                      _JourneyPanel(transferInfo.skip(skipInfo).toList()),
                     if (firstBuffer != null)
                       _InfoStrip(
                         firstBuffer < 60
@@ -1950,14 +2000,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                             : _TransitStatus.ready,
                       ),
                     if (!onboard) ...[
-                      if (!missedWhileWaiting)
-                        _RideClockCard(
-                          part == 0 ? '表定發車倒數' : '下一段表定發車倒數',
-                          boardingMinutes,
-                          departure == null
-                              ? '請以站牌或月臺資訊為準'
-                              : "${taipei(departure.toIso8601String())} · ${_name(stops.first, '上車站')}",
-                        ),
+                      if (!missedWhileWaiting && !urgentTransfer) countdown,
                       for (final l in before) walkTile(l),
                       if (!missedWhileWaiting && rides.length > 1)
                         _JourneyPanel([
@@ -2136,7 +2179,7 @@ class _LegProgress extends StatelessWidget {
     return Semantics(
       label: '第 ${current + 1} 段，共 $total 段',
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
         child: Row(
           children: [
             for (int i = 0; i <= total; i++) ...[

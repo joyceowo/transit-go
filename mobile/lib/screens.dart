@@ -130,7 +130,14 @@ class JourneyCard extends StatelessWidget {
                 ],
               ),
               if (stale)
-                const Text('規劃已超過 90 秒，請更新')
+                Text(
+                  '規劃已超過 90 秒，請更新',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w500,
+                    fontSize: 14,
+                    color: _TransitStatus.tight.foreground(theme.brightness),
+                  ),
+                )
               else
                 Text(
                   row['demo'] == true ? '示範資料 · 查看行程' : 'MaaS 表定規劃 · 查看行程',
@@ -509,7 +516,7 @@ Future<int?> _chooseSpeed(BuildContext context, int current) {
                     children: [
                       TextSpan(
                         text: '$speed',
-                        style: const TextStyle(fontSize: 72, height: 1.1),
+                        style: const TextStyle(fontSize: 76, height: 1.12),
                       ),
                       const TextSpan(
                         text: ' 公尺',
@@ -661,6 +668,13 @@ class _CommutePage extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
       children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 8, 4, 12),
+          child: Text(
+            '行程看板',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+          ),
+        ),
         Material(
           color: Theme.of(context).appBarTheme.backgroundColor,
           borderRadius: BorderRadius.circular(16),
@@ -679,6 +693,7 @@ class _CommutePage extends StatelessWidget {
                       : '設定抵達時間',
                   "${owner.shortcuts['住家']?['label'] ?? '常用起點'} → ${owner.shortcuts['公司']?['label'] ?? '常用終點'}${leave != null && goal != null ? ' · 目標 ${_clockText(goal)}' : ''}",
                   eyebrow: leave != null ? '今日出門提醒' : '目標抵達時間',
+                  emphasize: true,
                 ),
               ),
               Card(
@@ -816,7 +831,7 @@ class _CommutePage extends StatelessWidget {
       useSafeArea: true,
       clipBehavior: Clip.antiAlias,
       builder: (ctx) => FractionallySizedBox(
-        heightFactor: .86,
+        heightFactor: .856,
         child: Scaffold(
           appBar: AppBar(
             automaticallyImplyLeading: false,
@@ -1087,6 +1102,7 @@ class _CommutePage extends StatelessWidget {
                                   ),
                                   title: const Text('步行速度'),
                                   dense: true,
+                                  minTileHeight: 68,
                                   trailing: Text(
                                     '${[60, 75, 90][owner.speed]} 公尺／分',
                                   ),
@@ -1414,7 +1430,12 @@ void _relayHelp(BuildContext context) {
                 child: Column(
                   children: [
                     ListTile(
-                      leading: _TransportBadge(0),
+                      leading: CircleAvatar(
+                        backgroundColor: Color(0xff40575b),
+                        foregroundColor: Colors.white,
+                        radius: 15,
+                        child: Text('1'),
+                      ),
                       title: Text('公車 · 上車站'),
                       subtitle: Text('範例 · 步行 2 分鐘'),
                       trailing: Text(
@@ -1427,7 +1448,12 @@ void _relayHelp(BuildContext context) {
                     ),
                     Divider(height: 1, indent: 64),
                     ListTile(
-                      leading: _TransportBadge(2),
+                      leading: CircleAvatar(
+                        backgroundColor: Color(0xff213d65),
+                        foregroundColor: Colors.white,
+                        radius: 15,
+                        child: Text('2'),
+                      ),
                       title: Text('臺鐵 · 轉乘站'),
                       subtitle: Text('範例 · 下車後步行至月臺'),
                       trailing: Text(

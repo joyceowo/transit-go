@@ -20,8 +20,17 @@ class WorkWidget : AppWidgetProvider() {
         val trip = prefs.getString("trip", null)?.takeIf { age in 0L until 6 * 3600000L }
         view.setTextViewText(R.id.work_time, trip ?: text)
         view.setTextViewText(R.id.work_caption, if (trip == null) "搭搭虎 · 常用行程" else prefs.getString("caption", "搭搭虎 · 行程摘要"))
-        view.setTextViewText(R.id.work_steps, if (trip == null) "" else prefs.getString("steps", ""))
-        view.setViewVisibility(R.id.work_steps, if (trip == null) View.GONE else View.VISIBLE)
+        val steps = if (trip == null) emptyList() else prefs.getString("steps", "").orEmpty().lines()
+        val stepIds = listOf(R.id.work_step1, R.id.work_step2, R.id.work_step3)
+        val timeIds = listOf(R.id.work_eta1, R.id.work_eta2, R.id.work_eta3)
+        val rowIds = listOf(R.id.work_row1, R.id.work_row2, R.id.work_row3)
+        rowIds.forEachIndexed { index, row ->
+            val step = steps.getOrNull(index).orEmpty()
+            val parts = step.split("   ", limit = 3)
+            view.setViewVisibility(row, if (step.isBlank()) View.GONE else View.VISIBLE)
+            view.setTextViewText(stepIds[index], if (parts.size == 3) "${parts[0]}  ${parts[1]}" else step)
+            view.setTextViewText(timeIds[index], parts.getOrNull(2).orEmpty())
+        }
         val intent = Intent(context, MainActivity::class.java).apply {
             action = if (trip == null) Intent.ACTION_MAIN else "tw.greenway.RESUME_RIDE"
             addCategory(Intent.CATEGORY_LAUNCHER)

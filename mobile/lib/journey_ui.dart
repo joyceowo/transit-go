@@ -353,7 +353,10 @@ class _JourneyPreferencesSheetState extends State<_JourneyPreferencesSheet> {
           _SelectionBar(_journeyModes, mode, (i) => setState(() => mode = i)),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('優先使用電梯／手扶梯'),
+            title: const Text(
+              '優先使用電梯／手扶梯',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
             subtitle: const Text('優先推薦北捷電梯或雙向手扶梯出口，設備運轉狀態依現場為準。'),
             value: lifts,
             onChanged: (v) => setState(() => lifts = v),

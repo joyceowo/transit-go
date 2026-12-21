@@ -1830,6 +1830,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                                 : "${tomorrow ? '明天' : '今天'}  ${_clockText(picked.inMinutes)}",
                             style: const TextStyle(
                               fontSize: 22,
+                              fontFeatures: [FontFeature.tabularFigures()],
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -2407,7 +2408,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       status,
       style: TextStyle(
         fontWeight: FontWeight.w900,
-        fontSize: compact ? 27 : 15,
+        fontSize: compact ? 29 : 14,
         color: expired
             ? colors.onSurfaceVariant
             : mode == 2 && delay == 0
@@ -2833,6 +2834,13 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                           child: ChoiceChip(
                             showCheckmark: false,
                             selected: code == station,
+                            selectedColor: teal,
+                            labelStyle: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: code == station
+                                  ? Colors.white
+                                  : Theme.of(context).colorScheme.onSurface,
+                            ),
                             label: Text(
                               _lines[code.replaceAll(RegExp(r'\d.*'), '')]
                                       ?.$1 ??
@@ -2859,6 +2867,13 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                 ),
               if (canFilterTrain) ...[
                 SegmentedButton<String>(
+                  style: SegmentedButton.styleFrom(
+                    selectedBackgroundColor:
+                        Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xff067c84)
+                        : teal,
+                    selectedForegroundColor: Colors.white,
+                  ),
                   showSelectedIcon: false,
                   segments: [
                     for (final s in ['全部', '南下', '北上'])
@@ -2895,12 +2910,6 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     trailing: const Icon(Icons.search),
                     onTap: pickBoard,
                   ),
-                )
-              else if (mode == 0)
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.search),
-                  label: Text(boardName),
-                  onPressed: pickBoard,
                 ),
             ],
 
@@ -3082,7 +3091,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   direction = v.first;
                 }),
               ),
-            if (bus) const SizedBox(height: 15),
+            if (bus) SizedBox(height: mode == 0 ? 6 : 15),
             if (patterns.length > 1)
               DropdownButton<String>(
                 value: selected,
@@ -3112,6 +3121,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   controller: stopSearch,
                   onChanged: (_) => setState(() => selectedUid = null),
                   decoration: InputDecoration(
+                    isDense: true,
                     labelText: '搜尋此方向站牌',
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: stopSearch.text.isEmpty
@@ -3154,6 +3164,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   (bus || result['source'] == 'Demo') &&
                       !(stationHeader && result['source'] == 'Demo'))
                 _InfoStrip(
+                  icon: stale ? Icons.cloud_off_outlined : Icons.info_outline,
                   stale
                       ? '資料延遲 · 請下拉更新'
                       : result['source'] == 'Demo'
@@ -3348,7 +3359,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     );
     if (bus) {
       return Scaffold(
-        appBar: stationHeader
+        appBar: stationHeader || mode == 0 && !widget.owner.preview
             ? AppBar(
                 leading: IconButton(
                   tooltip: '回到附近看板',
@@ -3367,14 +3378,16 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(
-                    '${mode == 2 ? '臺鐵' : '捷運'} · $station${result?['source'] == 'Demo' ? ' · 示範資料' : ''}',
+                    mode == 0
+                        ? '公車 · ${direction == 0 ? "去程" : "返程"}${result?["source"] == "Demo" ? " · 示範資料" : ""}'
+                        : '${mode == 2 ? "臺鐵" : "捷運"} · $station${result?["source"] == "Demo" ? " · 示範資料" : ""}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 actions: [
                   IconButton(
-                    tooltip: '選擇車站',
+                    tooltip: mode == 0 ? '選擇路線' : '選擇車站',
                     onPressed: pickBoard,
                     icon: const Icon(Icons.search),
                   ),

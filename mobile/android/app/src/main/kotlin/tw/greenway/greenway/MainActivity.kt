@@ -324,12 +324,20 @@ class RideReceiver : BroadcastReceiver() {
                 }
         }
         @Suppress("DEPRECATION")
+        private fun addRideAction(builder: Notification.Builder, open: PendingIntent) {
+            builder.setSubText("乘車進度")
+                .setCategory(Notification.CATEGORY_NAVIGATION)
+                .addAction(Notification.Action.Builder(R.drawable.ic_relay_notification, "查看乘車進度", open).build())
+        }
+
+        @Suppress("DEPRECATION")
         fun notice(c: Context, title: String, body: String, id: Int = 719, silentUpdate: Boolean = false): Boolean {
             if (!enabled(c)) return false
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else Notification.Builder(c)
             val open = PendingIntent.getActivity(c, id, Intent(c, MainActivity::class.java)
                 .apply { if (id == 722) action = "tw.greenway.RESUME_RIDE" }
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+            if (id == 722) addRideAction(builder, open)
             val notice = builder.setSmallIcon(R.drawable.ic_relay_notification).setColor(0xff00777f.toInt())
                 .setContentTitle(if (id == 719) "示範 · $title" else title).setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(open)
@@ -345,6 +353,7 @@ class RideReceiver : BroadcastReceiver() {
             if (token == null || token != prefs.getString("token",null) || prefs.getBoolean("sent$id",false) || !enabled(c)) return
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c,CHANNEL) else Notification.Builder(c)
             val open=PendingIntent.getActivity(c,718,Intent(c,MainActivity::class.java).setAction("tw.greenway.RESUME_RIDE").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE)
+            addRideAction(builder, open)
             val notification=builder.setSmallIcon(R.drawable.ic_relay_notification).setColor(0xff00777f.toInt()).setContentTitle(title)
                 .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body)).setContentIntent(open)
                 .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).setPriority(Notification.PRIORITY_HIGH)

@@ -400,7 +400,12 @@ class _NetworkMapState extends State<_NetworkMap> {
         Row(
           children: [
             Expanded(
-              child: Text(s, style: Theme.of(context).textTheme.titleLarge),
+              child: Text(
+                s,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+              ),
             ),
             IconButton(
               tooltip: '關閉車站',
@@ -414,7 +419,8 @@ class _NetworkMapState extends State<_NetworkMap> {
           children: [
             for (final code in _codes[s]!.split(RegExp(r'\s*/\s*')))
               ActionChip(
-                avatar: const Icon(Icons.schedule, size: 17),
+                visualDensity: VisualDensity.compact,
+                avatar: const Icon(Icons.schedule, size: 16),
                 label: Text('$code 班次'),
                 onPressed: () {
                   final mode = switch (code[0]) {
@@ -485,6 +491,14 @@ class _NetworkMapState extends State<_NetworkMap> {
           children: [
             Expanded(
               child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  alignment: Alignment.centerLeft,
+                  backgroundColor: scheme.surface,
+                  foregroundColor: scheme.onSurfaceVariant,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
                 onPressed: search,
                 icon: const Icon(Icons.search),
                 label: const Text('搜尋站名或站號', overflow: TextOverflow.ellipsis),
@@ -566,6 +580,7 @@ class _NetworkMapState extends State<_NetworkMap> {
                         children: [
                           for (final plus in [true, false])
                             IconButton(
+                              visualDensity: VisualDensity.compact,
                               tooltip: plus ? '放大' : '縮小',
                               icon: Icon(plus ? Icons.add : Icons.remove),
                               onPressed: () => zoom(plus),
@@ -612,7 +627,7 @@ class _NetworkMapState extends State<_NetworkMap> {
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 4,
-                                        vertical: 6,
+                                        vertical: 4,
                                       ),
                                       child: SizedBox(
                                         width: widget.fareMode

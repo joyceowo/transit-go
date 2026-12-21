@@ -1,13 +1,37 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_body" android:orientation="vertical" android:gravity="center_vertical"
-    android:paddingHorizontal="14dp" android:paddingVertical="6dp" android:background="@drawable/widget_surface"
+    android:paddingHorizontal="14dp" android:paddingVertical="6dp" android:background="@drawable/relay_surface"
     android:layout_width="match_parent" android:layout_height="match_parent">
-    <TextView android:id="@+id/work_caption" android:text="搭搭虎 · 常用行程" android:textColor="#A6BABD" android:textSize="12sp"
+    <TextView android:id="@+id/work_caption" android:text="搭搭虎 · 常用行程" android:textColor="#48606A" android:textSize="12sp"
         android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-    <TextView android:id="@+id/work_time" android:textColor="#45CCCF" android:textSize="19sp"
+    <TextView android:id="@+id/work_time" android:textColor="#00777F" android:textSize="18sp"
         android:textStyle="bold" android:text="設定抵達時間"
         android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-    <TextView android:id="@+id/work_steps" android:textColor="#E7F1F1" android:textSize="13sp"
-        android:maxLines="3" android:ellipsize="end" android:visibility="gone"
-        android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <LinearLayout android:id="@+id/work_row1" android:orientation="horizontal"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:visibility="gone" android:gravity="center_vertical" android:paddingTop="3dp">
+        <TextView android:id="@+id/work_step1" android:textColor="#0D2A2F" android:textSize="13sp"
+            android:maxLines="1" android:ellipsize="end" android:textStyle="bold"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"/>
+        <TextView android:id="@+id/work_eta1" android:textColor="#00777F" android:textSize="13sp"
+            android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/work_row2" android:orientation="horizontal"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:visibility="gone" android:gravity="center_vertical" android:paddingTop="3dp">
+        <TextView android:id="@+id/work_step2" android:textColor="#0D2A2F" android:textSize="13sp"
+            android:maxLines="1" android:ellipsize="end" android:textStyle="bold"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"/>
+        <TextView android:id="@+id/work_eta2" android:textColor="#00777F" android:textSize="13sp"
+            android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/work_row3" android:orientation="horizontal"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:visibility="gone" android:gravity="center_vertical" android:paddingTop="3dp">
+        <TextView android:id="@+id/work_step3" android:textColor="#0D2A2F" android:textSize="13sp"
+            android:maxLines="1" android:ellipsize="end" android:textStyle="bold"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"/>
+        <TextView android:id="@+id/work_eta3" android:textColor="#00777F" android:textSize="13sp"
+            android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    </LinearLayout>
 </LinearLayout>

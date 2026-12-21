@@ -238,7 +238,13 @@ class _StatePanel extends StatelessWidget {
 }
 
 class _RideClockCard extends StatelessWidget {
-  const _RideClockCard(this.label, this.minutes, this.detail);
+  const _RideClockCard(
+    this.label,
+    this.minutes,
+    this.detail, {
+    this.urgent = false,
+  });
+  final bool urgent;
   final String label, detail;
   final int? minutes;
 
@@ -246,6 +252,8 @@ class _RideClockCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Card(
+      color: urgent ? Theme.of(context).scaffoldBackgroundColor : null,
+      shape: urgent ? const RoundedRectangleBorder() : null,
       margin: const EdgeInsets.symmetric(vertical: 8),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -261,9 +269,11 @@ class _RideClockCard extends StatelessWidget {
               minutes == null ? '—' : '$minutes 分',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: colors.primary,
-                fontWeight: FontWeight.w800,
-                fontSize: 40,
+                color: urgent
+                    ? _TransitStatus.tight.foreground(colors.brightness)
+                    : colors.primary,
+                fontWeight: FontWeight.w900,
+                fontSize: urgent ? 50 : 44,
                 height: 1.18,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -341,7 +351,14 @@ class _HourGrid extends StatelessWidget {
 }
 
 class _PageHero extends StatelessWidget {
-  const _PageHero(this.title, this.subtitle, {this.status, this.eyebrow});
+  const _PageHero(
+    this.title,
+    this.subtitle, {
+    this.status,
+    this.eyebrow,
+    this.emphasize = false,
+  });
+  final bool emphasize;
   final _TransitStatus? status;
   final String title, subtitle;
   final String? eyebrow;
@@ -352,6 +369,11 @@ class _PageHero extends StatelessWidget {
     decoration: BoxDecoration(
       color:
           status?.background(Theme.of(context).brightness) ??
+          (emphasize
+              ? Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xff067c84)
+                    : teal
+              : null) ??
           Theme.of(context).appBarTheme.backgroundColor ??
           teal,
       borderRadius: BorderRadius.circular(14),
@@ -377,6 +399,8 @@ class _PageHero extends StatelessWidget {
                 ? 24
                 : title.length > 9
                 ? 30
+                : emphasize
+                ? 48
                 : 42,
             height: 1.2,
             fontWeight: FontWeight.w800,
@@ -495,7 +519,7 @@ Future<bool> _permissionGuide(
                     CustomPaint(
                       painter: _LocationExample(Theme.of(ctx).colorScheme),
                       child: SizedBox(
-                        height: MediaQuery.sizeOf(ctx).height * .40,
+                        height: MediaQuery.sizeOf(ctx).height * .405,
                         width: double.infinity,
                         child: const Align(
                           alignment: Alignment.bottomRight,
@@ -544,7 +568,13 @@ Future<bool> _permissionGuide(
                           leading: _ModeIcon(Icons.notifications_active),
                           title: Text('下一站下車'),
                           subtitle: Text('即將抵達下車站，請準備下車。'),
-                          trailing: Text('範例'),
+                          trailing: Text(
+                            '範例',
+                            style: TextStyle(
+                              color: teal,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
                       ),
                     ),

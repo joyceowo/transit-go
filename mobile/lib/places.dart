@@ -225,10 +225,7 @@ Future<Json?> _pickPlace(
   isScrollControlled: true,
   useSafeArea: true,
   clipBehavior: Clip.antiAlias,
-  builder: (_) => FractionallySizedBox(
-    heightFactor: title.startsWith('設定常用') ? .91 : .88,
-    child: _PlacePicker(owner: owner, title: title, initial: initial),
-  ),
+  builder: (_) => _PlacePicker(owner: owner, title: title, initial: initial),
 );
 
 class _PlacePicker extends StatefulWidget {
@@ -339,6 +336,7 @@ class _PlacePickerState extends State<_PlacePicker> {
       onChanged: (_) => setState(reset),
       onSubmitted: (_) => lookup(false),
       decoration: InputDecoration(
+        isDense: !widget.title.startsWith('設定常用'),
         hintText: '搜尋地點、車站或輸入地址',
         counterText: '',
         filled: true,
@@ -441,138 +439,148 @@ class _PlacePickerState extends State<_PlacePicker> {
         ),
       );
     }
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: Text(widget.title),
-        backgroundColor: widget.title.startsWith('設定常用')
-            ? Theme.of(context).colorScheme.surface
-            : null,
-        foregroundColor: widget.title.startsWith('設定常用')
-            ? Theme.of(context).colorScheme.onSurface
-            : null,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(
-              '關閉',
-              style: TextStyle(
-                color: widget.title.startsWith('設定常用')
-                    ? Theme.of(context).colorScheme.primary
-                    : Colors.white,
+    return FractionallySizedBox(
+      heightFactor: issue != null
+          ? 1
+          : widget.title.startsWith('設定常用')
+          ? .91
+          : .84,
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          title: Text(widget.title),
+          backgroundColor: widget.title.startsWith('設定常用')
+              ? Theme.of(context).colorScheme.surface
+              : null,
+          foregroundColor: widget.title.startsWith('設定常用')
+              ? Theme.of(context).colorScheme.onSurface
+              : null,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(
+                '關閉',
+                style: TextStyle(
+                  color: widget.title.startsWith('設定常用')
+                      ? Theme.of(context).colorScheme.primary
+                      : Colors.white,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          children: [
-            if (widget.title.startsWith('設定常用')) ...[
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(widget.initial['label']),
-                subtitle: const Text('目前選擇'),
-                trailing: const Icon(Icons.map_outlined),
-                onTap: () => showMap(widget.initial),
-              ),
-            ],
-            field,
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: busy ? null : () => lookup(true),
-                    icon: const Icon(Icons.my_location),
-                    label: const Text('目前位置'),
+          ],
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            children: [
+              if (widget.title.startsWith('設定常用')) ...[
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(widget.initial['label']),
+                  subtitle: const Text(
+                    '目前選擇',
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => showMap(widget.initial),
-                    icon: const Icon(Icons.map_outlined),
-                    label: const Text('地圖選點'),
-                  ),
+                  trailing: const _ModeIcon(Icons.map_outlined),
+                  onTap: () => showMap(widget.initial),
                 ),
               ],
-            ),
-            const SizedBox(height: 10),
-            if (busy) const LinearProgressIndicator(),
-            if (message != null)
-              _InfoStrip(
-                message!,
-                status: _TransitStatus.tight,
-                icon: issue == null
-                    ? Icons.info_outline
-                    : Icons.location_off_outlined,
-              ),
-            if (issue == LocationIssue.blocked ||
-                issue == LocationIssue.disabled)
-              TextButton(
-                onPressed: issue == LocationIssue.disabled
-                    ? Geolocator.openLocationSettings
-                    : Geolocator.openAppSettings,
-                child: const Text('開啟設定'),
-              ),
-            for (final p in matches)
-              Card(
-                elevation: 0,
-                child: ListTile(
-                  leading: const _ModeIcon(Icons.place),
-                  title: Text(p['label']),
-                  subtitle: const Text('點選套用，或在地圖確認'),
-                  onTap: () => Navigator.pop(context, p),
-                  trailing: IconButton(
-                    tooltip: '地圖確認',
-                    icon: const Icon(Icons.map_outlined),
-                    onPressed: () => showMap(p),
-                  ),
-                ),
-              ),
-            if (q.isEmpty && !widget.title.startsWith('設定常用'))
-              for (final e in widget.owner.shortcuts.entries)
-                ListTile(
-                  leading: Icon(
-                    e.key == '住家'
-                        ? Icons.trip_origin
-                        : Icons.location_on_outlined,
-                    color: green,
-                  ),
-                  title: Text(_endpointLabel(e.key)),
-                  subtitle: Text(e.value['label']),
-                  onTap: () => Navigator.pop(context, e.value),
-                ),
-            const SizedBox(height: 12),
-            _SectionBand(q.isEmpty ? '常用地點與交通樞紐' : '符合的車站'),
-            if (hubs.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('熱門車站無符合項目，按搜尋查詢地址。'),
-              ),
-            Card(
-              child: Column(
+              field,
+              const SizedBox(height: 12),
+              Row(
                 children: [
-                  for (final p in hubs)
-                    ListTile(
-                      dense: true,
-                      leading: const _ModeIcon(
-                        Icons.train_outlined,
-                        rail: true,
-                      ),
-                      title: Text(p['label']),
-                      trailing: const Icon(Icons.north_west, size: 18),
-                      onTap: () => Navigator.pop(context, p),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: busy ? null : () => lookup(true),
+                      icon: const Icon(Icons.my_location),
+                      label: const Text('目前位置'),
                     ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => showMap(widget.initial),
+                      icon: const Icon(Icons.map_outlined),
+                      label: const Text('地圖選點'),
+                    ),
+                  ),
                 ],
               ),
-            ),
-            const Text('地址搜尋使用裝置的地理編碼服務。定位只讀取一次，套用後會將座標用於路線規劃。'),
-          ],
+              const SizedBox(height: 10),
+              if (busy) const LinearProgressIndicator(),
+              if (message != null)
+                _InfoStrip(
+                  message!,
+                  status: _TransitStatus.tight,
+                  icon: issue == null
+                      ? Icons.info_outline
+                      : Icons.location_off_outlined,
+                ),
+              if (issue == LocationIssue.blocked ||
+                  issue == LocationIssue.disabled)
+                TextButton(
+                  onPressed: issue == LocationIssue.disabled
+                      ? Geolocator.openLocationSettings
+                      : Geolocator.openAppSettings,
+                  child: const Text('開啟設定'),
+                ),
+              for (final p in matches)
+                Card(
+                  elevation: 0,
+                  child: ListTile(
+                    leading: const _ModeIcon(Icons.place),
+                    title: Text(p['label']),
+                    subtitle: const Text('點選套用，或在地圖確認'),
+                    onTap: () => Navigator.pop(context, p),
+                    trailing: IconButton(
+                      tooltip: '地圖確認',
+                      icon: const Icon(Icons.map_outlined),
+                      onPressed: () => showMap(p),
+                    ),
+                  ),
+                ),
+              if (q.isEmpty && !widget.title.startsWith('設定常用'))
+                for (final e in widget.owner.shortcuts.entries)
+                  ListTile(
+                    leading: Icon(
+                      e.key == '住家'
+                          ? Icons.trip_origin
+                          : Icons.location_on_outlined,
+                      color: green,
+                    ),
+                    title: Text(_endpointLabel(e.key)),
+                    subtitle: Text(e.value['label']),
+                    onTap: () => Navigator.pop(context, e.value),
+                  ),
+              const SizedBox(height: 12),
+              _SectionBand(q.isEmpty ? '常用地點與交通樞紐' : '符合的車站'),
+              if (hubs.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text('熱門車站無符合項目，按搜尋查詢地址。'),
+                ),
+              Card(
+                child: Column(
+                  children: [
+                    for (final p in hubs)
+                      ListTile(
+                        dense: true,
+                        leading: const _ModeIcon(
+                          Icons.train_outlined,
+                          rail: true,
+                        ),
+                        title: Text(p['label']),
+                        trailing: const Icon(Icons.north_west, size: 18),
+                        onTap: () => Navigator.pop(context, p),
+                      ),
+                  ],
+                ),
+              ),
+              const Text('地址搜尋使用裝置的地理編碼服務。定位只讀取一次，套用後會將座標用於路線規劃。'),
+            ],
+          ),
         ),
       ),
     );
@@ -814,7 +822,7 @@ Future<void> _commutePlaces(BuildContext context, _GreenWayState owner) async {
         }
 
         return FractionallySizedBox(
-          heightFactor: .853,
+          heightFactor: .856,
           child: Scaffold(
             appBar: AppBar(
               automaticallyImplyLeading: false,
@@ -863,7 +871,7 @@ Future<void> _commutePlaces(BuildContext context, _GreenWayState owner) async {
                                 ? Icons.home_outlined
                                 : Icons.business_outlined,
                           ),
-                          minTileHeight: 90,
+                          minTileHeight: 94,
                           title: Text(draft[key]?['label'] ?? '選擇地點'),
                           subtitle: Text(_endpointLabel(key)),
                           onTap: () => change(key),
