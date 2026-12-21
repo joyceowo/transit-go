@@ -469,6 +469,7 @@ Future<int?> _chooseSpeed(BuildContext context, int current) {
   var index = current;
   return showModalBottomSheet<int>(
     context: context,
+    barrierColor: const Color(0x800d2a2f),
     useSafeArea: true,
     isScrollControlled: true,
     clipBehavior: Clip.antiAlias,
@@ -499,12 +500,22 @@ Future<int?> _chooseSpeed(BuildContext context, int current) {
                 ),
                 const SizedBox(height: 16),
                 const Text('每分鐘'),
-                Text(
-                  '$speed 公尺',
-                  style: TextStyle(
-                    fontSize: 44,
-                    fontWeight: FontWeight.w900,
-                    color: theme.colorScheme.primary,
+                Text.rich(
+                  TextSpan(
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      color: theme.colorScheme.primary,
+                    ),
+                    children: [
+                      TextSpan(
+                        text: '$speed',
+                        style: const TextStyle(fontSize: 72, height: 1.1),
+                      ),
+                      const TextSpan(
+                        text: ' 公尺',
+                        style: TextStyle(fontSize: 22),
+                      ),
+                    ],
                   ),
                 ),
                 Text('時速 ${(speed * .06).toStringAsFixed(1)} 公里'),
@@ -518,6 +529,19 @@ Future<int?> _chooseSpeed(BuildContext context, int current) {
                           padding: const EdgeInsets.all(12),
                           child: Column(
                             children: [
+                              Row(
+                                children: [
+                                  const Expanded(
+                                    child: Text(
+                                      '自訂速度',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  Text('$speed 公尺 / 分'),
+                                ],
+                              ),
                               Slider(
                                 value: index.toDouble(),
                                 min: 0,
@@ -537,6 +561,16 @@ Future<int?> _chooseSpeed(BuildContext context, int current) {
                                     '快速 90',
                                   ].indexed)
                                     ChoiceChip(
+                                      selectedColor: theme.colorScheme.primary,
+                                      backgroundColor:
+                                          theme.colorScheme.surfaceContainerLow,
+                                      side: BorderSide.none,
+                                      labelStyle: TextStyle(
+                                        color: index == i
+                                            ? theme.colorScheme.onPrimary
+                                            : theme.colorScheme.onSurface,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                       showCheckmark: false,
                                       label: Text(name),
                                       selected: index == i,
@@ -756,17 +790,43 @@ class _CommutePage extends StatelessWidget {
   }
 
   void _offline(BuildContext context) {
+    final available = DecoratedBox(
+      decoration: BoxDecoration(
+        color: _TransitStatus.ready.background(Theme.of(context).brightness),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        child: Text(
+          '✓ 內建',
+          style: TextStyle(
+            color: _TransitStatus.ready.foreground(
+              Theme.of(context).brightness,
+            ),
+            fontWeight: FontWeight.bold,
+            fontSize: 12,
+          ),
+        ),
+      ),
+    );
     showModalBottomSheet<void>(
       context: context,
+      barrierColor: const Color(0x800d2a2f),
       isScrollControlled: true,
       useSafeArea: true,
       clipBehavior: Clip.antiAlias,
       builder: (ctx) => FractionallySizedBox(
-        heightFactor: .82,
+        heightFactor: .86,
         child: Scaffold(
           appBar: AppBar(
             automaticallyImplyLeading: false,
-            title: const Text('離線資料管理'),
+            title: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('離線資料管理'),
+                Text('管理本機班表與內建資料', style: TextStyle(fontSize: 12)),
+              ],
+            ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
@@ -786,7 +846,8 @@ class _CommutePage extends StatelessWidget {
                       );
                       final bytes = entries.fold<int>(
                         0,
-                        (n, k) => n + (prefs.getString(k)?.length ?? 0),
+                        (n, k) =>
+                            n + (utf8.encode(prefs.getString(k) ?? '').length),
                       );
                       return Card(
                         child: Padding(
@@ -816,16 +877,19 @@ class _CommutePage extends StatelessWidget {
                   ),
                 const _SectionBand('已下載與內建資料'),
                 if (owner.widget.prefs case final SharedPreferences prefs)
-                  ListTile(
-                    leading: const _ModeIcon(Icons.download_done),
-                    title: const Text('已下載班表'),
-                    subtitle: const Text('TDX 官方全日班表'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _openDownloads(ctx, prefs, owner),
+                  Card(
+                    child: ListTile(
+                      leading: const _ModeIcon(Icons.download_done),
+                      title: const Text('已下載班表'),
+                      subtitle: const Text('TDX 官方全日班表'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _openDownloads(ctx, prefs, owner),
+                    ),
                   ),
                 Card(
                   child: ListTile(
                     leading: const _ModeIcon(Icons.map_outlined),
+                    trailing: available,
                     title: const Text('整合路網圖'),
                     subtitle: Text('內建軌道站序 · ${metroStations.length} 個捷運車站'),
                   ),
@@ -833,6 +897,7 @@ class _CommutePage extends StatelessWidget {
                 Card(
                   child: ListTile(
                     leading: const _ModeIcon(Icons.star_outline),
+                    trailing: const Icon(Icons.check_circle_outline),
                     title: const Text('我的接力與收藏'),
                     subtitle: Text(
                       '${owner.saved.length} 條接力 · ${owner.savedStops.length} 個站牌',

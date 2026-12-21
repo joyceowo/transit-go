@@ -608,6 +608,24 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
     ).black.bodyMedium?.fontFamily;
     return ThemeData(
       colorScheme: scheme,
+      switchTheme: SwitchThemeData(
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.disabled) ? null : Colors.transparent,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? null
+              : states.contains(WidgetState.selected)
+              ? scheme.primary
+              : (dark ? const Color(0xff476064) : const Color(0xff849da3)),
+        ),
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.disabled) ? null : Colors.white,
+        ),
+      ),
+
       scaffoldBackgroundColor: dark
           ? const Color(0xff071315)
           : const Color(0xffecf2f3),
@@ -1735,6 +1753,8 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      barrierColor: const Color(0x800d2a2f),
       builder: (_) => _JourneyPreferencesSheet(filter, owner.preferLifts),
     );
     if (!mounted || choice == null) return;
@@ -1753,9 +1773,12 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
         planned?.toUtc().add(const Duration(hours: 8)) ??
         wall.add(const Duration(minutes: 15));
     String mode = timeMode;
+    var pickerVersion = 0;
     Duration picked = Duration(hours: initial.hour, minutes: initial.minute);
     final result = await showModalBottomSheet<(String, Duration)>(
       context: context,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      barrierColor: const Color(0x800d2a2f),
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
@@ -1768,7 +1791,12 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('時間設定', style: Theme.of(ctx).textTheme.titleLarge),
+                  Text(
+                    '時間設定',
+                    style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   SegmentedButton<String>(
                     showSelectedIcon: false,
@@ -1780,7 +1808,38 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     selected: {mode},
                     onSelectionChanged: (v) => update(() => mode = v.first),
                   ),
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 14,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Theme.of(ctx).colorScheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Theme.of(ctx).colorScheme.outlineVariant,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            mode == 'now'
+                                ? '現在 ${_clockText(wall.hour * 60 + wall.minute)}'
+                                : "${tomorrow ? '明天' : '今天'}  ${_clockText(picked.inMinutes)}",
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const Icon(Icons.schedule),
+                      ],
+                    ),
+                  ),
                   CupertinoTimerPicker(
+                    key: ValueKey(pickerVersion),
                     mode: CupertinoTimerPickerMode.hm,
                     initialTimerDuration: picked,
                     onTimerDurationChanged: (v) => update(() {
@@ -1788,13 +1847,40 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                       if (mode == 'now') mode = 'depart';
                     }),
                   ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(ctx, (mode, picked)),
-                    child: Text(
-                      mode == 'now'
-                          ? '現在出發'
-                          : "${tomorrow ? '明天' : '今天'} ${_clockText(picked.inMinutes)} ${mode == 'arrival' ? '前抵達' : '出發'}",
-                    ),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    children: [
+                      for (final minutes in [15, 30])
+                        OutlinedButton(
+                          onPressed: () => update(() {
+                            picked = Duration(
+                              minutes:
+                                  (wall.hour * 60 + wall.minute + minutes) %
+                                  1440,
+                            );
+                            pickerVersion++;
+                            if (mode == 'now') mode = 'depart';
+                          }),
+                          child: Text('$minutes 分鐘後'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: () => Navigator.pop(ctx, (mode, picked)),
+                          child: const Text('套用時間'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      FilledButton.tonal(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('取消'),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1804,14 +1890,16 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       ),
     );
     if (!mounted || result == null) return;
-    timeMode = result.$1;
     final now = _wallNow();
     var target = DateTime.utc(now.year, now.month, now.day).add(result.$2);
     if (!target.isAfter(now)) target = target.add(const Duration(days: 1));
-    planned = timeMode == 'now'
-        ? null
-        : target.subtract(const Duration(hours: 8));
-    await load();
+    setState(() {
+      timeMode = result.$1;
+      planned = timeMode == 'now'
+          ? null
+          : target.subtract(const Duration(hours: 8));
+    });
+    if (showingResults) await load();
   }
 
   Widget controls() {
@@ -2225,6 +2313,60 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     },
   );
 
+  Widget stationFacilities(String name, Iterable<Json> rows) {
+    final metro = metroName(name);
+    final hasExits = metroStations.containsKey(metro);
+    final platforms = {
+      for (final row in rows)
+        if ((row['platform'] ?? '').toString().isNotEmpty)
+          "${row['service']} 往 ${row['destination']} · ${row['platform']} 月台",
+    };
+    final summary = [
+      if (hasExits) '捷運電梯或坡道 · ${metroStations[metro]![1]}',
+      if (platforms.isNotEmpty) platforms.first,
+    ];
+    return ListTile(
+      leading: const _ModeIcon(Icons.exit_to_app),
+      title: const Text('出口與月台'),
+      subtitle: Text(
+        summary.isEmpty ? '本站暫無出口與月台資料' : summary.join(' · '),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        builder: (ctx) => ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.all(16),
+          children: [
+            _SectionBand(
+              '$name · 出口與月台',
+              action: IconButton(
+                tooltip: '關閉',
+                onPressed: () => Navigator.pop(ctx),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+            if (hasExits) Text('捷運設施 · ${metroDetails(metro)}'),
+            const Divider(),
+            Text(
+              mode == 2 ? '臺鐵月台' : '捷運月台',
+              style: Theme.of(ctx).textTheme.titleMedium,
+            ),
+            if (platforms.isEmpty)
+              const Text('未提供月台資訊，請依現場公告。')
+            else
+              for (final item in platforms) Text(item),
+            if (stale || data?['source'] == 'Demo')
+              const Text('資料延遲或為示範資料，請依現場公告。'),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget railRow(Json row, {bool compact = false}) {
     final updated = DateTime.tryParse(row['updatedAt'] ?? '');
     final expired =
@@ -2265,18 +2407,61 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       status,
       style: TextStyle(
         fontWeight: FontWeight.w900,
-        fontSize: compact ? 24 : 15,
+        fontSize: compact ? 27 : 15,
         color: expired
             ? colors.onSurfaceVariant
+            : mode == 2 && delay == 0
+            ? _TransitStatus.ready.foreground(colors.brightness)
             : (delay ?? 0) > 0
             ? colors.error
             : colors.primary,
       ),
     );
+    if (showClock && MediaQuery.sizeOf(context).width >= 360) {
+      final service = row['service'] as String;
+      final express = service.contains('自強') || service.contains('普悠瑪');
+      return Tooltip(
+        message: details.join(' · '),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 58,
+                child: Text(
+                  scheduled.endsWith(':00') && scheduled.length == 8
+                      ? scheduled.substring(0, 5)
+                      : scheduled,
+                  style: TextStyle(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 17,
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 4,
+                child: Text(
+                  service,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: express
+                        ? _TransitStatus.tight.foreground(colors.brightness)
+                        : colors.onSurface,
+                  ),
+                ),
+              ),
+              Expanded(flex: 5, child: Text(row['destination'] ?? '—')),
+              indicator,
+            ],
+          ),
+        ),
+      );
+    }
     if (compact) {
       return Card(
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2468,7 +2653,17 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       required Icon icon,
       required Text label,
       required VoidCallback onPressed,
-    }) => mode == 0
+    }) => mode == 2 && icon.icon == Icons.schedule && !widget.owner.preview
+        ? Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: onPressed,
+              label: label,
+              icon: const Icon(Icons.chevron_right),
+              iconAlignment: IconAlignment.end,
+            ),
+          )
+        : mode == 0
         ? (icon.icon == Icons.map_outlined
               ? FilledButton.tonalIcon(
                   icon: icon,
@@ -2553,7 +2748,9 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
             ),
           ),
         ),
-      if (bus && !widget.owner.preview && (mode != 1 || station != 'ALL'))
+      if (bus &&
+          !widget.owner.preview &&
+          (mode == 0 || mode == 1 && station != 'ALL'))
         stationTool(
           icon: const Icon(Icons.event_note),
           label: const Text('官方全日班表與票價'),
@@ -2566,6 +2763,22 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
         ),
     ];
     final transfers = bus ? connections : const <(int, String, String)>[];
+    final stationHeader =
+        bus && mode > 0 && station != 'ALL' && !widget.owner.preview;
+    final stationName = !stationHeader
+        ? ''
+        : transfers.isEmpty
+        ? boardName.split(' · ').first
+        : transfers.first.$3;
+    final hub = stationHeader
+        ? hubs
+              .where(
+                (p) =>
+                    _station(p['label']) == _station(stationName) ||
+                    _station(p['label']) == '${_station(stationName)}車站',
+              )
+              .firstOrNull
+        : null;
     final rerouted = !bus && result?['excluded'] != null;
     final content = PopScope(
       canPop: bus || !showingResults,
@@ -2575,13 +2788,14 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       child: RefreshIndicator(
         onRefresh: load,
         child: ListView(
+          key: bus ? ValueKey((mode, station)) : null,
           padding: bus
               ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
               : EdgeInsets.zero,
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             if (bus) ...[
-              if (mode != 2 || widget.owner.preview)
+              if (!stationHeader)
                 Row(
                   children: [
                     Expanded(
@@ -2603,6 +2817,45 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                       icon: const Icon(Icons.refresh),
                     ),
                   ],
+                ),
+              if (stationHeader && mode == 1)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final code in [
+                        station,
+                        for (final t in transfers)
+                          if (t.$1 == 1) t.$2,
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            showCheckmark: false,
+                            selected: code == station,
+                            label: Text(
+                              _lines[code.replaceAll(RegExp(r'\d.*'), '')]
+                                      ?.$1 ??
+                                  code,
+                            ),
+                            avatar: CircleAvatar(
+                              backgroundColor:
+                                  _lines[code.replaceAll(RegExp(r'\d.*'), '')]
+                                      ?.$2 ??
+                                  Theme.of(context).colorScheme.primary,
+                              child: Text(
+                                code.replaceAll(RegExp(r'\d.*'), ''),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ),
+                            onSelected: (_) => selectBoard(code),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               if (canFilterTrain) ...[
                 SegmentedButton<String>(
@@ -2632,7 +2885,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     if (value != null) selectBoard(value);
                   },
                 )
-              else if (mode == 1)
+              else if (mode == 1 && !stationHeader)
                 Card(
                   child: ListTile(
                     dense: true,
@@ -2899,10 +3152,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
               if (stale ||
                   result['fallback'] == true ||
                   (bus || result['source'] == 'Demo') &&
-                      !(bus &&
-                          mode == 2 &&
-                          !widget.owner.preview &&
-                          result['source'] == 'Demo'))
+                      !(stationHeader && result['source'] == 'Demo'))
                 _InfoStrip(
                   stale
                       ? '資料延遲 · 請下拉更新'
@@ -2962,25 +3212,36 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
               else if (rows.isEmpty)
                 _InfoStrip(mode == 0 ? '沒有可用班次' : '本站暫無即時資料，請稍後更新或切換車站。'),
               if (bus && mode != 0) ...[
+                if (stationHeader && mode == 2)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: boardTools.first,
+                  ),
                 if (mode == 2 && visibleRows.isNotEmpty)
                   Card(
                     clipBehavior: Clip.antiAlias,
                     margin: EdgeInsets.zero,
                     child: Column(
                       children: [
-                        const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 9,
+                        if (MediaQuery.sizeOf(context).width >= 360 &&
+                            MediaQuery.textScalerOf(context).scale(14) <= 17 &&
+                            visibleRows.every(
+                              (row) => row["scheduled"] != null,
+                            ))
+                          const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              children: [
+                                SizedBox(width: 58, child: Text('開車')),
+                                Expanded(flex: 4, child: Text('車種')),
+                                Expanded(flex: 5, child: Text('開往')),
+                                Text('狀態'),
+                              ],
+                            ),
                           ),
-                          child: Row(
-                            children: [
-                              SizedBox(width: 64, child: Text('時刻')),
-                              Expanded(child: Text('車次與方向')),
-                              Text('狀態'),
-                            ],
-                          ),
-                        ),
                         for (final row in visibleRows) ...[
                           const Divider(height: 1),
                           railRow(row),
@@ -3007,20 +3268,47 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final (i, tool) in boardTools.indexed) ...[
-                        if (i > 0) const Divider(height: 1),
+                      if (stationHeader && mode == 2 && hub != null)
+                        ListTile(
+                          leading: const _ModeIcon(Icons.alt_route),
+                          title: const Text('用這座車站建立接力'),
+                          subtitle: Text('從${hub['label']}出發 · 規劃轉乘與步行'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            final owner = widget.owner;
+                            owner.route(
+                              hub,
+                              samePoint(hub, owner.destination)
+                                  ? owner.origin
+                                  : owner.destination,
+                            );
+                          },
+                        ),
+                      if (stationHeader && mode == 2)
+                        stationFacilities(stationName, visibleRows),
+                      for (final (i, tool)
+                          in boardTools
+                              .skip(stationHeader && mode == 2 ? 1 : 0)
+                              .indexed) ...[
+                        if (stationHeader && mode == 1 && i == 1)
+                          stationFacilities(stationName, visibleRows),
+                        if (i > 0 || stationHeader && mode == 2)
+                          const Divider(height: 1),
                         tool,
                       ],
                     ],
                   ),
                 ),
-                if (transfers.isNotEmpty) ...[
+                if (transfers.any(
+                  (t) => mode != 1 || t.$1 != 1 || !stationHeader,
+                )) ...[
                   const _SectionBand('可轉乘'),
                   Card(
                     child: Column(
                       children: [
                         for (final (system, id, name) in transfers)
-                          interchange(system, id, name),
+                          if (mode != 1 || system != 1 || !stationHeader)
+                            interchange(system, id, name),
                       ],
                     ),
                   ),
@@ -3059,7 +3347,6 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       ),
     );
     if (bus) {
-      final stationHeader = mode == 2 && !widget.owner.preview;
       return Scaffold(
         appBar: stationHeader
             ? AppBar(
@@ -3069,18 +3356,18 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   onPressed: () => changeBoard(-1),
                 ),
                 titleSpacing: 0,
-                toolbarHeight: 68,
+                toolbarHeight: mode == 2 ? 70 : 68,
                 title: ListTile(
                   contentPadding: EdgeInsets.zero,
                   textColor: Colors.white,
                   onTap: pickBoard,
                   title: Text(
-                    boardName,
+                    mode == 1 ? stationName : boardName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(
-                    '臺鐵 · $station${result?['source'] == 'Demo' ? ' · 示範資料' : ''}',
+                    '${mode == 2 ? '臺鐵' : '捷運'} · $station${result?['source'] == 'Demo' ? ' · 示範資料' : ''}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -3098,8 +3385,21 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   ),
                   PopupMenuButton<int>(
                     tooltip: '切換看板',
-                    onSelected: changeBoard,
+                    onSelected: (i) {
+                      if (i == 3) {
+                        _openOfficialTransit(
+                          context,
+                          widget.owner,
+                          mode: mode,
+                          selection: station,
+                        );
+                      } else {
+                        changeBoard(i);
+                      }
+                    },
                     itemBuilder: (_) => [
+                      if (mode == 2)
+                        const PopupMenuItem(value: 3, child: Text('官方全日班表與票價')),
                       for (final (i, n) in ['附近', '公車', '捷運', '臺鐵'].indexed)
                         PopupMenuItem(value: i - 1, child: Text(n)),
                     ],

@@ -37,6 +37,22 @@ void main() {
   }
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('規劃時間可取消或以相對時間套用', (t) async {
+    replayClock = ReplayClock(DateTime.utc(2026, 12, 17, 15, 45))..pause();
+    addTearDown(() => replayClock = null);
+    await t.pumpWidget(GreenWay(query: previewQuery));
+    await t.pumpAndSettle();
+    await tap(t, find.text('規劃'));
+    await tap(t, find.text('現在出發'));
+    await tap(t, find.text('15 分鐘後'));
+    await tap(t, find.text('取消'));
+    await tap(t, find.text('現在出發'));
+    await tap(t, find.text('抵達'));
+    await tap(t, find.text('30 分鐘後'));
+    await tap(t, find.text('套用時間'));
+    expect(find.text('次日 00:15 前抵達'), findsOneWidget);
+  });
+
   testWidgets('偏好和離線資料原位展開', (t) async {
     final prefs = await SharedPreferences.getInstance();
     await t.pumpWidget(GreenWay(prefs: prefs, query: previewQuery));

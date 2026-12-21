@@ -106,6 +106,21 @@ Future<Json> query(String path, Json? body) async {
       ],
     };
   }
+  if (path == 'rail/TRA/1000') {
+    transitAudit.record(path);
+    return {
+      'source': 'Demo',
+      'stops': [
+        for (final train in fixture['taipeiTrains'])
+          <String, dynamic>{
+            ...train as Json,
+            'stationId': '1000',
+            'name': '臺北車站',
+            'updatedAt': appNow().toIso8601String(),
+          },
+      ],
+    };
+  }
   if (path == 'bus/Taipei/212') {
     transitAudit.record(path);
     final b = await previewQuery(path, body);

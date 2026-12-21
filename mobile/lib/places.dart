@@ -221,6 +221,7 @@ Future<Json?> _pickPlace(
   Json initial,
 ) => showModalBottomSheet<Json>(
   context: context,
+  barrierColor: const Color(0x800d2a2f),
   isScrollControlled: true,
   useSafeArea: true,
   clipBehavior: Clip.antiAlias,
@@ -779,6 +780,7 @@ Future<void> _commutePlaces(BuildContext context, _GreenWayState owner) async {
   final draft = Map<String, Json>.of(owner.shortcuts);
   final plan = await showModalBottomSheet<bool>(
     context: context,
+    barrierColor: const Color(0x800d2a2f),
     clipBehavior: Clip.antiAlias,
     isScrollControlled: true,
     useSafeArea: true,
@@ -812,7 +814,7 @@ Future<void> _commutePlaces(BuildContext context, _GreenWayState owner) async {
         }
 
         return FractionallySizedBox(
-          heightFactor: .84,
+          heightFactor: .853,
           child: Scaffold(
             appBar: AppBar(
               automaticallyImplyLeading: false,
@@ -847,7 +849,7 @@ Future<void> _commutePlaces(BuildContext context, _GreenWayState owner) async {
                           {...end, 'name': end['label']},
                         ],
                       },
-                    ]),
+                    ], showGrid: true),
                   ),
                 Card(
                   margin: const EdgeInsets.symmetric(horizontal: 14),
@@ -861,6 +863,7 @@ Future<void> _commutePlaces(BuildContext context, _GreenWayState owner) async {
                                 ? Icons.home_outlined
                                 : Icons.business_outlined,
                           ),
+                          minTileHeight: 90,
                           title: Text(draft[key]?['label'] ?? '選擇地點'),
                           subtitle: Text(_endpointLabel(key)),
                           onTap: () => change(key),
@@ -891,12 +894,27 @@ Future<void> _commutePlaces(BuildContext context, _GreenWayState owner) async {
                   )
                 else if (!ready)
                   const _InfoStrip('請選擇不同的起點與終點。'),
-                if (owner.widget.prefs?.getInt('workTime') case final goal?)
-                  ListTile(
-                    leading: const _ModeIcon(Icons.schedule),
-                    title: const Text('目標抵達時間'),
-                    trailing: Text(_clockText(goal)),
+                if (ready) ...[
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 14),
+                    child: _SectionBand('建議的接力'),
                   ),
+                  Card(
+                    margin: const EdgeInsets.symmetric(horizontal: 14),
+                    child: ListTile(
+                      leading: const _ModeIcon(Icons.alt_route),
+                      title: Text("${start?['label']} → ${end?['label']}"),
+                      subtitle: Text(switch (owner.widget.prefs?.getInt(
+                        'workTime',
+                      )) {
+                        final goal? => '目標抵達時間 ${_clockText(goal)}',
+                        null => '建立後查看可用班次',
+                      }),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.pop(ctx, true),
+                    ),
+                  ),
+                ],
               ],
             ),
             bottomNavigationBar: SafeArea(

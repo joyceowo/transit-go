@@ -2,8 +2,13 @@ part of 'main.dart';
 
 // Plot supplied coordinates without fetching map tiles. This is not street routing.
 class _OfflineDiagram extends StatelessWidget {
-  const _OfflineDiagram(this.legs, {this.vehicles = const []});
+  const _OfflineDiagram(
+    this.legs, {
+    this.vehicles = const [],
+    this.showGrid = false,
+  });
   final List<Json> legs, vehicles;
+  final bool showGrid;
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
@@ -15,6 +20,7 @@ class _OfflineDiagram extends StatelessWidget {
             Theme.of(context).colorScheme,
             legs,
             vehicles,
+            showGrid,
           ),
         ),
       ),
@@ -38,7 +44,8 @@ class _OfflineDiagram extends StatelessWidget {
 }
 
 class _OfflinePainter extends CustomPainter {
-  _OfflinePainter(this.colors, this.legs, this.vehicles);
+  _OfflinePainter(this.colors, this.legs, this.vehicles, this.showGrid);
+  final bool showGrid;
   final ColorScheme colors;
   final List<Json> legs, vehicles;
   @override
@@ -46,7 +53,11 @@ class _OfflinePainter extends CustomPainter {
     final pts = [...vehicles, ...legs.expand(_path)].where(_located).toList();
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    canvas.drawColor(colors.surfaceContainer, BlendMode.src);
+    if (showGrid) {
+      _drawSchematicGrid(canvas, size, colors);
+    } else {
+      canvas.drawColor(colors.surfaceContainer, BlendMode.src);
+    }
     final brush = Paint()
       ..color = colors.outlineVariant
       ..strokeWidth = 1;
@@ -72,14 +83,29 @@ class _OfflinePainter extends CustomPainter {
     final used = <Rect>[];
     void mark(Json p, String label) {
       final at = pos(p);
-      canvas.drawCircle(
-        at,
-        16,
-        brush..color = colors.primary.withValues(alpha: .13),
-      );
-      canvas.drawCircle(at, 10, brush..color = colors.surface);
-      canvas.drawCircle(at, 8, brush..color = colors.primary);
-      canvas.drawCircle(at, 4, brush..color = colors.surface);
+      if (showGrid) {
+        final tip = at.translate(0, -11);
+        final pin = Path()
+          ..moveTo(at.dx, at.dy)
+          ..lineTo(at.dx - 9, at.dy - 12)
+          ..lineTo(at.dx + 9, at.dy - 12)
+          ..close();
+        brush
+          ..color = colors.onSurface
+          ..style = PaintingStyle.fill;
+        canvas.drawPath(pin, brush);
+        canvas.drawCircle(tip, 10, brush);
+        canvas.drawCircle(tip, 4, brush..color = colors.surface);
+      } else {
+        canvas.drawCircle(
+          at,
+          16,
+          brush..color = colors.primary.withValues(alpha: .13),
+        );
+        canvas.drawCircle(at, 10, brush..color = colors.surface);
+        canvas.drawCircle(at, 8, brush..color = colors.primary);
+        canvas.drawCircle(at, 4, brush..color = colors.surface);
+      }
       final t = TextPainter(
         text: TextSpan(
           text: label,
@@ -170,7 +196,43 @@ class _OfflinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_OfflinePainter old) =>
-      old.colors != colors || old.legs != legs || old.vehicles != vehicles;
+      old.showGrid != showGrid ||
+      old.colors != colors ||
+      old.legs != legs ||
+      old.vehicles != vehicles;
+}
+
+void _drawSchematicGrid(Canvas canvas, Size size, ColorScheme colors) {
+  canvas.drawColor(
+    colors.brightness == Brightness.dark
+        ? colors.surfaceContainerHighest
+        : const Color(0xffdfe9ec),
+    BlendMode.src,
+  );
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      Rect.fromLTWH(
+        size.width * .78,
+        size.height * .4,
+        size.width * .16,
+        size.height * .22,
+      ),
+      const Radius.circular(6),
+    ),
+    Paint()..color = green.withAlpha(42),
+  );
+  final road = Paint()
+    ..color = colors.surface
+    ..strokeWidth = 6;
+  canvas.save();
+  canvas.rotate(-.15);
+  for (double x = 0; x < size.width + 100; x += 87) {
+    canvas.drawLine(Offset(x, -10), Offset(x, size.height * 2), road);
+  }
+  for (double y = 0; y < size.height + 150; y += 75) {
+    canvas.drawLine(Offset(-80, y), Offset(size.width + 80, y), road);
+  }
+  canvas.restore();
 }
 
 // Onboarding artwork, never used to draw a real route.
@@ -180,36 +242,7 @@ class _LocationExample extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
-    canvas.drawColor(
-      colors.brightness == Brightness.dark
-          ? colors.surfaceContainerHighest
-          : const Color(0xffdfe9ec),
-      BlendMode.src,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(
-          size.width * .78,
-          size.height * .4,
-          size.width * .16,
-          size.height * .22,
-        ),
-        const Radius.circular(6),
-      ),
-      Paint()..color = green.withAlpha(42),
-    );
-    final road = Paint()
-      ..color = colors.surface
-      ..strokeWidth = 6;
-    canvas.save();
-    canvas.rotate(-.15);
-    for (double x = 0; x < size.width + 100; x += 87) {
-      canvas.drawLine(Offset(x, -10), Offset(x, size.height * 2), road);
-    }
-    for (double y = 0; y < size.height + 150; y += 75) {
-      canvas.drawLine(Offset(-80, y), Offset(size.width + 80, y), road);
-    }
-    canvas.restore();
+    _drawSchematicGrid(canvas, size, colors);
     canvas.drawPath(
       Path()
         ..moveTo(0, size.height * .30)
@@ -228,6 +261,7 @@ class _LocationExample extends CustomPainter {
     );
     final a = Offset(size.width * .34, size.height * .76),
         b = Offset(size.width * .53, size.height * .53);
+    final road = Paint()..color = colors.surface;
     canvas.drawLine(a, b, road..strokeWidth = 9);
     for (double n = 0; n < 1; n += .06) {
       canvas.drawLine(

@@ -557,10 +557,18 @@ class _StationTimetableState extends State<StationTimetable> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Container(
-                          width: hour.key >= 24 ? 76 : 56,
+                          width: hour.key >= 24
+                              ? 76
+                              : c.brightness == Brightness.dark
+                              ? 56
+                              : 46,
                           alignment: Alignment.center,
                           padding: const EdgeInsets.symmetric(vertical: 16),
-                          color: c.primaryContainer.withAlpha(95),
+                          color: c.brightness == Brightness.dark
+                              ? c.primaryContainer.withAlpha(95)
+                              : hour.value.contains(next?['minute'])
+                              ? c.primaryContainer.withAlpha(125)
+                              : c.surfaceContainerLow,
                           child: Text(
                             "${serviceClock(hour.key * 60).split(':').first} 時",
                             textAlign: TextAlign.center,
@@ -623,9 +631,9 @@ class _StationTimetableState extends State<StationTimetable> {
                       ? Text(
                           serviceClock(row['minute']),
                           style: TextStyle(
-                            fontSize: 17,
+                            fontSize: 20,
                             fontWeight: FontWeight.w800,
-                            color: Theme.of(ctx).colorScheme.primary,
+                            color: Theme.of(ctx).colorScheme.onSurface,
                           ),
                         )
                       : null,

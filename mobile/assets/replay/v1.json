@@ -33,6 +33,13 @@
         "departures":[498,505,512,520,532,541,557,575,601,630,645,665,690,720,750,780,840,900,990,1110,1290,1410],
         "stops":["臺北車站","善導寺","華山公園","松山車站"],
         "bus":["307","235","939"],
+        "taipeiTrains":[
+          {"scheduled":"08:18","service":"區間車","destination":"樹林","direction":1,"delayMinutes":3,"platform":"3"},
+          {"scheduled":"08:24","service":"自強 115","destination":"潮州","direction":1,"delayMinutes":0,"platform":"3"},
+          {"scheduled":"08:31","service":"區間快","destination":"新竹","direction":1,"delayMinutes":0,"platform":"4"},
+          {"scheduled":"08:36","service":"區間車","destination":"苗栗","direction":1,"delayMinutes":0,"platform":"3"},
+          {"scheduled":"08:45","service":"普悠瑪","destination":"臺東","direction":0,"delayMinutes":6,"platform":"2"}
+        ],
         "nightDepartures":["23:30","00:20","01:30"],
         "nightStops":["舊莊","南港展覽館","臺北車站","青年公園"],
         "night":{"title":"板南線 · 往南港展覽館","first":360,"last":1435},

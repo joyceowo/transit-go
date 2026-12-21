@@ -118,12 +118,22 @@ void main() {
     await tester.tap(find.widgetWithText(ActionChip, '臺鐵'));
     await tester.pumpAndSettle();
     expect(paths.last, 'rail/TRA/1000');
+    expect(find.text('用這座車站建立接力'), findsOneWidget);
+    await tester.tap(find.text('出口與月台'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('捷運設施'), findsOneWidget);
+    expect(find.text('未提供月台資訊，請依現場公告。'), findsOneWidget);
+    await tester.tap(find.byTooltip('關閉'));
+    await tester.pumpAndSettle();
     final platform = find.text('BL12 · 查看本站班次');
     await tester.ensureVisible(platform);
     await tester.pumpAndSettle();
     await tester.tap(platform);
     await tester.pumpAndSettle();
     expect(paths.last, 'rail/TRTC/BL12');
+    await tester.tap(find.widgetWithText(ChoiceChip, '淡水信義線'));
+    await tester.pumpAndSettle();
+    expect(paths.last, 'rail/TRTC/R10');
   });
   testWidgets('即時看板能選擇清單內的臺鐵車站', (tester) async {
     final paths = <String>[];

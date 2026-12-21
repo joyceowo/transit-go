@@ -337,13 +337,19 @@ class _JourneyPreferencesSheetState extends State<_JourneyPreferencesSheet> {
               Expanded(
                 child: Text(
                   '運具與偏好',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
               ),
               const CloseButton(),
             ],
           ),
           const Divider(),
+          const Text(
+            '搭乘運具',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+          ),
           _SelectionBar(_journeyModes, mode, (i) => setState(() => mode = i)),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -355,7 +361,7 @@ class _JourneyPreferencesSheetState extends State<_JourneyPreferencesSheet> {
           const Divider(),
           const _SectionBand('最少步行怎麼算？'),
           const Text('依全程步行總距離排序，含轉乘。即時直達公車採兩端直線估算。'),
-          const SizedBox(height: 18),
+          const SizedBox(height: 10),
           FilledButton(
             onPressed: () => Navigator.pop(context, (mode, lifts)),
             child: const Text('套用偏好'),
