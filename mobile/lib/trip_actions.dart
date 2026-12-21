@@ -136,70 +136,99 @@ extension _CompareTrips on _JourneyDetailState {
     if (!mounted) return;
     final ordered = options.values.toList()
       ..sort((a, b) => a.end!.compareTo(b.end!));
-    final chosen = await showModalBottomSheet<_Plan>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(ctx).height * .76,
+    final chosen = await Navigator.push<_Plan>(
+      context,
+      MaterialPageRoute(
+        builder: (ctx) => Scaffold(
+          appBar: AppBar(
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('其他路線'),
+                Text(
+                  title,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
+            ),
           ),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-            children: [
-              Text('其他路線', style: Theme.of(ctx).textTheme.titleLarge),
-              Text(title),
-              if (ordered.isEmpty) const _InfoStrip('目前沒有其他可用路線，請調整出發時間或運具。'),
-              for (final p in ordered)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          arrivalMessage(p.end!, deadline),
-                          style: Theme.of(ctx).textTheme.titleMedium,
-                        ),
-                        Text(
-                          '${_hm(_time(p.rides.first["depart"]))} · ${p.rides.first["from"]} 上車',
-                        ),
-                        Text(p.rides.map(_service).join(' → ')),
-                        Text(
-                          [
-                            '${p.rides.length - 1} 次轉乘',
-                            if (journeyWalk(p.row) != null)
-                              '步行 ${journeyWalk(p.row)} m',
-                            if (p.row['fare']?['amount'] != null)
-                              '\$${p.row['fare']['amount']}',
-                          ].join(' · '),
-                        ),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            TextButton(
-                              onPressed: () => _shareArrival(
-                                ctx,
-                                p.end!,
-                                deadline,
-                                demo: widget.demo,
+          bottomNavigationBar: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: FilledButton.tonal(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('返回'),
+              ),
+            ),
+          ),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(12),
+              children: [
+                if (ordered.isEmpty) const _InfoStrip('目前沒有其他可用路線，請調整出發時間或運具。'),
+                for (final p in ordered)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${p.arrival} 抵達',
+                                  style: TextStyle(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w900,
+                                    color: Theme.of(ctx).colorScheme.primary,
+                                  ),
+                                ),
                               ),
-                              child: const Text('分享抵達時間'),
-                            ),
-                            FilledButton(
+                              if (deadline != null)
+                                Text(_relative(p.end, deadline)),
+                              TextButton(
+                                onPressed: () => _shareArrival(
+                                  ctx,
+                                  p.end!,
+                                  deadline,
+                                  demo: widget.demo,
+                                ),
+                                child: const Text('分享抵達時間'),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            p.rides.map(_service).join(' → '),
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          Text(
+                            '${_hm(_time(p.rides.first["depart"]))} · ${p.rides.first["from"]} 上車',
+                          ),
+                          Text(
+                            [
+                              '${p.rides.length - 1} 次轉乘',
+                              if (journeyWalk(p.row) != null)
+                                '步行 ${journeyWalk(p.row)} m',
+                              if (p.row['fare']?['amount'] != null)
+                                '\$${p.row['fare']['amount']}',
+                            ].join(' · '),
+                          ),
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton(
                               onPressed: () => Navigator.pop(ctx, p),
                               child: const Text('選擇路線'),
                             ),
-                          ],
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

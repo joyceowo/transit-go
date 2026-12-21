@@ -456,12 +456,24 @@ class _PlacePickerState extends State<_PlacePicker> {
           padding: const EdgeInsets.all(16),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           children: [
+            if (widget.title.startsWith('設定常用')) ...[
+              const _SectionBand('選擇地點'),
+              Card(
+                child: ListTile(
+                  leading: const _ModeIcon(Icons.place_outlined),
+                  title: Text(widget.initial['label']),
+                  subtitle: const Text('目前選擇'),
+                  trailing: const Icon(Icons.map_outlined),
+                  onTap: () => showMap(widget.initial),
+                ),
+              ),
+            ],
             field,
             const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
-                  child: FilledButton.tonalIcon(
+                  child: FilledButton.icon(
                     onPressed: busy ? null : () => lookup(true),
                     icon: const Icon(Icons.my_location),
                     label: const Text('目前位置'),
@@ -530,13 +542,23 @@ class _PlacePickerState extends State<_PlacePicker> {
                 padding: EdgeInsets.symmetric(vertical: 12),
                 child: Text('熱門車站無符合項目，按搜尋查詢地址。'),
               ),
-            for (final p in hubs)
-              ListTile(
-                leading: const _ModeIcon(Icons.train_outlined, rail: true),
-                title: Text(p['label']),
-                trailing: const Icon(Icons.north_west, size: 18),
-                onTap: () => Navigator.pop(context, p),
+            Card(
+              child: Column(
+                children: [
+                  for (final p in hubs)
+                    ListTile(
+                      dense: true,
+                      leading: const _ModeIcon(
+                        Icons.train_outlined,
+                        rail: true,
+                      ),
+                      title: Text(p['label']),
+                      trailing: const Icon(Icons.north_west, size: 18),
+                      onTap: () => Navigator.pop(context, p),
+                    ),
+                ],
               ),
+            ),
             const Text('地址搜尋使用裝置的地理編碼服務。定位只讀取一次，套用後會將座標用於路線規劃。'),
           ],
         ),
@@ -701,7 +723,11 @@ class _PickMapState extends State<_PickMap> {
   }
 }
 
-Future<String?> _editPlaceName(BuildContext context, Json point) {
+Future<String?> _editPlaceName(
+  BuildContext context,
+  Json point, {
+  Json? other,
+}) {
   String value = point['label'] == '已選位置' ? '' : point['label'];
   return showModalBottomSheet<String>(
     context: context,
@@ -724,7 +750,31 @@ Future<String?> _editPlaceName(BuildContext context, Json point) {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('編輯地點名稱', style: Theme.of(context).textTheme.titleLarge),
+              const _SectionBand('常用地點'),
+              if (other != null && _located(other) && _located(point))
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: SizedBox(
+                    height: 220,
+                    child: _OfflineDiagram([
+                      <String, dynamic>{
+                        'mode': 'WALK',
+                        'waypoints': <Json>[
+                          {...other, 'name': other['label']},
+                          {...point, 'name': point['label']},
+                        ],
+                      },
+                    ]),
+                  ),
+                ),
+              if (other != null)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const _ModeIcon(Icons.flag_outlined),
+                  title: Text(other['label']),
+                  subtitle: const Text('行程另一端'),
+                ),
+              const _SectionBand('編輯地點名稱'),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const _ModeIcon(Icons.place),
@@ -777,10 +827,10 @@ class _ShortcutSettings extends StatelessWidget {
       for (final name in ['住家', '公司'])
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: Icon(
-            name == '住家' ? Icons.trip_origin : Icons.location_on_outlined,
-            color: teal,
+          leading: _ModeIcon(
+            name == '住家' ? Icons.home_outlined : Icons.business_outlined,
           ),
+          dense: true,
           title: Text(_endpointLabel(name)),
           subtitle: compact && owner.shortcuts[name] == null
               ? null
@@ -808,7 +858,11 @@ class _ShortcutSettings extends StatelessWidget {
                       icon: const Icon(Icons.edit_outlined),
                       onPressed: () async {
                         final point = owner.shortcuts[name]!;
-                        final label = await _editPlaceName(context, point);
+                        final label = await _editPlaceName(
+                          context,
+                          point,
+                          other: owner.shortcuts[name == '住家' ? '公司' : '住家'],
+                        );
                         if (context.mounted && label != null) {
                           owner.shortcut(name, {...point, 'label': label});
                         }

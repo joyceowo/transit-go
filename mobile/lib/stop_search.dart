@@ -1,5 +1,15 @@
 part of 'main.dart';
 
+Future<Json?> _showStopSearch(BuildContext context, Query query) =>
+    showModalBottomSheet<Json>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      clipBehavior: Clip.antiAlias,
+      builder: (_) =>
+          FractionallySizedBox(heightFactor: .8, child: _StopSearch(query)),
+    );
+
 class _StopSearch extends StatefulWidget {
   const _StopSearch(this.query);
   final Query query;
@@ -67,12 +77,22 @@ class _StopSearchState extends State<_StopSearch> {
   Widget build(BuildContext context) {
     final rows = (data?['rows'] as List? ?? []).cast<Json>();
     return Scaffold(
-      appBar: AppBar(title: const Text('跨路線找站牌')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        title: const Text('搜尋站點'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('關閉', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
+            Container(
+              color: Theme.of(context).appBarTheme.backgroundColor,
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
               child: TextField(
                 controller: input,
                 autofocus: true,
@@ -88,6 +108,10 @@ class _StopSearchState extends State<_StopSearch> {
                   ),
                 ),
               ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: _SectionBand('公車 · 雙北站牌'),
             ),
             if (loading) const LinearProgressIndicator(),
             Expanded(

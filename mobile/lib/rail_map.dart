@@ -190,7 +190,15 @@ class _NetworkMapState extends State<_NetworkMap> {
                   icon: const Icon(Icons.swap_horiz),
                 ),
               Expanded(
-                child: OutlinedButton(
+                child: FilledButton.tonal(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: !start && both
+                        ? Theme.of(context).colorScheme.primary
+                        : null,
+                    foregroundColor: !start && both
+                        ? Theme.of(context).colorScheme.onPrimary
+                        : null,
+                  ),
                   onPressed: () => search(start),
                   child: Text(
                     (start ? a : b) ?? (start ? '選擇起點' : '選擇終點'),
@@ -201,25 +209,34 @@ class _NetworkMapState extends State<_NetworkMap> {
             ],
           ],
         ),
-        if (a != null || b != null)
-          TextButton(
-            onPressed: () => setState(() {
-              from = null;
-              to = null;
-            }),
-            child: const Text('清除起訖'),
-          ),
         if (both)
           ListTile(
-            contentPadding: EdgeInsets.zero,
+            dense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+            tileColor: Theme.of(context).colorScheme.surface,
             title: Text(
               legs.isEmpty
                   ? '查無站序'
                   : '${legs.fold<int>(0, (sum, l) => sum + l.stops.length - 1)} 站 · ${legs.length - 1} 次轉乘 · ${fare == null ? '票價待查' : '全票 \$$fare'}',
             ),
             subtitle: const Text('查看沿途站點、班次與轉乘'),
-            trailing: const Icon(Icons.arrow_forward),
+            trailing: TextButton(
+              onPressed: () => setState(() {
+                from = null;
+                to = null;
+              }),
+              child: const Text('清除起訖'),
+            ),
+
             onTap: details,
+          )
+        else if (a != null || b != null)
+          TextButton(
+            onPressed: () => setState(() {
+              from = null;
+              to = null;
+            }),
+            child: const Text('清除起訖'),
           ),
       ],
     );
@@ -567,64 +584,73 @@ class _NetworkMapState extends State<_NetworkMap> {
           borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * .28,
+              maxHeight:
+                  MediaQuery.sizeOf(context).height *
+                  (widget.fareMode ? 0.43 : 0.28),
             ),
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               child: selected != null
                   ? stationCard(selected!)
-                  : widget.fareMode || from != null || to != null
-                  ? endpoints()
-                  : Wrap(
-                      spacing: 4,
-                      runSpacing: 2,
-                      alignment: WrapAlignment.center,
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        for (final e in _lines.entries)
-                          Material(
-                            color: filter == e.key
-                                ? scheme.primaryContainer
-                                : scheme.surface,
-                            borderRadius: BorderRadius.circular(12),
-                            child: InkWell(
-                              onTap: () => line(e.key),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 6,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 11,
-                                      backgroundColor: e.value.$2,
-                                      child: Text(
-                                        e.key,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          color:
-                                              e.value.$2.computeLuminance() >
-                                                  .31
-                                              ? Colors.black
-                                              : Colors.white,
-                                        ),
+                        if (widget.fareMode || from == null && to == null)
+                          Wrap(
+                            spacing: 4,
+                            runSpacing: 2,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              for (final e in _lines.entries)
+                                Material(
+                                  color: filter == e.key
+                                      ? scheme.primaryContainer
+                                      : scheme.surface,
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: InkWell(
+                                    onTap: () => line(e.key),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 6,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          CircleAvatar(
+                                            radius: 11,
+                                            backgroundColor: e.value.$2,
+                                            child: Text(
+                                              e.key,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                                color:
+                                                    e.value.$2
+                                                            .computeLuminance() >
+                                                        .31
+                                                    ? Colors.black
+                                                    : Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            e.value.$1,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      e.value.$1,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ],
+                                  ),
                                 ),
-                              ),
-                            ),
+                            ],
                           ),
+                        if (widget.fareMode || from != null || to != null)
+                          endpoints(),
                       ],
                     ),
             ),

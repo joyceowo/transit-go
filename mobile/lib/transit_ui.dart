@@ -405,9 +405,8 @@ Future<int?> _chooseOption(
   context: context,
   useSafeArea: true,
   showDragHandle: true,
-  builder: (ctx) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+  builder: (ctx) => ListView(
+    shrinkWrap: true,
     children: [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
@@ -488,9 +487,18 @@ Future<bool> _permissionGuide(
                         ),
                       ),
                     ),
+                  if (!location) const _SectionBand('接力提醒項目'),
                   Card(
                     child: Column(
                       children: [
+                        if (!location) ...[
+                          const ListTile(
+                            leading: _ModeIcon(Icons.alarm),
+                            title: Text('出門提醒'),
+                            subtitle: Text('在釘選行程設定出門時間與重複日。'),
+                          ),
+                          const Divider(height: 1),
+                        ],
                         ListTile(
                           leading: _ModeIcon(
                             location
@@ -509,11 +517,11 @@ Future<bool> _permissionGuide(
                           leading: _ModeIcon(
                             location ? Icons.search : Icons.directions_transit,
                           ),
-                          title: Text(location ? '手動搜尋地點' : '畫面內提醒'),
+                          title: Text(location ? '手動搜尋地點' : '接不上時通知'),
                           subtitle: Text(
                             location
                                 ? '也可以輸入地址、選擇車站或在地圖上選點。'
-                                : '略過通知授權，仍可在乘車頁查看進度。',
+                                : '依轉乘評估與行程設定通知，略過授權仍可查看進度。',
                           ),
                         ),
                       ],

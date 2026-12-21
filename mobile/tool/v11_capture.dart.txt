@@ -311,8 +311,8 @@ Future<void> show(int n) async {
       return;
     }
     if (k == 22) {
-      await tab(4);
-      await expand('返程');
+      await expand('回家');
+      await settle();
       return;
     }
     owner.journeySort =
@@ -518,6 +518,7 @@ Future<void> show(int n) async {
         );
       return;
     }
+    if (k == 81) await expand('票價');
     final map = state<_NetworkMapState>();
     if (k >= 70 && k <= 72) {
       final code = const {70: 'V01', 71: 'A1', 72: 'K09'}[k]!;
@@ -625,7 +626,8 @@ Future<void> show(int n) async {
     return;
   }
   if (k == 76 || k == 77) {
-    push(_StopSearch(query));
+    await tab(1);
+    _showStopSearch(ctx, query);
     await settle();
     {
       final ss = state<_StopSearchState>();
@@ -654,7 +656,7 @@ Future<void> show(int n) async {
     }
     if (k == 84) {
       await settle();
-      _chooseTime(ctx, 540);
+      _chooseTime(ctx, 540, arrival: true);
     }
     if (k == 101) {
       await settle();
@@ -681,7 +683,7 @@ Future<void> show(int n) async {
     return;
   }
   if (k == 85) {
-    _editPlaceName(ctx, owner.destination);
+    _editPlaceName(ctx, owner.destination, other: owner.origin);
     return;
   }
   if (k == 86 || k == 87) {
@@ -1086,6 +1088,8 @@ Future<void> checkFlow(int id) async {
       check(owner.speed == 2, 'speed');
       await back();
       await tap('離線資料管理');
+      check(has('已下載班表'), 'offline');
+      await tap('關閉');
       await tap('規劃');
       await tap('搜尋路線');
       check(

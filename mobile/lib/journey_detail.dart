@@ -540,7 +540,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          title,
+          widget.owner.saved.contains(key) ? '行程詳情' : title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
@@ -563,13 +563,18 @@ class _JourneyDetailState extends State<_JourneyDetail> {
         onPressed: share,
         icon: const Icon(Icons.list_alt),
       ),
-      IconButton(
-        tooltip: '釘選到首頁',
-        onPressed: pin,
-        icon: Icon(
-          widget.owner.saved.contains(key) ? Icons.star : Icons.star_border,
+      if (widget.owner.saved.contains(key))
+        TextButton.icon(
+          onPressed: pin,
+          icon: const Icon(Icons.star, color: Colors.white, size: 17),
+          label: const Text('已收藏', style: TextStyle(color: Colors.white)),
+        )
+      else
+        IconButton(
+          tooltip: '釘選到首頁',
+          onPressed: pin,
+          icon: const Icon(Icons.star_border),
         ),
-      ),
       IconButton(
         tooltip: '分享抵達時間',
         onPressed: plan.end == null || stale || plan.issue >= 0
@@ -857,6 +862,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
         : <String>[];
     final canMap = plan.legs.any((l) => _points(l).where(_located).length >= 2);
     final price = row['price'];
+    final savedDirect = direct && widget.owner.saved.contains(key);
     final detail = [
       if (direct && walk != null) '全程一班車，步行共 $walk m',
       if (deadline != null && plan.end != null)
@@ -876,7 +882,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
         child: Column(
           children: [
             if (busy) const LinearProgressIndicator(),
-            if (canMap)
+            if (canMap && !savedDirect)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
                 child: SizedBox(
@@ -901,7 +907,54 @@ class _JourneyDetailState extends State<_JourneyDetail> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (row['liveBoard'] == true)
+                          if (savedDirect && row['liveBoard'] != true)
+                            Card(
+                              margin: const EdgeInsets.all(12),
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      plan.rides.map(_service).join(' → '),
+                                      style: TextStyle(
+                                        color: colors.primary,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 14,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Text(
+                                          '${_hm(plan.start)} → ${plan.arrival}',
+                                          style: const TextStyle(
+                                            fontSize: 23,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                        Text(
+                                          "${row['totalDurationMinutes'] ?? '—'} 分鐘",
+                                        ),
+                                      ],
+                                    ),
+                                    Text(
+                                      [
+                                        if (walk != null) '步行 $walk m',
+                                        if (price != null) 'NT\$ $price',
+                                        if (row['fare']?['tpassIncluded'] ==
+                                            true)
+                                          'TPASS',
+                                      ].join(' · '),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else if (row['liveBoard'] == true)
                             Padding(
                               padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
                               child: _LiveBusCard(
@@ -1045,7 +1098,19 @@ class _JourneyDetailState extends State<_JourneyDetail> {
                             _InfoStrip(
                               '候車 · ${_hm(_time(wait['depart']))} – ${_hm(_time(wait['arrive']))}',
                             ),
-                          const _SectionBand('行程詳情'),
+                          if (savedDirect && canMap)
+                            OutlinedButton.icon(
+                              onPressed: () => _openRouteGuide(
+                                context,
+                                plan.legs,
+                                widget.demo,
+                              ),
+                              icon: const Icon(Icons.map_outlined),
+                              label: const Text('路線總覽'),
+                            ),
+                          _SectionBand(
+                            widget.owner.saved.contains(key) ? '行程操作' : '行程詳情',
+                          ),
                           _TripTools(
                             legs: plan.legs,
                             demo: widget.demo,

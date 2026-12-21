@@ -1491,344 +1491,393 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
           : rideActions(atEnd, after.firstOrNull),
       body: SafeArea(
         bottom: done,
-        child: ListView(
-          key: ValueKey((part, onboard, walking, done)),
-          padding: const EdgeInsets.all(14),
+        child: Column(
           children: [
-            if (!done && rides.length > 1)
-              _LegProgress(
-                rides.length,
-                missedConnection && onboard ? part + 1 : part,
-                missedConnection,
-              ),
-            if (transferError != null &&
-                widget.demo &&
-                !done &&
-                alternatives.isEmpty)
-              _InfoStrip(transferError!),
             if (onboard && !done && warned && !atEnd && dismissedAt != part)
-              Card(
-                color: _TransitStatus.tight.background(theme.brightness),
-                child: ListTile(
-                  leading: const Icon(Icons.notifications_active),
-                  title: Text(title),
-                  subtitle: Text(message),
-                  trailing: IconButton(
-                    tooltip: '收起提醒',
-                    onPressed: () => setState(() => dismissedAt = part),
-                    icon: const Icon(Icons.close),
-                  ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * .28,
                 ),
-              ),
-            if (widget.restored != null && !done)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _InfoStrip(
-                  onboard ? '已復原上次行程，請核對車上廣播與站名。' : '已復原上次行程 · 請核對目前站點',
-                  icon: Icons.refresh,
-                  highlight: true,
-                ),
-              ),
-            if (widget.demo && !done)
-              _InfoStrip(
-                onboard && !atEnd ? '示範行程 · 可按下一站體驗提醒' : '示範行程 · 不可用於搭乘',
-              ),
-            if (done) ...[
-              if ((lateness ?? 0) > 0) ...[
-                _StatePanel(
-                  icon: Icons.schedule,
-                  title: '已抵達目的地',
-                  detail: after.isEmpty
-                      ? target
-                      : _name(_points(after.last).last, '終點'),
-                  status: _TransitStatus.tight,
-                ),
-                _InfoStrip(
-                  "${_hm(completedAt)} 抵達 · 比目標晚 $lateness 分鐘",
-                  icon: Icons.flag,
-                ),
-                const SizedBox(height: 16),
-                metrics,
-              ] else
-                _StationHeader(
-                  arrived: true,
-                  below: metrics,
-                  time: completedAt == null
-                      ? null
-                      : taipei(completedAt!.toIso8601String()),
-                  title: after.isEmpty
-                      ? target
-                      : _name(_points(after.last).last, '終點'),
-                  detail: lateness == null
-                      ? '行程完成'
-                      : lateness == 0
-                      ? '準時抵達'
-                      : '比目標早 ${-lateness} 分鐘',
-                ),
-              for (final l in rides)
-                Card(
-                  child: ListTile(
-                    leading: _ModeIcon(
-                      l['mode'] == 'BUS' ? Icons.directions_bus : Icons.train,
-                      rail: l['mode'] != 'BUS',
-                    ),
-                    title: Text(l['name']),
-                    subtitle: Text(
-                      "${_name(_points(l).first, '上車站')} → ${_name(_points(l).last, '下車站')}",
+                child: SingleChildScrollView(
+                  child: Card(
+                    margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    elevation: 4,
+                    color: theme.brightness == Brightness.dark
+                        ? _TransitStatus.tight.background(theme.brightness)
+                        : theme.colorScheme.surface,
+                    child: ListTile(
+                      leading: const _ModeIcon(Icons.notifications_active),
+                      title: Text(title),
+                      subtitle: Text(message),
+
+                      trailing: IconButton(
+                        tooltip: '收起提醒',
+                        onPressed: () => setState(() => dismissedAt = part),
+                        icon: const Icon(Icons.close),
+                      ),
                     ),
                   ),
                 ),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () {
-                  context.findAncestorStateOfType<_GreenWayState>()!.selectTab(
-                    4,
-                  );
-                  Navigator.popUntil(context, (r) => r.isFirst);
-                },
-                child: const Text('返回首頁'),
               ),
-              if (widget.tripKey case final key?)
-                OutlinedButton.icon(
-                  onPressed: () {
-                    final owner = context
-                        .findAncestorStateOfType<_GreenWayState>()!;
-                    final pair = readPair(key);
-                    owner.stopRevision++;
-                    owner.route(pair.last, pair.first);
-                    owner.selectTab(0);
-                    Navigator.popUntil(context, (r) => r.isFirst);
-                  },
-                  icon: const Icon(Icons.swap_vert),
-                  label: const Text('規劃返程'),
-                ),
-            ] else if (walking) ...[
-              if (after.isNotEmpty &&
-                  after.expand(_points).where(_located).length >= 2)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: SizedBox(
-                      height: MediaQuery.sizeOf(context).height * .32,
-                      child: _OfflineDiagram(after.toList()),
+            Expanded(
+              child: ListView(
+                key: ValueKey((part, onboard, walking, done)),
+                padding: const EdgeInsets.all(14),
+                children: [
+                  if (!done && rides.length > 1)
+                    _LegProgress(
+                      rides.length,
+                      missedConnection && onboard ? part + 1 : part,
+                      missedConnection,
                     ),
-                  ),
-                ),
-              _CaptainPanel(
-                after.isEmpty ? '已在 $target 下車' : '已下車，最後走一小段',
-                "${leg['name']} · $target",
-                [
-                  if (after.isNotEmpty) ...[
-                    _StationStep(
-                      target,
-                      first: true,
-                      icon: Icons.directions_walk,
+                  if (transferError != null &&
+                      widget.demo &&
+                      !done &&
+                      alternatives.isEmpty)
+                    _InfoStrip(transferError!),
+                  if (widget.restored != null && !done)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _InfoStrip(
+                        onboard ? '已復原上次行程，請核對車上廣播與站名。' : '已復原上次行程 · 請核對目前站點',
+                        icon: Icons.refresh,
+                        highlight: true,
+                      ),
                     ),
-                    _StationStep(
-                      _name(_points(after.last).last, '目的地'),
-                      icon: Icons.flag,
-                      last: true,
+                  if (widget.demo && !done)
+                    _InfoStrip(
+                      onboard && !atEnd ? '示範行程 · 可按下一站體驗提醒' : '示範行程 · 不可用於搭乘',
                     ),
-                    if (after.length == 1)
-                      Wrap(
-                        alignment: WrapAlignment.spaceEvenly,
-                        children: [
-                          if (after.first['meters'] case final num meters)
-                            Text(
-                              '步行約 $meters m',
-                              style: theme.textTheme.titleMedium,
-                            ),
-                          if (after.first['minutes'] case final num minutes)
-                            Text(
-                              '預估 $minutes 分',
-                              style: theme.textTheme.titleMedium,
-                            ),
+                  if (done) ...[
+                    if ((lateness ?? 0) > 0) ...[
+                      _StatePanel(
+                        icon: Icons.schedule,
+                        title: '已抵達目的地',
+                        detail: after.isEmpty
+                            ? target
+                            : _name(_points(after.last).last, '終點'),
+                        status: _TransitStatus.tight,
+                      ),
+                      _InfoStrip(
+                        "${_hm(completedAt)} 抵達 · 比目標晚 $lateness 分鐘",
+                        icon: Icons.flag,
+                      ),
+                      const SizedBox(height: 16),
+                      metrics,
+                    ] else
+                      _StationHeader(
+                        arrived: true,
+                        below: metrics,
+                        time: completedAt == null
+                            ? null
+                            : taipei(completedAt!.toIso8601String()),
+                        title: after.isEmpty
+                            ? target
+                            : _name(_points(after.last).last, '終點'),
+                        detail: lateness == null
+                            ? '行程完成'
+                            : lateness == 0
+                            ? '準時抵達'
+                            : '比目標早 ${-lateness} 分鐘',
+                      ),
+                    for (final l in rides)
+                      Card(
+                        child: ListTile(
+                          leading: _ModeIcon(
+                            l['mode'] == 'BUS'
+                                ? Icons.directions_bus
+                                : Icons.train,
+                            rail: l['mode'] != 'BUS',
+                          ),
+                          title: Text(l['name']),
+                          subtitle: Text(
+                            "${_name(_points(l).first, '上車站')} → ${_name(_points(l).last, '下車站')}",
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: () {
+                        context
+                            .findAncestorStateOfType<_GreenWayState>()!
+                            .selectTab(4);
+                        Navigator.popUntil(context, (r) => r.isFirst);
+                      },
+                      child: const Text('返回首頁'),
+                    ),
+                    if (widget.tripKey case final key?)
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          final owner = context
+                              .findAncestorStateOfType<_GreenWayState>()!;
+                          final pair = readPair(key);
+                          owner.stopRevision++;
+                          owner.route(pair.last, pair.first);
+                          owner.selectTab(0);
+                          Navigator.popUntil(context, (r) => r.isFirst);
+                        },
+                        icon: const Icon(Icons.swap_vert),
+                        label: const Text('規劃返程'),
+                      ),
+                  ] else if (walking) ...[
+                    if (after.isNotEmpty &&
+                        after.expand(_points).where(_located).length >= 2)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: SizedBox(
+                            height: MediaQuery.sizeOf(context).height * .32,
+                            child: _OfflineDiagram(after.toList()),
+                          ),
+                        ),
+                      ),
+                    _CaptainPanel(
+                      after.isEmpty ? '已在 $target 下車' : '已下車，最後走一小段',
+                      "${leg['name']} · $target",
+                      [
+                        if (after.isNotEmpty) ...[
+                          _StationStep(
+                            target,
+                            first: true,
+                            icon: Icons.directions_walk,
+                          ),
+                          _StationStep(
+                            _name(_points(after.last).last, '目的地'),
+                            icon: Icons.flag,
+                            last: true,
+                          ),
+                          if (after.length == 1)
+                            Wrap(
+                              alignment: WrapAlignment.spaceEvenly,
+                              children: [
+                                if (after.first['meters'] case final num meters)
+                                  Text(
+                                    '步行約 $meters m',
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                if (after.first['minutes']
+                                    case final num minutes)
+                                  Text(
+                                    '預估 $minutes 分',
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                              ],
+                            )
+                          else
+                            for (final l in after) walkTile(l),
+                          if (after.any((l) => l['straight'] == true))
+                            const Text('距離以直線估算，請依現場行人穿越道通行。'),
                         ],
+                      ],
+                    ),
+                  ] else ...[
+                    if (onboard &&
+                        warned &&
+                        stops.length - index == 2 &&
+                        !atEnd &&
+                        dismissedAt != part &&
+                        remains != null &&
+                        remains > 1)
+                      Card(
+                        child: ListTile(
+                          leading: _TransportBadge(
+                            leg['mode'] == 'BUS'
+                                ? 0
+                                : leg['mode'] == 'TRA'
+                                ? 2
+                                : 1,
+                          ),
+                          title: Text(leg['name']),
+                          subtitle: Text('下一站下車 · $target'),
+                          trailing: Text(
+                            '預估剩 $remains 分',
+                            style: TextStyle(
+                              color: theme.colorScheme.primary,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
                       )
+                    else if (onboard)
+                      rideOverview(remains, atEnd)
                     else
-                      for (final l in after) walkTile(l),
-                    if (after.any((l) => l['straight'] == true))
-                      const Text('距離以直線估算，請依現場行人穿越道通行。'),
+                      _JourneyPanel([
+                        Text(
+                          "第 ${part + 1} / ${rides.length} 段 · ${leg['name']}",
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        Text("${_name(stops.first, '上車站')} → $target"),
+                      ]),
+                    if (onboard && stopReminder && !notifications)
+                      const _InfoStrip(
+                        '未啟用系統通知 · 請保留此頁查看提醒',
+                        icon: Icons.notifications_off_outlined,
+                        status: _TransitStatus.tight,
+                      ),
+                    if (connection case final next?)
+                      _JourneyPanel(transferWidgets(next)),
+                    if (firstBuffer != null)
+                      _InfoStrip(
+                        firstBuffer < 60
+                            ? '表定轉乘緩衝不足'
+                            : firstBuffer < 120
+                            ? '下一段需快步 · 表定緩衝 ${firstBuffer ~/ 60} 分'
+                            : '下一段接得上 · 表定緩衝 ${firstBuffer ~/ 60} 分',
+                        icon: firstBuffer < 120
+                            ? Icons.warning_amber
+                            : Icons.check_circle_outline,
+                        status: firstBuffer < 60
+                            ? _TransitStatus.missed
+                            : firstBuffer < 120
+                            ? _TransitStatus.tight
+                            : _TransitStatus.ready,
+                      ),
+                    if (!onboard) ...[
+                      if (!missedWhileWaiting)
+                        _RideClockCard(
+                          part == 0 ? '表定發車倒數' : '下一段表定發車倒數',
+                          boardingMinutes,
+                          departure == null
+                              ? '請以站牌或月臺資訊為準'
+                              : "${taipei(departure.toIso8601String())} · ${_name(stops.first, '上車站')}",
+                        ),
+                      for (final l in before) walkTile(l),
+                      if (!missedWhileWaiting && rides.length > 1)
+                        _JourneyPanel([
+                          for (final (j, ride) in rides.indexed)
+                            if (j >= part)
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: CircleAvatar(
+                                  radius: 14,
+                                  child: Text('${j + 1}'),
+                                ),
+                                title: Text(ride['name']),
+                                subtitle: Text(ride['from'] ?? ''),
+                                trailing: Text(_hm(_time(ride['depart']))),
+                              ),
+                        ]),
+                      if (part > 0)
+                        Text("請前往 ${_name(stops.first, '轉乘站')}，確認上車後開始下一段。"),
+                      if (canWatch)
+                        SwitchListTile(
+                          value: watch,
+                          onChanged: starting
+                              ? null
+                              : (value) => setState(() => watch = value),
+                          title: const Text('背景轉乘提醒'),
+                          subtitle: const Text(
+                            '上車後以常駐通知追蹤。預計下車前 10 分鐘起，傳送轉乘站與班次至伺服器核對。下車後停止。',
+                          ),
+                        ),
+                      if (leg['mode'] == 'BUS' && !widget.demo)
+                        SwitchListTile(
+                          value: gps,
+                          onChanged: (v) => setState(() => gps = v),
+                          title: const Text('公車 GPS 輔助'),
+                          subtitle: Text(
+                            Platform.isAndroid
+                                ? '允許通知後，切到其他 APP 仍會以常駐通知比對站點。退出乘車頁即停止，不儲存軌跡。'
+                                : '僅前景比對附近站點，不儲存軌跡。',
+                          ),
+                        ),
+                      const Text('上車後會要求通知權限並暫存行程。返回可暫離，從首頁乘車圖示繼續。請留意車內廣播。'),
+                      if (Platform.isAndroid && times.isNotEmpty && !exact)
+                        TextButton(
+                          onPressed: () => call('exactSettings'),
+                          child: const Text('設定精確提醒（選用）'),
+                        ),
+                    ] else ...[
+                      stationPanel(),
+                      if (Platform.isAndroid &&
+                          notifications &&
+                          stopReminder &&
+                          !warned &&
+                          !exact &&
+                          times.isNotEmpty)
+                        TextButton(
+                          onPressed: () => call('exactSettings'),
+                          child: const Text('省電時可能延遲，設定精確提醒（選用）'),
+                        ),
+                      if (canWatch && watch && !monitoring)
+                        const _InfoStrip('背景轉乘追蹤未啟動，請在乘車頁確認轉乘。'),
+                      if (gpsNote.isNotEmpty) _InfoStrip(gpsNote),
+                      _JourneyPanel([
+                        InkWell(
+                          onTap: () =>
+                              setState(() => showEstimate = !showEstimate),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    stopReminder && notifications
+                                        ? Icons.notifications_none
+                                        : Icons.notifications_off_outlined,
+                                    color: theme.colorScheme.primary,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      !stopReminder
+                                          ? '此行程已關閉前一站提醒'
+                                          : !notifications
+                                          ? '僅在此頁顯示提醒'
+                                          : '下車提醒已開啟',
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    '推估方式',
+                                    style: TextStyle(
+                                      color: theme.colorScheme.primary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  Icon(
+                                    showEstimate
+                                        ? Icons.expand_less
+                                        : Icons.expand_more,
+                                    size: 17,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                !stopReminder || !notifications
+                                    ? '請留意車上廣播。'
+                                    : times.isEmpty
+                                    ? 'GPS 或手動進站時提醒，無背景時刻。'
+                                    : exact
+                                    ? '已排程精確提醒，請留意車上廣播。'
+                                    : '背景通知可能延遲，請留意車上廣播。',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              if (showEstimate)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: Text(
+                                    times.isEmpty
+                                        ? '沒有可靠到站時間，請按下一站校正。'
+                                        : '依上車時間和站間時刻推算，缺少時刻時平均分配。請以車上廣播為準。',
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ]),
+                    ],
                   ],
                 ],
               ),
-            ] else ...[
-              if (onboard)
-                rideOverview(remains, atEnd)
-              else
-                _JourneyPanel([
-                  Text(
-                    "第 ${part + 1} / ${rides.length} 段 · ${leg['name']}",
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  Text("${_name(stops.first, '上車站')} → $target"),
-                ]),
-              if (onboard && stopReminder && !notifications)
-                const _InfoStrip(
-                  '未啟用系統通知 · 請保留此頁查看提醒',
-                  icon: Icons.notifications_off_outlined,
-                  status: _TransitStatus.tight,
-                ),
-              if (connection case final next?)
-                _JourneyPanel(transferWidgets(next)),
-              if (firstBuffer != null)
-                _InfoStrip(
-                  firstBuffer < 60
-                      ? '表定轉乘緩衝不足'
-                      : firstBuffer < 120
-                      ? '下一段需快步 · 表定緩衝 ${firstBuffer ~/ 60} 分'
-                      : '下一段接得上 · 表定緩衝 ${firstBuffer ~/ 60} 分',
-                  icon: firstBuffer < 120
-                      ? Icons.warning_amber
-                      : Icons.check_circle_outline,
-                  status: firstBuffer < 60
-                      ? _TransitStatus.missed
-                      : firstBuffer < 120
-                      ? _TransitStatus.tight
-                      : _TransitStatus.ready,
-                ),
-              if (!onboard) ...[
-                if (!missedWhileWaiting)
-                  _RideClockCard(
-                    part == 0 ? '表定發車倒數' : '下一段表定發車倒數',
-                    boardingMinutes,
-                    departure == null
-                        ? '請以站牌或月臺資訊為準'
-                        : "${taipei(departure.toIso8601String())} · ${_name(stops.first, '上車站')}",
-                  ),
-                for (final l in before) walkTile(l),
-                if (!missedWhileWaiting && rides.length > 1)
-                  _JourneyPanel([
-                    for (final (j, ride) in rides.indexed)
-                      if (j >= part)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: CircleAvatar(
-                            radius: 14,
-                            child: Text('${j + 1}'),
-                          ),
-                          title: Text(ride['name']),
-                          subtitle: Text(ride['from'] ?? ''),
-                          trailing: Text(_hm(_time(ride['depart']))),
-                        ),
-                  ]),
-                if (part > 0)
-                  Text("請前往 ${_name(stops.first, '轉乘站')}，確認上車後開始下一段。"),
-                if (canWatch)
-                  SwitchListTile(
-                    value: watch,
-                    onChanged: starting
-                        ? null
-                        : (value) => setState(() => watch = value),
-                    title: const Text('背景轉乘提醒'),
-                    subtitle: const Text(
-                      '上車後以常駐通知追蹤。預計下車前 10 分鐘起，傳送轉乘站與班次至伺服器核對。下車後停止。',
-                    ),
-                  ),
-                if (leg['mode'] == 'BUS' && !widget.demo)
-                  SwitchListTile(
-                    value: gps,
-                    onChanged: (v) => setState(() => gps = v),
-                    title: const Text('公車 GPS 輔助'),
-                    subtitle: Text(
-                      Platform.isAndroid
-                          ? '允許通知後，切到其他 APP 仍會以常駐通知比對站點。退出乘車頁即停止，不儲存軌跡。'
-                          : '僅前景比對附近站點，不儲存軌跡。',
-                    ),
-                  ),
-                const Text('上車後會要求通知權限並暫存行程。返回可暫離，從首頁乘車圖示繼續。請留意車內廣播。'),
-                if (Platform.isAndroid && times.isNotEmpty && !exact)
-                  TextButton(
-                    onPressed: () => call('exactSettings'),
-                    child: const Text('設定精確提醒（選用）'),
-                  ),
-              ] else ...[
-                stationPanel(),
-                if (Platform.isAndroid &&
-                    notifications &&
-                    stopReminder &&
-                    !warned &&
-                    !exact &&
-                    times.isNotEmpty)
-                  TextButton(
-                    onPressed: () => call('exactSettings'),
-                    child: const Text('省電時可能延遲，設定精確提醒（選用）'),
-                  ),
-                if (canWatch && watch && !monitoring)
-                  const _InfoStrip('背景轉乘追蹤未啟動，請在乘車頁確認轉乘。'),
-                if (gpsNote.isNotEmpty) _InfoStrip(gpsNote),
-                _JourneyPanel([
-                  InkWell(
-                    onTap: () => setState(() => showEstimate = !showEstimate),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              stopReminder && notifications
-                                  ? Icons.notifications_none
-                                  : Icons.notifications_off_outlined,
-                              color: theme.colorScheme.primary,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                !stopReminder
-                                    ? '此行程已關閉前一站提醒'
-                                    : !notifications
-                                    ? '僅在此頁顯示提醒'
-                                    : '下車提醒已開啟',
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '推估方式',
-                              style: TextStyle(
-                                color: theme.colorScheme.primary,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Icon(
-                              showEstimate
-                                  ? Icons.expand_less
-                                  : Icons.expand_more,
-                              size: 17,
-                              color: theme.colorScheme.primary,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          !stopReminder || !notifications
-                              ? '請留意車上廣播。'
-                              : times.isEmpty
-                              ? 'GPS 或手動進站時提醒，無背景時刻。'
-                              : exact
-                              ? '已排程精確提醒，請留意車上廣播。'
-                              : '背景通知可能延遲，請留意車上廣播。',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        if (showEstimate)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 10),
-                            child: Text(
-                              times.isEmpty
-                                  ? '沒有可靠到站時間，請按下一站校正。'
-                                  : '依上車時間和站間時刻推算，缺少時刻時平均分配。請以車上廣播為準。',
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ]),
-              ],
-            ],
+            ),
           ],
         ),
       ),

@@ -49,6 +49,7 @@ void main() {
     );
     await tap(t, find.text('離線資料管理'));
     expect(find.text('已下載班表'), findsOneWidget);
+    await tap(t, find.text('關閉'));
     await tap(t, find.text('偏好設定'));
     await tap(t, find.text('步行速度'));
     await tap(t, find.text('快速 90'));

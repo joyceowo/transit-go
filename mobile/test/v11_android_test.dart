@@ -4,6 +4,47 @@ import 'package:greenway/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('偏好設定保存緩衝、無障礙與新行程通知，快訊與收藏可互換', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await t.pumpWidget(GreenWay(prefs: prefs, previewFirst: true));
+    await t.pumpAndSettle();
+    Future<void> tap(String name) async {
+      final f = find.text(name).last;
+      await t.ensureVisible(f);
+      await t.pumpAndSettle();
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    await tap('我的');
+    await t.scrollUntilVisible(
+      find.text('偏好設定'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tap('偏好設定');
+    await tap('轉乘緩衝');
+    await tap('4 分');
+    expect(prefs.getInt('relayReserve'), 4);
+    await tap('無障礙動線優先');
+    await tap('前一站提醒');
+    await tap('接不上時立即通知');
+    expect(prefs.getBool('preferLifts'), true);
+    expect(prefs.getBool('defaultStopReminder'), false);
+    expect(prefs.getBool('defaultMissedReminder'), true);
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    await tap('我的收藏');
+    await tap('營運快訊');
+    await tap('停駛');
+    expect(find.text('停駛 · 颱風日'), findsOneWidget);
+    expect(find.text('即時資料中斷'), findsNothing);
+    await tap('我的收藏');
+    expect(find.text('還沒有收藏行程'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('離線末班車不提供外部公車連結', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(home: CommuteTools(section: CommuteSection.schedule)),

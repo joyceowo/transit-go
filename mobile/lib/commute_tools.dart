@@ -2,35 +2,64 @@ part of 'main.dart';
 
 String _clockText(int m) =>
     '${(m ~/ 60).toString().padLeft(2, "0")}:${(m % 60).toString().padLeft(2, "0")}';
-Future<int?> _chooseTime(BuildContext context, int initial) {
+Future<int?> _chooseTime(
+  BuildContext context,
+  int initial, {
+  bool arrival = false,
+}) {
   var choice = initial;
   return showModalBottomSheet<int>(
     context: context,
     useSafeArea: true,
-    showDragHandle: true,
+    isScrollControlled: true,
+    clipBehavior: Clip.antiAlias,
     builder: (ctx) => SafeArea(
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                TextButton(
+            ColoredBox(
+              color: Theme.of(ctx).appBarTheme.backgroundColor ?? teal,
+              child: ListTile(
+                textColor: Colors.white,
+                title: Text(arrival ? '行程設定' : '選擇時間'),
+                subtitle: arrival ? const Text('設定目標抵達時間') : null,
+                trailing: TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('取消'),
+                  child: const Text(
+                    '取消',
+                    style: TextStyle(color: Colors.white),
+                  ),
                 ),
-                const Text('選擇時間'),
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, choice),
-                  child: const Text('儲存'),
-                ),
-              ],
+              ),
             ),
+            if (arrival)
+              const Padding(
+                padding: EdgeInsets.all(14),
+                child: _SectionBand('目標抵達時間'),
+              ),
             CupertinoTimerPicker(
               mode: CupertinoTimerPickerMode.hm,
               initialTimerDuration: Duration(minutes: initial),
               onTimerDurationChanged: (d) => choice = d.inMinutes,
+            ),
+            if (arrival)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14),
+                child: _InfoStrip(
+                  '目標用於比較預計抵達時間。重複日與出門提醒可在行程詳情中釘選設定。',
+                  icon: Icons.schedule,
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(ctx, choice),
+                  child: const Text('儲存'),
+                ),
+              ),
             ),
           ],
         ),
@@ -546,6 +575,19 @@ class _CommuteToolsState extends State<CommuteTools>
     final paidValid = price > 0 && paid >= 0;
     return Scaffold(
       appBar: AppBar(title: Text(widget.section?.label ?? '行程工具')),
+      bottomNavigationBar: widget.section == CommuteSection.pass
+          ? SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: FilledButton(
+                  onPressed: (monthly ? paidValid : estimateValid)
+                      ? () => Navigator.maybePop(context)
+                      : null,
+                  child: Text(monthly ? '完成累計金額設定' : '完成試算條件設定'),
+                ),
+              ),
+            )
+          : null,
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -559,7 +601,11 @@ class _CommuteToolsState extends State<CommuteTools>
                   title: const Text('目標抵達時間'),
                   trailing: Text(work == null ? '尚未設定' : _clockText(work!)),
                   onTap: () async {
-                    final n = await _chooseTime(context, work ?? 540);
+                    final n = await _chooseTime(
+                      context,
+                      work ?? 540,
+                      arrival: true,
+                    );
                     if (n == null || !mounted) return;
                     setState(() => work = n);
                     widget.prefs?.setInt('workTime', n);
@@ -634,7 +680,10 @@ class _CommuteToolsState extends State<CommuteTools>
                   subtitle: monthly || widget.section == null
                       ? const Text('請填入同一票期可抵用的車資')
                       : null,
-                  childrenPadding: const EdgeInsets.all(16),
+                  childrenPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   children: [
                     for (int i = 0; i < 4; i++)
                       if (widget.section == null ||
@@ -648,6 +697,8 @@ class _CommuteToolsState extends State<CommuteTools>
                             LengthLimitingTextInputFormatter(6),
                           ],
                           decoration: InputDecoration(
+                            isDense: true,
+                            suffixText: i == 2 ? '天' : '元',
                             labelText: [
                               '月票價格',
                               '每日來回車資',

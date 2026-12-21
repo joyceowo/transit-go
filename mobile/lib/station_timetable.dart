@@ -295,12 +295,24 @@ class _StationTimetableState extends State<StationTimetable> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(
-        bus
-            ? '夜間公車班次'
-            : train
-            ? '臺鐵班次時刻'
-            : '月臺時刻表',
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            bus
+                ? '夜間公車班次'
+                : train
+                ? '臺鐵班次時刻'
+                : '月臺時刻表',
+          ),
+          if (widget.directories == null)
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12),
+            ),
+        ],
       ),
       actions: [
         IconButton(
@@ -392,10 +404,11 @@ class _StationTimetableState extends State<StationTimetable> {
                         onPressed: pick,
                         icon: const Icon(Icons.search),
                         label: Text('$label · $station'),
-                      )
-                    else
-                      _SectionBand(label),
-                    Text('${_ymd(day)} 營運日 · 臺灣時間 04:00 換日'),
+                      ),
+                    Text(
+                      '${_ymd(day)} 營運日 · 臺灣時間 04:00 換日',
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                    ),
                     if (bus) const Text('起站表定發車，班距結束時間不代表末班發車。'),
                     if (widget.openBoard != null)
                       OutlinedButton.icon(
@@ -405,6 +418,8 @@ class _StationTimetableState extends State<StationTimetable> {
                       ),
                     if (!bus && !train)
                       CheckboxListTile(
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
                         contentPadding: EdgeInsets.zero,
                         title: const Text('採用國定假日班表'),
                         value: holiday,
@@ -413,7 +428,22 @@ class _StationTimetableState extends State<StationTimetable> {
                           reload();
                         }),
                       ),
-                    if (groups.length > 1)
+                    if (train &&
+                        groups.length == 2 &&
+                        groups.containsAll(['南下', '北上']))
+                      SegmentedButton<String>(
+                        showSelectedIcon: false,
+                        selected: {direction ?? ''},
+                        segments: const [
+                          ButtonSegment(value: '', label: Text('全部方向')),
+                          ButtonSegment(value: '南下', label: Text('南下')),
+                          ButtonSegment(value: '北上', label: Text('北上')),
+                        ],
+                        onSelectionChanged: (v) => setState(
+                          () => direction = v.first.isEmpty ? null : v.first,
+                        ),
+                      )
+                    else if (groups.length > 1)
                       DropdownButton<String>(
                         isExpanded: true,
                         value: direction ?? '',
@@ -442,7 +472,14 @@ class _StationTimetableState extends State<StationTimetable> {
                     else if (rows.isEmpty)
                       const _InfoStrip('官方未提供本站當日發車時間，請查即時看板。')
                     else ...[
-                      if (demoSchedule) const _InfoStrip('示範班表 · 僅供操作預覽'),
+                      if (demoSchedule)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 6),
+                          child: Text(
+                            '示範班表 · 僅供操作預覽',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
                       if (offlineDates.isNotEmpty)
                         _InfoStrip(
                           '離線班表 · ${offlineDates.join("、")} · 請核對臨時異動',
@@ -459,7 +496,7 @@ class _StationTimetableState extends State<StationTimetable> {
                         ),
                       if (partial) const _InfoStrip('跨日班表未完整取得，請再更新。'),
                       if (last >= 0 && !partial)
-                        _InfoStrip(
+                        Text(
                           '表定首班 ${serviceClock(usable.first["minute"])} · ${usable.any((r) => r["end"] != null) ? "班距截止" : "末班"} ${serviceClock(last)}\n${last > now
                               ? "距表定結束 ${last - now} 分"
                               : last == now
@@ -470,11 +507,15 @@ class _StationTimetableState extends State<StationTimetable> {
                         spacing: 8,
                         children: [
                           ChoiceChip(
+                            showCheckmark: false,
+                            shape: const StadiumBorder(),
                             label: const Text('後續班次'),
                             selected: upcoming,
                             onSelected: (_) => setState(() => upcoming = true),
                           ),
                           ChoiceChip(
+                            showCheckmark: false,
+                            shape: const StadiumBorder(),
                             label: const Text('全日班表'),
                             selected: !upcoming,
                             onSelected: (_) => setState(() => upcoming = false),
@@ -501,43 +542,55 @@ class _StationTimetableState extends State<StationTimetable> {
                 final c = Theme.of(ctx).colorScheme;
                 return DecoratedBox(
                   decoration: BoxDecoration(
+                    color: c.surface,
                     border: Border(bottom: BorderSide(color: c.outlineVariant)),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsets.only(right: 8),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SizedBox(
-                          width: 76,
+                        Container(
+                          width: hour.key >= 24 ? 76 : 56,
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          color: hour.value.contains(next?['minute'])
+                              ? c.primary
+                              : c.primaryContainer,
                           child: Text(
                             "${serviceClock(hour.key * 60).split(':').first} 時",
+                            textAlign: TextAlign.center,
                             style: TextStyle(
-                              color: c.primary,
-                              fontWeight: FontWeight.w700,
+                              color: hour.value.contains(next?['minute'])
+                                  ? c.onPrimary
+                                  : c.onPrimaryContainer,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
                         Expanded(
-                          child: Wrap(
-                            spacing: 12,
-                            runSpacing: 8,
-                            children: [
-                              for (final m in hour.value)
-                                Semantics(
-                                  label: serviceClock(m),
-                                  excludeSemantics: true,
-                                  child: Text(
-                                    (m % 60).toString().padLeft(2, '0'),
-                                    style: m == next?['minute']
-                                        ? TextStyle(
-                                            color: c.primary,
-                                            fontWeight: FontWeight.bold,
-                                          )
-                                        : null,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+                            child: Wrap(
+                              spacing: 12,
+                              runSpacing: 8,
+                              children: [
+                                for (final m in hour.value)
+                                  Semantics(
+                                    label: serviceClock(m),
+                                    excludeSemantics: true,
+                                    child: Text(
+                                      (m % 60).toString().padLeft(2, '0'),
+                                      style: m == next?['minute']
+                                          ? TextStyle(
+                                              color: c.primary,
+                                              fontWeight: FontWeight.bold,
+                                            )
+                                          : null,
+                                    ),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ],
@@ -548,31 +601,61 @@ class _StationTimetableState extends State<StationTimetable> {
               final row = visible[i - 1];
               final obs = cancelled(row) ? null : observation(row);
               final platform = _platform(obs ?? row);
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  '${serviceClock(row["minute"])}${row["end"] == null ? "" : "–${serviceClock(row["until"])}"}  ${row["service"]}',
-                ),
-                subtitle: Text(
-                  [
-                    group(row),
-                    if (bus && (row['note'] ?? '').isNotEmpty)
-                      '起站 ${row["note"]}',
-                    if (train && railDirection(station, row) != null)
-                      '往 ${row["destination"]}',
-                    if (!bus)
-                      platform.isEmpty ? '月臺未提供' : platform.substring(3),
-                    if (row['minMinutes'] != null)
-                      '每 ${row["minMinutes"]}–${row["maxMinutes"] ?? row["minMinutes"]} 分',
-                    if (cancelled(row))
-                      '停駛或取消停靠'
-                    else if (obs?['estimatedDeparture'] != null)
-                      '預估 ${serviceClock(until(row))} 發車'
-                    else
-                      '表定',
-                    if (!stale && row['trainAlert']?['detail'] is String)
-                      row['trainAlert']['detail'],
-                  ].join(' · '),
+              return Container(
+                decoration: train
+                    ? BoxDecoration(
+                        color: Theme.of(ctx).colorScheme.surface,
+                        border: Border(
+                          bottom: BorderSide(
+                            color: Theme.of(ctx).colorScheme.outlineVariant,
+                          ),
+                        ),
+                      )
+                    : null,
+                child: ListTile(
+                  dense: train,
+                  contentPadding: train
+                      ? const EdgeInsets.symmetric(horizontal: 12)
+                      : EdgeInsets.zero,
+                  trailing: train
+                      ? Text(
+                          cancelled(row)
+                              ? '停駛'
+                              : obs?['estimatedDeparture'] != null
+                              ? '預估'
+                              : '表定',
+                          style: TextStyle(
+                            color: cancelled(row)
+                                ? Theme.of(ctx).colorScheme.error
+                                : Theme.of(ctx).colorScheme.primary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        )
+                      : null,
+                  title: Text(
+                    '${serviceClock(row["minute"])}${row["end"] == null ? "" : "–${serviceClock(row["until"])}"}  ${row["service"]}',
+                  ),
+                  subtitle: Text(
+                    [
+                      group(row),
+                      if (bus && (row['note'] ?? '').isNotEmpty)
+                        '起站 ${row["note"]}',
+                      if (train && railDirection(station, row) != null)
+                        '往 ${row["destination"]}',
+                      if (!bus)
+                        platform.isEmpty ? '月臺未提供' : platform.substring(3),
+                      if (row['minMinutes'] != null)
+                        '每 ${row["minMinutes"]}–${row["maxMinutes"] ?? row["minMinutes"]} 分',
+                      if (cancelled(row))
+                        '停駛或取消停靠'
+                      else if (obs?['estimatedDeparture'] != null)
+                        '預估 ${serviceClock(until(row))} 發車'
+                      else
+                        '表定',
+                      if (!stale && row['trainAlert']?['detail'] is String)
+                        row['trainAlert']['detail'],
+                    ].join(' · '),
+                  ),
                 ),
               );
             },

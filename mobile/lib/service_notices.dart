@@ -1,11 +1,46 @@
 part of 'main.dart';
 
-class _ServiceNotices extends StatelessWidget {
+class _NoticesTabs extends StatelessWidget {
+  const _NoticesTabs(this.owner, {required this.favorites});
+  final _GreenWayState owner;
+  final bool favorites;
+  @override
+  Widget build(BuildContext context) => SegmentedButton<bool>(
+    showSelectedIcon: false,
+    selected: {favorites},
+    segments: const [
+      ButtonSegment(value: false, label: Text('營運快訊')),
+      ButtonSegment(value: true, label: Text('我的收藏')),
+    ],
+    onSelectionChanged: (v) {
+      final nav = Navigator.of(context);
+      nav.pop();
+      if (v.first) {
+        _CommutePage(
+          owner: owner,
+        )._openPersonal(nav.overlay!.context, '我的收藏', favorites: true);
+      } else {
+        nav.push(
+          MaterialPageRoute(builder: (_) => _ServiceNotices(owner: owner)),
+        );
+      }
+    },
+  );
+}
+
+class _ServiceNotices extends StatefulWidget {
   const _ServiceNotices({required this.owner});
   final _GreenWayState owner;
   @override
+  State<_ServiceNotices> createState() => _ServiceNoticesState();
+}
+
+class _ServiceNoticesState extends State<_ServiceNotices> {
+  _GreenWayState get owner => widget.owner;
+  _Disruption? filter;
+  @override
   Widget build(BuildContext context) => !owner.preview
-      ? _OfficialNotices(query: owner.widget.query)
+      ? _OfficialNotices(query: owner.widget.query, owner: owner)
       : Scaffold(
           appBar: AppBar(title: const Text('營運快訊')),
           body: SafeArea(
@@ -13,8 +48,35 @@ class _ServiceNotices extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               children: [
                 ...[
-                  const _InfoStrip('以下為設計稿的情境示範，非實際營運公告。'),
-                  for (final issue in _Disruption.values)
+                  _NoticesTabs(owner, favorites: false),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final (key, name) in <(_Disruption?, String)>[
+                        (null, '所有快訊'),
+                        (_Disruption.missed, '轉乘'),
+                        (_Disruption.offline, '資料'),
+                        (_Disruption.storm, '停駛'),
+                      ])
+                        ChoiceChip(
+                          shape: const StadiumBorder(),
+                          showCheckmark: false,
+                          label: Text(name),
+                          selected: filter == key,
+                          onSelected: (_) => setState(() => filter = key),
+                        ),
+                    ],
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      '以下為設計稿的情境示範，非實際營運公告。',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  for (final issue in _Disruption.values.where(
+                    (i) => filter == null || filter == i,
+                  ))
                     Card(
                       child: ListTile(
                         tileColor:
@@ -35,7 +97,13 @@ class _ServiceNotices extends StatelessWidget {
                         ),
                         title: Text(issue.title),
                         subtitle: Text(issue.note),
-                        trailing: const Icon(Icons.chevron_right),
+                        trailing: Text(
+                          issue == _Disruption.offline ? "查看班次" : "查看方案",
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -60,7 +128,8 @@ class _ServiceNotices extends StatelessWidget {
 }
 
 class _OfficialNotices extends StatefulWidget {
-  const _OfficialNotices({required this.query});
+  const _OfficialNotices({required this.query, this.owner});
+  final _GreenWayState? owner;
   final Query query;
 
   @override
@@ -105,6 +174,8 @@ class _OfficialNoticesState extends State<_OfficialNotices> {
         padding: const EdgeInsets.all(14),
         child: Column(
           children: [
+            if (widget.owner != null)
+              _NoticesTabs(widget.owner!, favorites: false),
             Wrap(
               spacing: 8,
               children: [

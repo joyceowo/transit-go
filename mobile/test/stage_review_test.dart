@@ -181,10 +181,14 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('跨路線找站牌'));
     await t.pumpAndSettle();
-    await t.enterText(find.byType(TextField), '西門');
+    final searchField = find.ancestor(
+      of: find.byTooltip('查詢站牌'),
+      matching: find.byType(TextField),
+    );
+    await t.enterText(searchField, '西門');
     await t.tap(find.byTooltip('查詢站牌'));
     await t.pump();
-    await t.enterText(find.byType(TextField), '台北車站');
+    await t.enterText(searchField, '台北車站');
     await t.pump();
     await t.tap(find.byTooltip('查詢站牌'));
     await t.pumpAndSettle();

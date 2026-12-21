@@ -390,7 +390,25 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
             legs: saved == null ? legs! : (saved['legs'] as List).cast<Json>(),
             demo: saved?['demo'] ?? demo,
             restored: saved,
-            reminders: saved?['reminders'] ?? reminders,
+            reminders:
+                saved?['reminders'] ??
+                reminders ??
+                (saved == null &&
+                        (widget.prefs?.containsKey('defaultStopReminder') ==
+                                true ||
+                            widget.prefs?.containsKey(
+                                  'defaultMissedReminder',
+                                ) ==
+                                true)
+                    ? <String, dynamic>{
+                        'stop':
+                            widget.prefs!.getBool('defaultStopReminder') ??
+                            true,
+                        'missed': widget.prefs!.getBool(
+                          'defaultMissedReminder',
+                        ),
+                      }
+                    : null),
             save: saveRide,
             query: widget.query,
             modes:
@@ -1440,7 +1458,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         children: [
-          if (!favoritesOnly) ...[
+          if (nearbyMode == null && !favoritesOnly) ...[
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const _ModeIcon(Icons.place_outlined),
@@ -1528,8 +1546,29 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   ),
             ],
           ),
+          if (nearbyMode != null && !favoritesOnly)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.search),
+                title: Text(center?['label'] ?? '選擇查詢地點'),
+                subtitle: Text('直線 $radius 公尺內 · ${fastest ? "最快到站" : "距離最近"}'),
+                onTap: chooseCenter,
+                trailing: IconButton(
+                  tooltip: '查詢其他路線或車站',
+                  onPressed: () => changeBoard(nearbyMode!),
+                  icon: const Icon(Icons.manage_search),
+                ),
+              ),
+            ),
           _SectionBand(
-            favoritesOnly ? '收藏站牌' : '附近到站',
+            favoritesOnly
+                ? '收藏站牌'
+                : switch (nearbyMode) {
+                    0 => '公車站牌',
+                    1 => '捷運與輕軌 · 附近到站',
+                    2 => '臺鐵車站',
+                    _ => '附近到站',
+                  },
             action: IconButton(
               tooltip: '更新',
               onPressed: load,
@@ -1821,6 +1860,25 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
       children: [
+        if (_hasRelayRoute(owner.shortcuts))
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final home in [true, false])
+                ActionChip(
+                  avatar: Icon(
+                    home ? Icons.home_outlined : Icons.work_outline,
+                    size: 17,
+                  ),
+                  label: Text(home ? '回家' : '常用行程'),
+                  onPressed: () {
+                    origin = owner.shortcuts[home ? '公司' : '住家']!;
+                    destination = owner.shortcuts[home ? '住家' : '公司']!;
+                    searchRoutes();
+                  },
+                ),
+            ],
+          ),
         _ReturnNotice(owner),
         Card(
           child: Column(
@@ -2483,6 +2541,32 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                 padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
                 child: Column(
                   children: [
+                    if (result?['excluded'] != null ||
+                        _hasRelayRoute(widget.owner.shortcuts) &&
+                            samePoint(
+                              destination,
+                              widget.owner.shortcuts['住家']!,
+                            )) ...[
+                      for (final (isOrigin, point) in [
+                        (true, origin),
+                        (false, destination),
+                      ])
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          visualDensity: VisualDensity.compact,
+                          leading: Icon(
+                            isOrigin
+                                ? Icons.trip_origin
+                                : Icons.location_on_outlined,
+                            size: 18,
+                          ),
+                          title: Text(point['label']),
+                          trailing: const Icon(Icons.edit_outlined, size: 16),
+                          onTap: () => setState(() => showingResults = false),
+                        ),
+                      _SectionBand('推薦路線（${rows.length}）'),
+                    ],
                     sorting(),
                     const SizedBox(height: 8),
                     Row(
@@ -2743,6 +2827,17 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   const _InfoStrip('此方向目前沒有班次，請切換至全部。'),
               ],
               if (bus && mode != 0) ...[
+                if (mode == 2 && visibleRows.isNotEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                    child: Row(
+                      children: [
+                        SizedBox(width: 65, child: Text('時刻')),
+                        Expanded(child: Text('車次與方向')),
+                        Text('狀態'),
+                      ],
+                    ),
+                  ),
                 if (pairedMetro)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -2754,7 +2849,23 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                 else
                   for (final row in visibleRows.take(2)) railRow(row),
                 const _SectionBand('車站資訊'),
-                ...boardTools,
+                Card(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, tool) in boardTools.indexed) ...[
+                        if (i > 0) const Divider(height: 1),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          child: tool,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ],
               if (!bus)
                 for (final row in rows)
