@@ -299,6 +299,32 @@ Future<Json> query(String path, Json? body) async {
             ...rows.where((r) => r['transferCount'] == 2).take(1),
         ];
       }
+      if (scene == 16) {
+        final direct = rows.firstWhere((r) => r['liveBoard'] == true);
+        result['candidates'] = <Json>[
+          for (final item in fixture['walkingBuses'])
+            {
+              ...direct,
+              'routeTitle': '${item[0]} · ${item[1]}',
+              'boardingStop': {
+                ...direct['boardingStop'] as Json,
+                'name': item[2],
+                'walkMeters': item[4],
+              },
+              'alightingStop': {
+                ...direct['alightingStop'] as Json,
+                'name': item[3],
+                'walkMeters': item[5],
+              },
+              'stopCount': item[6],
+              'walkMeters': item[4] + item[5],
+              'waypoints': <Json>[
+                {'name': item[2]},
+                {'name': item[3]},
+              ],
+            },
+        ];
+      }
       if (scene == 25) {
         result['candidates'] = <Json>[plannerSample(0, 25)];
         result['fallback'] = true;
@@ -326,7 +352,7 @@ Future<Json> query(String path, Json? body) async {
   }
   if (path == 'stops/board' &&
       capturing &&
-      [3, 76, 77, 83, 111].contains(scene)) {
+      [3, 62, 66, 76, 77, 83, 111].contains(scene)) {
     transitAudit.record(path);
     return {
       'source': 'Demo',
@@ -384,6 +410,7 @@ Future<Json> query(String path, Json? body) async {
     final code = path.split('/').last;
     return {
       'source': 'Demo',
+      ...?fixture['stationInfo'][code] as Map<String, dynamic>?,
       'stops': <Json>[
         for (final r in fixture['platforms'][code])
           {
@@ -775,6 +802,28 @@ Future<void> show(int n) async {
         ? (commuteSample()['legs'] as List).cast<Json>()
         : (all.firstWhere((r) => r['transferCount'] == 2)['legs'] as List)
               .cast<Json>();
+    if (k == 36) {
+      final demo = (plannerSample(0, 36)['legs'] as List).cast<Json>();
+      final points = <Json>[
+        for (final pt in fixture['metroOverview'])
+          {'name': pt[0], 'lat': pt[1], 'lng': pt[2]},
+      ];
+      demo[1]['waypoints'] = points;
+      demo.first['waypoints'] = <Json>[
+        {...points.first, 'lat': 25.049},
+        points.first,
+      ];
+      demo.last['waypoints'] = <Json>[
+        points.last,
+        {...points.last, 'lat': 25.032},
+      ];
+      _openRouteGuide(ctx, demo, true);
+      await settle();
+      state<_RouteGuideState>().setState(
+        () => state<_RouteGuideState>().fraction = .31,
+      );
+      return;
+    }
     if (k <= 40) {
       _openRouteGuide(ctx, k <= 35 ? _guideExample() : legs, true);
       await settle();
@@ -931,7 +980,7 @@ Future<void> show(int n) async {
   if ([3, 62, 66, 83].contains(k)) {
     await tab(1);
     final b = board;
-    if (k == 3 || k == 83) {
+    if ([3, 62, 66, 83].contains(k)) {
       b.radius = 1000;
       b.center = {..._BoardState.hubs.first, 'label': '台北車站'};
     }
@@ -947,6 +996,26 @@ Future<void> show(int n) async {
         b.receivedAt = appNow().subtract(const Duration(minutes: 4));
       }
     });
+    if (k == 62) {
+      final first = (b.data!['stops'] as List).first;
+      push(
+        _StationRoutes([
+          for (final r in fixture['stopRoutes'])
+            <String, dynamic>{
+              'id': 'Taipei/${r[0]}',
+              'name': r[0],
+              'directionHint': '往 ${r[1]}',
+              'operator': r[2],
+              'direction': r[3],
+              'etaSeconds': r[4] == null ? null : r[4] * 60,
+              'nextMinutes': r[5],
+              'updatedAt': appNow().toIso8601String(),
+              'stopName': first['name'],
+              'meters': first['meters'],
+            },
+        ], owner),
+      );
+    }
     return;
   }
   if ([4, 70, 71, 72, 78, 79, 80, 81, 82].contains(k)) {
@@ -1080,7 +1149,13 @@ Future<void> show(int n) async {
     board.radius = 1000;
     board.center = {..._BoardState.hubs.first, 'label': '台北車站'};
     await board.load();
-    _showStopSearch(ctx, query, openNetwork: () => owner.selectTab(2));
+    _showStopSearch(
+      ctx,
+      query,
+      owner: owner,
+      nearby: (board.data!['stops'] as List).cast<Json>(),
+      openNetwork: () => owner.selectTab(2),
+    );
     await settle();
     {
       final ss = state<_StopSearchState>();

@@ -384,8 +384,10 @@ class _RouteGuideState extends State<_RouteGuide> {
           ].join(' · '),
         ),
       ],
-      const Divider(height: 19),
-      for (int i = 0; i < steps.length; i++) row(i),
+      if (example || (fraction ?? 1) > .35) ...[
+        const Divider(height: 19),
+        for (int i = 0; i < steps.length; i++) row(i),
+      ],
     ];
   }
 
@@ -743,14 +745,16 @@ class _RouteGuideState extends State<_RouteGuide> {
     return Scaffold(
       backgroundColor: c.surface,
       appBar: AppBar(
-        toolbarHeight: 72,
+        toolbarHeight: _v11ToolbarHeight(context),
         titleSpacing: 0,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               i == null
-                  ? '路線總覽'
+                  ? example
+                        ? '路線總覽'
+                        : '${place(steps.first, true)} → ${place(steps.last, false)}'
                   : steps[i]['mode'] == 'WALK' && !diagram(i)
                   ? '步行至 ${place(steps[i], false)}'
                   : '分步導引',
@@ -763,8 +767,10 @@ class _RouteGuideState extends State<_RouteGuide> {
                 if (widget.demo) '示範',
                 if (i != null)
                   '第 ${i + 1} / ${steps.length} 步'
+                else if (example)
+                  '${place(steps.first, true)} → ${place(steps.last, false)}'
                 else
-                  '${place(steps.first, true)} → ${place(steps.last, false)}',
+                  steps.where(_rideLeg).map(_service).join(' → '),
               ].join(' · '),
               style: const TextStyle(fontSize: 12),
               overflow: TextOverflow.ellipsis,
@@ -800,7 +806,12 @@ class _RouteGuideState extends State<_RouteGuide> {
               decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: c.outlineVariant)),
               ),
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                10,
+                16,
+                i == null && !example ? 6 : 10,
+              ),
               child: SizedBox(
                 height: 50,
                 child: Row(
@@ -839,6 +850,14 @@ class _RouteGuideState extends State<_RouteGuide> {
                         ),
                       ),
                     ),
+                    if (i == null && !example) ...[
+                      const SizedBox(width: 10),
+                      FilledButton.tonalIcon(
+                        icon: const Icon(Icons.list),
+                        label: const Text('明細'),
+                        onPressed: () => setState(() => fraction = .80),
+                      ),
+                    ],
                   ],
                 ),
               ),

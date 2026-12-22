@@ -87,7 +87,7 @@ void main() {
     await tap('已下車，前往轉乘');
     await t.pumpWidget(const SizedBox());
     await launch();
-    expect(find.textContaining('第 2 / 2 段'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'第 2 / 2 段')), findsOneWidget);
     await tap('結束行程');
     expect(prefs.getString('activeRide'), isNull);
     await t.pumpWidget(const SizedBox());

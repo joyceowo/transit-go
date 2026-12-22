@@ -81,7 +81,8 @@ void main() {
     expect(find.text('建立接力'), findsOneWidget);
     await tap(t, find.byTooltip('編輯常用終點名稱'));
     await t.enterText(find.byType(TextFormField), '公司北門');
-    await tap(t, find.text('儲存'));
+    await t.pumpAndSettle();
+    await tap(t, find.text('儲存').hitTestable());
     expect(prefs.getStringList('pairs')!.single, beforeEdit);
     await tap(t, find.text('儲存'));
     final updated = prefs.getStringList('pairs')!.single;
@@ -312,7 +313,7 @@ void main() {
     await tap(t, find.byType(BackButton));
     await tap(t, find.text('找出我的接力'));
     for (final name in ['住家', '公司']) {
-      expect(find.text(name == '住家' ? '設定常用起點' : '設定常用終點'), findsOneWidget);
+      expect(find.text(name == '住家' ? '選擇起點' : '選擇終點'), findsOneWidget);
       await tap(t, find.text(name == '住家' ? '西門' : '南京復興'));
     }
     expect(find.textContaining('西門 → 南京復興'), findsOneWidget);

@@ -37,7 +37,8 @@ class _ServiceNoticesState extends State<_ServiceNotices> {
       ? _OfficialNotices(query: owner.widget.query, owner: owner)
       : Scaffold(
           appBar: AppBar(
-            toolbarHeight: 70,
+            toolbarHeight: _v11ToolbarHeight(context),
+            titleSpacing: 0,
             title: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -48,13 +49,13 @@ class _ServiceNoticesState extends State<_ServiceNotices> {
           ),
           body: SafeArea(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
               children: [
                 ...[
                   _NoticesTabs(owner, favorites: false),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 16),
                   Wrap(
-                    spacing: 6,
+                    spacing: 8,
                     children: [
                       for (final (key, name) in <(_Disruption?, String)>[
                         (null, '所有快訊'),
@@ -81,18 +82,20 @@ class _ServiceNoticesState extends State<_ServiceNotices> {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 16),
                   for (final issue in _Disruption.values.where(
                     (i) => filter == null || filter == i,
                   ))
                     Card(
                       clipBehavior: Clip.antiAlias,
-                      margin: const EdgeInsets.only(bottom: 12),
+                      margin: const EdgeInsets.only(bottom: 14),
                       child: Column(
                         children: [
                           ListTile(
                             dense: true,
                             minTileHeight: 68,
+                            minLeadingWidth: 20,
+                            horizontalTitleGap: 10,
                             tileColor:
                                 (issue == _Disruption.offline
                                         ? _TransitStatus.tight
@@ -120,7 +123,13 @@ class _ServiceNoticesState extends State<_ServiceNotices> {
                                         ),
                               ),
                             ),
-                            subtitle: Text(issue.note),
+                            subtitle: Text(
+                              issue.note,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                height: 1.35,
+                              ),
+                            ),
                             onTap: () => Navigator.push(
                               context,
                               MaterialPageRoute(
@@ -271,7 +280,17 @@ class _OfficialNoticesState extends State<_OfficialNotices> {
                         ) ??
                         '';
                     return Card(
+                      clipBehavior: Clip.antiAlias,
+                      margin: const EdgeInsets.only(bottom: 14),
                       child: ExpansionTile(
+                        collapsedBackgroundColor:
+                            (pending
+                                    ? _TransitStatus.tight
+                                    : _TransitStatus.missed)
+                                .background(Theme.of(context).brightness),
+                        backgroundColor: Theme.of(context).colorScheme.surface,
+                        collapsedShape: const Border(),
+                        shape: const Border(),
                         leading: _ModeIcon(
                           pending ? Icons.event : Icons.warning_amber,
                         ),

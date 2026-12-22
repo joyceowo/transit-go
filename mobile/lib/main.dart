@@ -740,7 +740,9 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
   @override
   Widget build(BuildContext context) {
     AppBar header() => AppBar(
-      toolbarHeight: tab == 2 || tab == 3 || tab == 1 ? 72 : null,
+      toolbarHeight: tab == 2 || tab == 3 || tab == 1
+          ? _v11ToolbarHeight(context)
+          : null,
       shape: tab == 4
           ? const Border(bottom: BorderSide(color: Colors.white24))
           : null,
@@ -787,11 +789,29 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
                 final stop = await _showStopSearch(
                   ctx,
                   directories.query,
+                  owner: this,
+                  nearby:
+                      (ctx
+                                      .findAncestorStateOfType<_BoardState>()
+                                      ?.data?['stops']
+                                  as List? ??
+                              [])
+                          .cast<Json>(),
                   openNetwork: () => selectTab(2),
                 );
                 if (mounted && stop != null) {
-                  stopRevision++;
-                  openBusRoute(stop);
+                  if ((stop['boardMode'] ?? 0) != 0) {
+                    openStop(
+                      jsonEncode({
+                        'route': stop['id'],
+                        'mode': stop['boardMode'],
+                        'label': stop['stopName'],
+                      }),
+                    );
+                  } else {
+                    stopRevision++;
+                    openBusRoute(stop);
+                  }
                 }
               },
             ),
@@ -907,56 +927,49 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
             ),
           },
         ),
-        bottomNavigationBar: tab == 0 && plannerResults
+        bottomNavigationBar:
+            tab == 0 && plannerResults && journeySort != 'LEAST_WALK'
             ? null
-            : ColoredBox(
-                color: (dark ? _darkTheme : _lightTheme).colorScheme.surface,
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    left: tab == 1 ? 4 : 0,
-                    right: tab == 1 ? 4 : 0,
-                    bottom: tab == 2 || tab == 0 || tab == 1
-                        ? (24.0 - MediaQuery.paddingOf(context).bottom).clamp(
-                            0.0,
-                            20.0,
-                          )
-                        : 0,
-                  ),
-                  child: _RelayNavigation(
-                    relay: true,
-                    child: NavigationBar(
-                      selectedIndex: (tab + 1) % 5,
-                      onDestinationSelected: (i) =>
-                          setState(() => tab = (i + 4) % 5),
-                      destinations: const [
-                        NavigationDestination(
-                          icon: _NavIcon(_NavSymbol.relay),
-                          label: '接力',
-                        ),
-                        NavigationDestination(
-                          icon: _NavIcon(_NavSymbol.plan),
-                          label: '規劃',
-                        ),
-                        NavigationDestination(
-                          icon: _NavIcon(_NavSymbol.live),
-                          label: '即時',
-                        ),
-                        NavigationDestination(
-                          icon: _NavIcon(_NavSymbol.network),
-                          label: '路線',
-                        ),
-                        NavigationDestination(
-                          icon: _NavIcon(_NavSymbol.profile),
-                          label: '我的',
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+            : navigation(context),
       ),
     );
   }
+
+  Widget navigation(BuildContext context) => ColoredBox(
+    color: (dark ? _darkTheme : _lightTheme).colorScheme.surface,
+    child: Padding(
+      padding: EdgeInsets.only(
+        left: tab == 1 ? 4 : 0,
+        right: tab == 1 ? 4 : 0,
+        bottom: tab == 2 || tab == 0 || tab == 1
+            ? (24.0 - MediaQuery.paddingOf(context).bottom).clamp(0.0, 20.0)
+            : 0,
+      ),
+      child: _RelayNavigation(
+        relay: true,
+        child: NavigationBar(
+          selectedIndex: (tab + 1) % 5,
+          onDestinationSelected: (i) => setState(() => tab = (i + 4) % 5),
+          destinations: const [
+            NavigationDestination(
+              icon: _NavIcon(_NavSymbol.relay),
+              label: '接力',
+            ),
+            NavigationDestination(icon: _NavIcon(_NavSymbol.plan), label: '規劃'),
+            NavigationDestination(icon: _NavIcon(_NavSymbol.live), label: '即時'),
+            NavigationDestination(
+              icon: _NavIcon(_NavSymbol.network),
+              label: '路線',
+            ),
+            NavigationDestination(
+              icon: _NavIcon(_NavSymbol.profile),
+              label: '我的',
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _Board extends StatefulWidget {
@@ -1256,9 +1269,11 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       final key = _sortLabels.keys.elementAt(i);
       if (key == sort) return;
       setState(() => widget.owner.journeySort = key);
+      widget.owner.refreshCommute();
       widget.owner.widget.prefs?.setString('journeySort', key);
       if (showingResults) load();
     },
+    inset: showingResults,
   );
 
   Widget preferences() => Column(
@@ -1480,6 +1495,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
   Json? center;
   int radius = 500;
   int? nearbyMode;
+  String stationFilter = '';
   bool fastest = false, locating = false;
   String? locationMessage;
 
@@ -1590,6 +1606,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
   }
 
   Widget overviewBoards() {
+    final railList = nearbyMode == 1 || nearbyMode == 2;
     final selectedFilter = favoritesOnly
         ? 3
         : nearbyMode == null
@@ -1607,6 +1624,13 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   : r['boardMode'] == nearbyMode),
         )
         .toList();
+    if (railList && stationFilter.trim().isNotEmpty) {
+      rows.removeWhere(
+        (r) => !_station(
+          "${r['name']} ${r['boardId']}",
+        ).contains(_station(stationFilter.trim())),
+      );
+    }
     int eta(Json r) => r['etaSeconds'] ?? 999999;
     int distance(Json r) => r['meters'];
     rows.sort((a, b) {
@@ -1621,73 +1645,113 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.zero,
         children: [
-          Container(
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              border: Border(
-                bottom: BorderSide(
-                  color: Theme.of(context).colorScheme.outlineVariant,
+          if (railList)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${center?["label"] ?? "目前位置"}周邊${data?["source"] == "Demo" ? " · 模擬定位" : ""}',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    onChanged: (v) => setState(() => stationFilter = v),
+                    decoration: const InputDecoration(
+                      hintText: '搜尋捷運站名或站號',
+                      filled: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _SelectionBar(
+                    const ['全部', '公車', '捷運／輕軌', '臺鐵'],
+                    nearbyMode! + 1,
+                    (i) => setState(() {
+                      nearbyMode = i == 0 ? null : i - 1;
+                      stationFilter = '';
+                    }),
+                    inset: true,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            )
+          else
+            Container(
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                border: Border(
+                  bottom: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
                 ),
               ),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 5,
-              children: [
-                for (final (i, label) in const ['全部', '公車', '軌道', '收藏'].indexed)
-                  if ((i == 1 || i == 2) &&
-                      (center == null || error != null)) ...[
-                    for (final mode in i == 1 ? const [0] : const [1, 2])
-                      ActionChip(
-                        label: Text(const ['公車', '捷運', '臺鐵'][mode]),
-                        onPressed: () => changeBoard(mode),
-                      ),
-                  ] else
-                    ChoiceChip(
-                      labelPadding: const EdgeInsets.symmetric(horizontal: 8),
-                      showCheckmark: false,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      visualDensity: VisualDensity.standard,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 7,
-                      ),
-                      shape: const StadiumBorder(),
-                      side: BorderSide(
-                        color: selectedFilter == i
-                            ? Theme.of(context).colorScheme.primary
-                            : const Color(0xff849da3),
-                      ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 5,
+                children: [
+                  for (final (i, label) in const [
+                    '全部',
+                    '公車',
+                    '軌道',
+                    '收藏',
+                  ].indexed)
+                    if ((i == 1 || i == 2) &&
+                        (center == null || error != null)) ...[
+                      for (final mode in i == 1 ? const [0] : const [1, 2])
+                        ActionChip(
+                          label: Text(const ['公車', '捷運', '臺鐵'][mode]),
+                          onPressed: () => changeBoard(mode),
+                        ),
+                    ] else
+                      ChoiceChip(
+                        labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+                        showCheckmark: false,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.standard,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 7,
+                        ),
+                        shape: const StadiumBorder(),
+                        side: BorderSide(
+                          color: selectedFilter == i
+                              ? Theme.of(context).colorScheme.primary
+                              : const Color(0xff849da3),
+                        ),
 
-                      selectedColor: Theme.of(context).colorScheme.primary,
-                      labelStyle: TextStyle(
-                        fontSize: 13,
-                        height: 1.54,
-                        letterSpacing: 0,
-                        fontWeight: selectedFilter == i
-                            ? FontWeight.w700
-                            : FontWeight.w400,
-                        color: selectedFilter == i
-                            ? Theme.of(context).colorScheme.onPrimary
-                            : Theme.of(context).colorScheme.onSurface,
+                        selectedColor: Theme.of(context).colorScheme.primary,
+                        labelStyle: TextStyle(
+                          fontSize: 13,
+                          height: 1.54,
+                          letterSpacing: 0,
+                          fontWeight: selectedFilter == i
+                              ? FontWeight.w700
+                              : FontWeight.w400,
+                          color: selectedFilter == i
+                              ? Theme.of(context).colorScheme.onPrimary
+                              : Theme.of(context).colorScheme.onSurface,
+                        ),
+                        label: Text(label),
+                        selected: selectedFilter == i,
+                        onSelected: (v) => setState(() {
+                          favoritesOnly = i == 3;
+                          if (!favoritesOnly) {
+                            nearbyMode = !v || i == 0
+                                ? null
+                                : i == 1
+                                ? 0
+                                : 3;
+                          }
+                        }),
                       ),
-                      label: Text(label),
-                      selected: selectedFilter == i,
-                      onSelected: (v) => setState(() {
-                        favoritesOnly = i == 3;
-                        if (!favoritesOnly) {
-                          nearbyMode = !v || i == 0
-                              ? null
-                              : i == 1
-                              ? 0
-                              : 3;
-                        }
-                      }),
-                    ),
-              ],
+                ],
+              ),
             ),
-          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Column(
@@ -1762,7 +1826,12 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                           PopupMenuButton<int>(
                             tooltip: '距離與排序',
                             onSelected: (v) {
-                              if (v == -2) {
+                              if (v == -6 || v == -7) {
+                                setState(() {
+                                  nearbyMode = v == -6 ? 1 : 2;
+                                  stationFilter = '';
+                                });
+                              } else if (v == -2) {
                                 chooseCenter();
                               } else if (v == -3) {
                                 changeBoard(0);
@@ -1780,6 +1849,14 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                               }
                             },
                             itemBuilder: (_) => [
+                              const PopupMenuItem(
+                                value: -6,
+                                child: Text('捷運與輕軌到站'),
+                              ),
+                              const PopupMenuItem(
+                                value: -7,
+                                child: Text('臺鐵附近到站'),
+                              ),
                               PopupMenuItem(
                                 value: 0,
                                 child: Text(fastest ? '改為距離最近' : '改為最快到站'),
@@ -1894,58 +1971,107 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                                 endIndent: 16,
                               ),
                             InkWell(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 72.25,
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 12.75,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      _TransportBadge(
-                                        r['boardMode'],
-                                        outlined: true,
+                              child: railList
+                                  ? Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 12,
                                       ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
+                                      child: Row(
+                                        children: [
+                                          const _ModeIcon(Icons.train_outlined),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  r['name'] ?? r['routeLabel'],
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 16,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  r['directionHint'] ??
+                                                      r['destination'] ??
+                                                      r['routeLabel'],
+                                                  style: Theme.of(
+                                                    context,
+                                                  ).textTheme.bodySmall,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Text(
+                                            overviewEta(r),
+                                            style: TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w800,
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.primary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  : ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 72.25,
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
+                                          vertical: 12.75,
+                                        ),
+                                        child: Row(
                                           children: [
-                                            nearbyTitle(r),
-                                            const SizedBox(height: 1),
-                                            Text(
-                                              nearbySubtitle(r),
-                                              style: TextStyle(
-                                                color: Theme.of(
-                                                  context,
-                                                ).colorScheme.onSurfaceVariant,
-                                                fontSize: 13,
-                                                height: 1.49,
-                                                fontWeight: FontWeight.normal,
-                                                letterSpacing: 0.1,
+                                            _TransportBadge(
+                                              r['boardMode'],
+                                              outlined: true,
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  nearbyTitle(r),
+                                                  const SizedBox(height: 1),
+                                                  Text(
+                                                    nearbySubtitle(r),
+                                                    style: TextStyle(
+                                                      color: Theme.of(context)
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
+                                                      fontSize: 13,
+                                                      height: 1.49,
+                                                      fontWeight:
+                                                          FontWeight.normal,
+                                                      letterSpacing: 0.1,
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            ConstrainedBox(
+                                              constraints: BoxConstraints(
+                                                maxWidth:
+                                                    MediaQuery.sizeOf(
+                                                      context,
+                                                    ).width *
+                                                    0.24,
+                                              ),
+                                              child: nearbyArrival(r),
                                             ),
                                           ],
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
-                                      ConstrainedBox(
-                                        constraints: BoxConstraints(
-                                          maxWidth:
-                                              MediaQuery.sizeOf(context).width *
-                                              0.24,
-                                        ),
-                                        child: nearbyArrival(r),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                                    ),
                               onTap: () {
                                 allBoards = false;
                                 favoritesOnly = false;
@@ -2349,7 +2475,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
   }
 
   AppBar plannerHeader() => AppBar(
-    toolbarHeight: 72,
+    toolbarHeight: _v11ToolbarHeight(context),
     titleSpacing: 18,
     title: const Padding(
       padding: EdgeInsets.only(top: 22),
@@ -3193,11 +3319,13 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     );
   }
 
-  Widget option(Json row) {
+  Widget option(Json row, {bool compact = false, bool highlighted = false}) {
     final bus = row['badgeType'] == 'BUS_DIRECT';
     final catchInfo = row['catchability'];
     if (row['badgeType'] == 'MAAS') {
       return JourneyCard(
+        compactSummary: compact,
+        highlighted: highlighted,
         preferLifts: widget.owner.preferLifts,
         timetableOnly: data?['fallback'] == true,
         row: row,
@@ -3272,7 +3400,9 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
             : null,
         appBar: AppBar(
           toolbarHeight:
-              72 +
+              (nearbyMode == 1 || nearbyMode == 2
+                  ? _v11ToolbarHeight(context)
+                  : 72.0) +
               (MediaQuery.textScalerOf(context).scale(18) - 18).clamp(0, 40) *
                   2,
           titleSpacing: 18,
@@ -3529,13 +3659,18 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
         (result?['excluded'] != null ||
             _hasRelayRoute(widget.owner.shortcuts) &&
                 samePoint(destination, widget.owner.shortcuts['住家']!));
+    final filtersFirst =
+        !bus &&
+        (sort == 'LEAST_WALK' ||
+            result?['fallback'] == true ||
+            (result != null && rows.isEmpty));
     final summaryTools =
+        !filtersFirst &&
         !bus &&
         !inlinePlan &&
         sort != 'LEAST_WALK' &&
         result?['fallback'] != true &&
-        !widget.owner.preferLifts &&
-        filter == 0;
+        !widget.owner.preferLifts;
     final mapLegs = !bus && rows.isNotEmpty && rows.first['legs'] is List
         ? (rows.first['legs'] as List).cast<Json>()
         : const <Json>[];
@@ -3665,69 +3800,123 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
               Container(
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surface,
-                  borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(20),
-                  ),
+                  borderRadius: summaryTools
+                      ? BorderRadius.zero
+                      : const BorderRadius.vertical(
+                          bottom: Radius.circular(20),
+                        ),
                 ),
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                padding: EdgeInsets.fromLTRB(14, 10, 14, summaryTools ? 10 : 0),
                 child: Column(
                   children: [
                     if (inlinePlan) ...[
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final home in [true, false])
-                            ActionChip(
-                              avatar: Icon(
-                                home
-                                    ? Icons.home_outlined
-                                    : Icons.business_outlined,
-                                size: 16,
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(
+                          spacing: 8,
+                          children: [
+                            for (final home in [true, false])
+                              ActionChip(
+                                avatar: Icon(
+                                  home
+                                      ? Icons.home_outlined
+                                      : Icons.business_outlined,
+                                  size: 16,
+                                ),
+                                label: Text(home ? '回家' : '常用行程'),
+                                onPressed: () {
+                                  final shortcut = widget
+                                      .owner
+                                      .shortcuts[home ? '住家' : '公司'];
+                                  if (shortcut == null) {
+                                    showingResults = false;
+                                    return;
+                                  }
+                                  if (samePoint(shortcut, origin)) {
+                                    origin = destination;
+                                  }
+                                  destination = shortcut;
+                                  searchRoutes();
+                                },
                               ),
-                              label: Text(home ? '回家' : '常用行程'),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainerLow,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  for (final (isOrigin, point) in [
+                                    (true, origin),
+                                    (false, destination),
+                                  ])
+                                    ListTile(
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                          ),
+                                      horizontalTitleGap: 8,
+                                      minLeadingWidth: 18,
+                                      dense: true,
+                                      visualDensity: VisualDensity.compact,
+                                      leading: Icon(
+                                        isOrigin
+                                            ? Icons.trip_origin
+                                            : Icons.location_on_outlined,
+                                        size: 18,
+                                      ),
+                                      title: Text(
+                                        "${isOrigin ? '起點' : '終點'}　${point['label']}",
+                                      ),
+                                      onTap: () => setState(
+                                        () => showingResults = false,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: '交換起訖點',
+                              icon: const Icon(Icons.swap_vert),
                               onPressed: () {
-                                final shortcut =
-                                    widget.owner.shortcuts[home ? '住家' : '公司'];
-                                if (shortcut == null) {
-                                  showingResults = false;
-                                  return;
-                                }
-                                if (samePoint(shortcut, origin)) {
-                                  origin = destination;
-                                }
-                                destination = shortcut;
-                                searchRoutes();
+                                final previous = origin;
+                                origin = destination;
+                                destination = previous;
+                                load();
                               },
                             ),
-                        ],
-                      ),
-                      for (final (isOrigin, point) in [
-                        (true, origin),
-                        (false, destination),
-                      ])
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          visualDensity: VisualDensity.compact,
-                          leading: Icon(
-                            isOrigin
-                                ? Icons.trip_origin
-                                : Icons.location_on_outlined,
-                            size: 18,
-                          ),
-                          title: Text(point['label']),
-                          trailing: const Icon(Icons.edit_outlined, size: 16),
-                          onTap: () => setState(() => showingResults = false),
+                          ],
                         ),
+                      ),
                     ],
-                    if (result?['fallback'] != true &&
-                        sort != 'LEAST_WALK' &&
-                        !inlinePlan)
-                      sorting(),
+                    if (!filtersFirst && !inlinePlan) sorting(),
                     Row(
                       children: [
                         Expanded(
                           child: TextButton.icon(
+                            style: filtersFirst
+                                ? TextButton.styleFrom(
+                                    backgroundColor: Theme.of(
+                                      context,
+                                    ).colorScheme.surfaceContainerLow,
+                                    side: BorderSide(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.outlineVariant,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  )
+                                : null,
                             onPressed: chooseTime,
                             icon: const Icon(Icons.schedule, size: 16),
                             label: Text(
@@ -3737,6 +3926,21 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                         ),
                         Expanded(
                           child: TextButton.icon(
+                            style: filtersFirst
+                                ? TextButton.styleFrom(
+                                    backgroundColor: Theme.of(
+                                      context,
+                                    ).colorScheme.surfaceContainerLow,
+                                    side: BorderSide(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.outlineVariant,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  )
+                                : null,
                             onPressed: resultPreferences,
                             icon: const Icon(Icons.tune, size: 16),
                             label: Text(
@@ -3759,16 +3963,73 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                           ),
                       ],
                     ),
-                    if (inlinePlan) _SectionBand('推薦路線（${rows.length}）'),
-                    if (result?['fallback'] == true ||
-                        sort == 'LEAST_WALK' ||
-                        inlinePlan)
-                      sorting(),
+                    if (inlinePlan)
+                      Row(
+                        children: [
+                          Expanded(child: _SectionBand('推薦路線（${rows.length}）')),
+                          Text(planningTimeLabel),
+                          TextButton.icon(
+                            onPressed:
+                                !mapLegs.any((l) => _points(l).length >= 2)
+                                ? null
+                                : () => _openRouteGuide(
+                                    context,
+                                    mapLegs,
+                                    result?['source'] == 'Demo',
+                                  ),
+                            icon: const Icon(Icons.map_outlined),
+                            label: const Text('地圖'),
+                          ),
+                        ],
+                      ),
+                    if (filtersFirst || inlinePlan)
+                      SizedBox(height: inlinePlan ? 12 : 8),
+                    if (filtersFirst || inlinePlan) sorting(),
                   ],
                 ),
               ),
-              if (summaryTools || inlinePlan)
-                const SizedBox(height: 18)
+              if ((summaryTools && filter == 0) || inlinePlan)
+                const SizedBox(height: 10)
+              else if (summaryTools && filter == 1)
+                Container(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 16,
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.directions_bus_outlined, size: 18),
+                      SizedBox(width: 8),
+                      Expanded(child: Text('僅顯示公車方案 · 含轉乘步行')),
+                    ],
+                  ),
+                )
+              else if (filter == 2 &&
+                  sort != 'LEAST_WALK' &&
+                  result?['fallback'] != true)
+                Container(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.directions_walk, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '趕車評估以你的步行速度 ${[60, 75, 90][widget.owner.speed]} 公尺／分鐘計算。遲到時請確認下一班。',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else if (filtersFirst && sort != 'LEAST_WALK')
+                const SizedBox(height: 14)
               else if (result?['fallback'] != true)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -3896,11 +4157,6 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                 _InfoStrip(
                   '尚無已核實的替代方案，保留原候選供確認。\n${pendingAlerts.take(3).join("、")}',
                 ),
-              if (result['excluded'] case final Map excluded
-                  when !bus && excluded.isNotEmpty)
-                _InfoStrip(
-                  '${rows.isEmpty ? "目前沒有替代方案" : "已重新規劃"} · 排除${excluded.values.toSet().take(3).join("、")}',
-                ),
               if (result['uncheckedSystems'] case final List systems
                   when !bus && systems.isNotEmpty)
                 _InfoStrip(
@@ -3953,28 +4209,31 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
               if (rows.isEmpty && !bus && result['retryAfterSeconds'] != null)
                 TextButton(onPressed: load, child: const Text('重新載入'))
               else if (rows.isEmpty && !bus)
-                _CaptainPanel(
-                  filter == 1 && planned != null ? '這個時段查無公車路線' : '查無符合條件的路線',
-                  '已保留起點和終點，可以改搭其他運具，或往前調整時間。',
-                  [
-                    if (filter != 0)
-                      FilledButton(
-                        onPressed: () {
-                          filter = 0;
-                          load();
-                        },
-                        child: const Text('改用全部運具'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: _CaptainPanel(
+                    filter == 1 && planned != null ? '這個時段查無公車路線' : '查無符合條件的路線',
+                    '已保留起點和終點，可以改搭其他運具，或往前調整時間。',
+                    [
+                      if (filter != 0)
+                        FilledButton(
+                          onPressed: () {
+                            filter = 0;
+                            load();
+                          },
+                          child: const Text('改用全部運具'),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: chooseTime,
+                        icon: const Icon(Icons.schedule),
+                        label: const Text('調整出發時間'),
                       ),
-                    OutlinedButton.icon(
-                      onPressed: chooseTime,
-                      icon: const Icon(Icons.schedule),
-                      label: const Text('調整出發時間'),
-                    ),
-                    TextButton(
-                      onPressed: () => setState(() => showingResults = false),
-                      child: const Text('調整搜尋條件'),
-                    ),
-                  ],
+                      TextButton(
+                        onPressed: () => setState(() => showingResults = false),
+                        child: const Text('調整搜尋條件'),
+                      ),
+                    ],
+                  ),
                 )
               else if (rows.isEmpty &&
                   mode == 0 &&
@@ -4094,10 +4353,14 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                 ],
               ],
               if (!bus)
-                for (final row in rows)
+                for (final (i, row) in rows.indexed)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: option(row),
+                    child: option(
+                      row,
+                      compact: inlinePlan,
+                      highlighted: inlinePlan && i == 0,
+                    ),
                   )
               else if (mode == 0 && rows.isNotEmpty)
                 Card(
@@ -4145,7 +4408,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   onPressed: () => changeBoard(-1),
                 ),
                 titleSpacing: 0,
-                toolbarHeight: 72,
+                toolbarHeight: _v11ToolbarHeight(context),
                 title: ListTile(
                   contentPadding: EdgeInsets.zero,
                   textColor: Colors.white,
@@ -4209,34 +4472,62 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     final key = pairKey(origin, destination);
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 72,
+        toolbarHeight: _v11ToolbarHeight(context),
         titleSpacing: 0,
-        leading: IconButton(
-          tooltip: '修改搜尋條件',
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => setState(() => showingResults = false),
-        ),
+        leading: inlinePlan
+            ? IconButton(
+                tooltip: '修改搜尋條件',
+                icon: const _StationMaster(width: 34),
+                onPressed: () => setState(() => showingResults = false),
+              )
+            : IconButton(
+                tooltip: '修改搜尋條件',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => setState(() => showingResults = false),
+              ),
         title: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              "${origin['label']} → ${destination['label']}",
+              inlinePlan
+                  ? '路線規劃'
+                  : "${origin['label']} → ${destination['label']}",
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
-            Text(
-              [
-                planningTimeLabel,
-                _journeyModes[filter],
-                if (demoResults && (summaryTools || inlinePlan)) '示範資料',
-                if (result != null) '${rows.length} 個方案',
-              ].join(' · '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12),
-            ),
+            if (result?['excluded'] case final Map excluded
+                when excluded.isNotEmpty)
+              Tooltip(
+                message: excluded.values.toSet().join('、'),
+                child: Text(
+                  [
+                    if (demoResults) '示範資料',
+                    rows.isEmpty ? '目前沒有替代方案' : '已重新規劃',
+                    '排除${excluded.values.toSet().take(3).join("、")}',
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              )
+            else
+              Text(
+                [
+                  planningTimeLabel,
+                  _journeyModes[filter],
+                  if (demoResults &&
+                      (summaryTools ||
+                          inlinePlan ||
+                          filtersFirst && rows.isEmpty))
+                    '示範資料',
+                  if (result != null) '${rows.length} 個方案',
+                ].join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12),
+              ),
           ],
         ),
         actions: [
@@ -4262,23 +4553,24 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
             ),
         ],
       ),
-      bottomNavigationBar:
-          rows.isEmpty ||
-              sort == 'LEAST_WALK' ||
-              inlinePlan ||
-              result?['fallback'] == true
+      bottomNavigationBar: sort == 'LEAST_WALK'
           ? null
+          : rows.isEmpty || inlinePlan || result?['fallback'] == true
+          ? widget.owner.navigation(context)
           : Material(
               color: Theme.of(context).colorScheme.surface,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
+                  horizontal: 16,
+                  vertical: 10,
                 ),
                 child: Row(
                   children: [
                     Expanded(
                       child: FilledButton.tonal(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 50),
+                        ),
                         onPressed: () => shiftTime(-10),
                         child: const Text('較早'),
                       ),
@@ -4287,6 +4579,9 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     Expanded(
                       flex: 2,
                       child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 50),
+                        ),
                         onPressed: chooseTime,
                         child: Text(
                           planned == null
@@ -4298,6 +4593,9 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     const SizedBox(width: 8),
                     Expanded(
                       child: FilledButton.tonal(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 50),
+                        ),
                         onPressed: () => shiftTime(10),
                         child: const Text('較晚'),
                       ),

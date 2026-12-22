@@ -345,8 +345,12 @@ class RideReceiver : BroadcastReceiver() {
                         .setProgress(segments, segment, false)
                 }
             }
+            val detail = Notification.BigTextStyle().bigText(body)
+            if (id == 722 && segment in 1..segments) {
+                detail.setBigContentTitle(title).setSummaryText("乘車進度 · $segment / $segments")
+            }
             val notice = builder.setSmallIcon(R.drawable.ic_relay_notification).setColor(0xff00777f.toInt())
-                .setContentTitle(if (id == 719) "示範 · $title" else title).setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
+                .setContentTitle(if (id == 719) "示範 · $title" else title).setContentText(body).setStyle(detail)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(open)
                 .setOnlyAlertOnce(silentUpdate).build()
             return try {

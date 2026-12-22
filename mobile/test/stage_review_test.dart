@@ -197,7 +197,8 @@ void main() {
     old.complete({'total': 0, 'rows': []});
     await t.pumpAndSettle();
     expect(find.textContaining('部分縣市'), findsOneWidget);
-    await t.tap(find.text('環線 · 臺北車站'));
+    expect(find.textContaining('環線'), findsOneWidget);
+    await t.tap(find.text('臺北車站').first);
     await t.pumpAndSettle();
     expect(paths.last, 'bus/NewTaipei/${Uri.encodeComponent("環線")}');
     expect(find.text('8 · 往板橋'), findsOneWidget);

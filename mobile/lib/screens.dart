@@ -44,9 +44,11 @@ class JourneyCard extends StatelessWidget {
     required this.onDetails,
     this.preferLifts = false,
     this.timetableOnly = false,
+    this.compactSummary = false,
+    this.highlighted = false,
   });
   final Json row;
-  final bool stale, preferLifts, timetableOnly;
+  final bool stale, preferLifts, timetableOnly, compactSummary, highlighted;
   final VoidCallback onDetails;
   @override
   Widget build(BuildContext context) {
@@ -55,7 +57,7 @@ class JourneyCard extends StatelessWidget {
     final changes = row['transferCount'] as int;
     final theme = Theme.of(context);
     final price = row['price'] ?? row['fare']?['amount'];
-    final fare = price == null ? '票價未提供' : 'NT\$ $price';
+    final fare = price == null ? '票價未提供' : '\$$price';
     final plan = _Plan(row);
     final first = plan.rides.firstOrNull;
     final departure = _time(first?['depart']);
@@ -72,6 +74,95 @@ class JourneyCard extends StatelessWidget {
               _time(ride['depart']) != null && _time(ride['arrive']) != null,
         );
     final summary = "${taipei(row['departure'])} → ${taipei(row['arrival'])}";
+    if (compactSummary && !showTimetable) {
+      final c = theme.colorScheme;
+      return Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: highlighted ? c.primary : c.outlineVariant),
+        ),
+        child: InkWell(
+          onTap: onDetails,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final ride in plan.rides)
+                      Chip(
+                        visualDensity: VisualDensity.compact,
+                        avatar: Icon(
+                          ride['mode'] == 'BUS'
+                              ? Icons.directions_bus_outlined
+                              : Icons.train_outlined,
+                          size: 15,
+                          color: _lineInk(ride),
+                        ),
+                        label: Text(
+                          _service(ride),
+                          style: TextStyle(
+                            color: theme.brightness == Brightness.dark
+                                ? c.onSurface
+                                : _lineInk(ride),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        backgroundColor: _lineInk(ride).withAlpha(24),
+                        side: BorderSide.none,
+                      ),
+                  ],
+                ),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 18,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      summary,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      "${row['totalDurationMinutes']} 分",
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ],
+                ),
+                Wrap(
+                  spacing: 12,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      "${changes == 0 ? '直達' : '轉乘 $changes 次'} · 步行 ${row['walkMeters']} m",
+                    ),
+                    Text(fare),
+                    if (row['fare']?['tpassIncluded'] == true)
+                      Text('TPASS', style: TextStyle(color: c.primary)),
+                  ],
+                ),
+                if (stale)
+                  const Text('資料延遲')
+                else if (buffer != null)
+                  _TimeLabel(
+                    text: plan.buffer(0),
+                    danger: plan.missedAt(0) || first?['serviceEnded'] == true,
+                    tight: buffer < 3,
+                    chip: true,
+                  ),
+                for (final hint in hints) Text(hint),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Card(
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 12),
@@ -93,14 +184,22 @@ class JourneyCard extends StatelessWidget {
                       summary,
                       style: theme.textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w800,
-                        color: theme.colorScheme.primary,
+                        fontSize: 24,
+                        height: 1.2,
+                        color: theme.colorScheme.onSurface,
                       ),
                     );
-                    final duration = Text(
-                      "${row['totalDurationMinutes']} 分鐘",
+                    final duration = Text.rich(
+                      TextSpan(
+                        text: "${row['totalDurationMinutes']}",
+                        children: const [
+                          TextSpan(text: '分', style: TextStyle(fontSize: 12)),
+                        ],
+                      ),
                       style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 21,
+                        height: 1.1,
                       ),
                     );
                     Widget walk(Json leg) {
@@ -170,7 +269,29 @@ class JourneyCard extends StatelessWidget {
                         else
                           Row(
                             children: [
-                              Expanded(child: title),
+                              for (final ride in plan.rides.take(3))
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 5),
+                                  child: CircleAvatar(
+                                    radius: 11,
+                                    backgroundColor:
+                                        theme.colorScheme.onSurface,
+                                    child: Icon(
+                                      ride['mode'] == 'BUS'
+                                          ? Icons.directions_bus_outlined
+                                          : Icons.train_outlined,
+                                      size: 14,
+                                      color: theme.colorScheme.surface,
+                                    ),
+                                  ),
+                                ),
+                              Expanded(
+                                child: FittedBox(
+                                  alignment: Alignment.centerLeft,
+                                  fit: BoxFit.scaleDown,
+                                  child: title,
+                                ),
+                              ),
                               duration,
                             ],
                           ),
@@ -305,7 +426,10 @@ class JourneyCard extends StatelessWidget {
                           wait > 30
                               ? '表定 ${_hm(departure)} 發車'
                               : '表定 $wait 分後發車',
-                          style: theme.textTheme.labelMedium,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                     ],
                   ),
@@ -328,7 +452,13 @@ class JourneyCard extends StatelessWidget {
                       Wrap(
                         spacing: 8,
                         children: [
-                          Text(fare, style: theme.textTheme.labelLarge),
+                          Text(
+                            fare,
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                           if (row['fare']?['tpassIncluded'] == true)
                             DecoratedBox(
                               decoration: BoxDecoration(
@@ -1238,7 +1368,7 @@ class _CommutePage extends StatelessWidget {
           builder: (ctx, update) {
             return Scaffold(
               appBar: AppBar(
-                toolbarHeight: 72,
+                toolbarHeight: _v11ToolbarHeight(ctx),
                 titleSpacing: 0,
                 title: Text(
                   title,

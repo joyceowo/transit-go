@@ -345,7 +345,9 @@ class _PlacePickerState extends State<_PlacePicker> {
         hintText: '搜尋地點、車站或輸入地址',
         counterText: '',
         filled: true,
-        fillColor: Theme.of(context).colorScheme.surface,
+        fillColor: shortcut
+            ? Theme.of(context).colorScheme.surfaceContainerLow
+            : Theme.of(context).colorScheme.surface,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide.none,
@@ -452,17 +454,36 @@ class _PlacePickerState extends State<_PlacePicker> {
       heightFactor: issue != null
           ? 1
           : shortcut
-          ? .92
+          ? .925
           : .856,
       child: Scaffold(
         backgroundColor: shortcut
             ? Theme.of(context).colorScheme.surface
             : null,
         appBar: AppBar(
-          toolbarHeight: issue != null ? 76 : null,
+          titleSpacing: shortcut ? 18 : null,
+          toolbarHeight: issue != null
+              ? 76
+              : shortcut
+              ? 68
+              : null,
+          flexibleSpace: shortcut
+              ? Align(
+                  alignment: Alignment.topCenter,
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 10),
+                    height: 4,
+                    width: 38,
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                )
+              : null,
           automaticallyImplyLeading: false,
           title: Text(
-            widget.title,
+            shortcut ? widget.title.replaceFirst('設定常用', '選擇') : widget.title,
             style: TextStyle(
               fontWeight: FontWeight.w800,
               fontSize: 19,
@@ -487,23 +508,30 @@ class _PlacePickerState extends State<_PlacePicker> {
                   ),
                 ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(
-                '關閉',
-                style: TextStyle(
-                  color: shortcut
-                      ? Theme.of(context).colorScheme.primary
-                      : Colors.white,
+            if (shortcut)
+              IconButton(
+                tooltip: '關閉',
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close, size: 20),
+              )
+            else
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(
+                  '關閉',
+                  style: TextStyle(
+                    color: shortcut
+                        ? Theme.of(context).colorScheme.primary
+                        : Colors.white,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
         body: SafeArea(
           child: ListView(
             padding: shortcut
-                ? const EdgeInsets.all(16)
+                ? const EdgeInsets.fromLTRB(18, 14, 18, 16)
                 : const EdgeInsets.fromLTRB(14, 10, 14, 16),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
@@ -531,21 +559,33 @@ class _PlacePickerState extends State<_PlacePicker> {
                 ),
               if (shortcut) ...[
                 ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  minTileHeight: 46,
+                  trailing: const Tooltip(
+                    message: '地圖選點',
+                    child: Icon(Icons.map_outlined, size: 18),
+                  ),
                   dense: true,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                   ),
                   tileColor: Theme.of(context).colorScheme.surfaceContainerLow,
-                  title: Text(widget.initial['label']),
-                  trailing: const Tooltip(
-                    message: '地圖選點',
-                    child: Icon(Icons.map_outlined),
+                  title: Text(
+                    widget.initial['label'],
+                    style: const TextStyle(
+                      fontWeight: FontWeight.normal,
+                      fontSize: 15,
+                    ),
                   ),
                   onTap: () => showMap(widget.initial),
                 ),
                 const SizedBox(height: 10),
+                field,
+                const SizedBox(height: 27),
               ],
-              if (shortcut) ...[field, const SizedBox(height: 24)],
               if (shortcut) ...[
                 FilledButton(
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
@@ -558,9 +598,7 @@ class _PlacePickerState extends State<_PlacePicker> {
                             lookup(false);
                           }
                         },
-                  child: Text(
-                    q.isEmpty ? '使用${widget.initial['label']}' : '搜尋輸入的地址',
-                  ),
+                  child: Text(q.isEmpty ? '使用目前的地點' : '搜尋輸入的地址'),
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -656,12 +694,18 @@ class _PlacePickerState extends State<_PlacePicker> {
                     child: Text('熱門車站無符合項目，按搜尋查詢地址。'),
                   ),
                 Card(
+                  margin: shortcut ? EdgeInsets.zero : null,
+                  shape: shortcut ? const RoundedRectangleBorder() : null,
                   child: Column(
                     children: [
                       for (final (index, p) in hubs.indexed) ...[
-                        if (index > 0) const Divider(height: 1, indent: 60),
+                        if (index > 0)
+                          Divider(height: 1, indent: shortcut ? 0 : 60),
                         ListTile(
                           dense: true,
+                          minTileHeight: shortcut ? 55 : null,
+                          contentPadding: shortcut ? EdgeInsets.zero : null,
+                          horizontalTitleGap: shortcut ? 10 : null,
                           leading: _ModeIcon(
                             shortcut
                                 ? Icons.place_outlined

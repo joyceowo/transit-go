@@ -530,7 +530,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
   AppBar header() => AppBar(
     backgroundColor: widget.owner.dark ? _relayDarkBar : teal,
     foregroundColor: Colors.white,
-    toolbarHeight: 72,
+    toolbarHeight: _v11ToolbarHeight(context),
     leadingWidth: 50,
     leading: const BackButton(
       style: ButtonStyle(iconSize: WidgetStatePropertyAll(19)),

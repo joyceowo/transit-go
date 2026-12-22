@@ -248,6 +248,31 @@ class _NetworkMapState extends State<_NetworkMap> {
     );
   }
 
+  Widget _facilityCard(String title, List entries) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _SectionBand(title),
+      Card(
+        margin: const EdgeInsets.symmetric(horizontal: 14),
+        child: Column(
+          children: [
+            for (final (i, item) in entries.indexed) ...[
+              if (i > 0) const Divider(height: 1, indent: 64),
+              ListTile(
+                leading: _ModeIcon(
+                  i == 0
+                      ? Icons.confirmation_number_outlined
+                      : Icons.directions_walk,
+                ),
+                title: Text(item[0]),
+                subtitle: Text(item[1]),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ],
+  );
   Future<void> previewRail(
     Query query,
     int mode,
@@ -263,7 +288,7 @@ class _NetworkMapState extends State<_NetworkMap> {
       MaterialPageRoute(
         builder: (ctx) => Scaffold(
           appBar: AppBar(
-            toolbarHeight: 72,
+            toolbarHeight: _v11ToolbarHeight(ctx),
             titleSpacing: 0,
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -289,28 +314,57 @@ class _NetworkMapState extends State<_NetworkMap> {
                 final rows = (snap.data?['stops'] as List? ?? const [])
                     .whereType<Json>()
                     .where((r) => r['stationId'] == code);
+                final info = snap.data;
+                final airport = info?['arrivalOptions'] as List?;
+                final offsets = info?['offsets'] as Map?;
+                final facilities = info?['facilities'] as List?;
+                final alternate = (_codes[name] ?? '')
+                    .split('/')
+                    .map((part) => part.replaceAll(RegExp('[0-9]'), '').trim())
+                    .where((key) => key != code[0] && _lines.containsKey(key))
+                    .toSet();
+
                 return ListView(
                   shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                  padding: const EdgeInsets.only(bottom: 20),
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                    Container(
+                      color: Theme.of(ctx).colorScheme.surface,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
                       child: Wrap(
                         spacing: 8,
                         children: [
-                          Chip(
-                            avatar: CircleAvatar(
-                              backgroundColor: _lines[code[0]]?.$2,
-                              child: Text(
-                                code[0],
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
+                          for (final key in [code[0], ...alternate])
+                            Chip(
+                              shape: const StadiumBorder(),
+                              backgroundColor: key == code[0]
+                                  ? Theme.of(ctx).colorScheme.primary
+                                  : null,
+                              avatar: CircleAvatar(
+                                backgroundColor: _lines[key]!.$2,
+                                child: FittedBox(
+                                  child: Text(
+                                    key,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              label: Text(
+                                _lines[key]!.$1,
+                                style: TextStyle(
+                                  color: key == code[0]
+                                      ? Theme.of(ctx).colorScheme.onPrimary
+                                      : null,
+                                  fontSize: 13,
                                 ),
                               ),
                             ),
-                            label: Text(_lines[code[0]]!.$1),
-                          ),
                         ],
                       ),
                     ),
@@ -335,8 +389,21 @@ class _NetworkMapState extends State<_NetworkMap> {
                                 SizedBox(
                                   width: box.maxWidth / count,
                                   child: Card(
+                                    margin: EdgeInsets.zero,
+                                    shape: RoundedRectangleBorder(
+                                      side: BorderSide(
+                                        color: Theme.of(
+                                          ctx,
+                                        ).colorScheme.outlineVariant,
+                                      ),
+                                    ),
                                     child: Padding(
-                                      padding: const EdgeInsets.all(14),
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        14,
+                                        10,
+                                        15,
+                                      ),
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
@@ -350,9 +417,12 @@ class _NetworkMapState extends State<_NetworkMap> {
                                             ),
                                           Text(
                                             "往 ${row['destination']}",
-                                            style: Theme.of(
-                                              ctx,
-                                            ).textTheme.titleMedium,
+                                            style: Theme.of(ctx)
+                                                .textTheme
+                                                .titleMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w800,
+                                                ),
                                           ),
                                           Text(
                                             row['etaSeconds'] is! num
@@ -362,7 +432,7 @@ class _NetworkMapState extends State<_NetworkMap> {
                                                 : "${(row['etaSeconds'] / 60).ceil()} 分",
                                             style: Theme.of(ctx)
                                                 .textTheme
-                                                .headlineSmall
+                                                .headlineMedium
                                                 ?.copyWith(
                                                   color: Theme.of(
                                                     ctx,
@@ -389,57 +459,123 @@ class _NetworkMapState extends State<_NetworkMap> {
                         },
                       ),
                     ],
-                    for (final line in lines) ...[
-                      _SectionBand(line.key),
+                    if (airport != null) ...[
+                      const _SectionBand('到機場'),
                       Card(
+                        margin: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Column(
+                          children: [
+                            for (final (i, service) in airport.indexed) ...[
+                              if (i > 0) const Divider(indent: 64, height: 1),
+                              ListTile(
+                                minTileHeight: 68,
+                                leading: _ModeIcon(
+                                  i == 0 ? Icons.bolt : Icons.train_outlined,
+                                  rail: i != 0,
+                                ),
+                                title: Text("${service[0]}　${service[1]} 開"),
+                                subtitle: Text(service[2]),
+                                trailing: Text(
+                                  "\$${service[3]}",
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (airport != null && facilities != null)
+                      _facilityCard('車站服務', facilities),
+                    for (final line in lines) ...[
+                      _SectionBand(offsets == null ? line.key : '路線'),
+                      Card(
+                        margin: const EdgeInsets.symmetric(horizontal: 14),
                         clipBehavior: Clip.antiAlias,
                         child: Column(
                           children: [
-                            for (final stop in line.value)
+                            for (final stop
+                                in (line.value.last.startsWith('$code ')
+                                    ? line.value.reversed
+                                    : line.value))
                               ListTile(
-                                selected: _stopName(stop) == name,
-                                selectedTileColor: Theme.of(
-                                  ctx,
-                                ).colorScheme.primaryContainer,
                                 dense: true,
+                                minTileHeight: 44,
+                                horizontalTitleGap: 8,
                                 visualDensity: VisualDensity.compact,
                                 leading: SizedBox(
-                                  width: 26,
-                                  height: 48,
-                                  child: Stack(
-                                    alignment: Alignment.center,
+                                  width: 68,
+                                  child: Row(
                                     children: [
-                                      Positioned(
-                                        top: line.value.first == stop ? 24 : 0,
-                                        bottom: line.value.last == stop
-                                            ? 24
-                                            : 0,
-                                        width: 3,
-                                        child: ColoredBox(
-                                          color: _lines[code[0]]!.$2,
+                                      Expanded(
+                                        child: Text(
+                                          offsets?[stop.split(' ').first] ==
+                                                  null
+                                              ? ''
+                                              : "${offsets![stop.split(' ').first]} 分",
+                                          style: Theme.of(
+                                            ctx,
+                                          ).textTheme.bodySmall,
                                         ),
                                       ),
-                                      Container(
-                                        width: 15,
-                                        height: 15,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            width: 3,
-                                            color: _lines[code[0]]!.$2,
-                                          ),
-                                          color: _stopName(stop) == name
-                                              ? _lines[code[0]]!.$2
-                                              : Theme.of(
-                                                  ctx,
-                                                ).colorScheme.surface,
+                                      SizedBox(
+                                        width: 22,
+                                        height: 48,
+                                        child: Stack(
+                                          alignment: Alignment.center,
+                                          children: [
+                                            Positioned(
+                                              top:
+                                                  (line.value.last.startsWith(
+                                                            '$code ',
+                                                          )
+                                                          ? line.value.last
+                                                          : line.value.first) ==
+                                                      stop
+                                                  ? 24
+                                                  : 0,
+                                              bottom:
+                                                  (line.value.last.startsWith(
+                                                            '$code ',
+                                                          )
+                                                          ? line.value.first
+                                                          : line.value.last) ==
+                                                      stop
+                                                  ? 24
+                                                  : 0,
+                                              width: 3,
+                                              child: ColoredBox(
+                                                color: _lines[code[0]]!.$2,
+                                              ),
+                                            ),
+                                            Container(
+                                              width: 15,
+                                              height: 15,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  width: 3,
+                                                  color: _lines[code[0]]!.$2,
+                                                ),
+                                                color: _stopName(stop) == name
+                                                    ? _lines[code[0]]!.$2
+                                                    : Theme.of(
+                                                        ctx,
+                                                      ).colorScheme.surface,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
                                 title: Text(_stopName(stop)),
-                                trailing: Text(stop.split(' ').first),
+                                trailing: offsets == null
+                                    ? Text(stop.split(' ').first)
+                                    : null,
                                 onTap: () {
                                   Navigator.pop(ctx);
                                   select(_stopName(stop));
@@ -449,6 +585,8 @@ class _NetworkMapState extends State<_NetworkMap> {
                         ),
                       ),
                     ],
+                    if (airport == null && facilities != null)
+                      _facilityCard('首末班車', facilities),
                   ],
                 );
               },

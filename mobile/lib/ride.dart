@@ -1311,6 +1311,71 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     );
   }
 
+  Widget transferSummary(Json ride) {
+    final theme = Theme.of(context);
+    final points = _points(ride);
+    final buffer = timeBuffer(ride, appNow());
+    final minutes = buffer == null ? null : buffer ~/ 60;
+    return _JourneyPanel([
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        children: [
+          Text(
+            _service(ride),
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          if (minutes != null)
+            _TimeLabel(
+              text: minutes < 1
+                  ? '接不上'
+                  : minutes < 2
+                  ? '需快步'
+                  : '接得上',
+              danger: minutes < 1,
+              tight: minutes < 2,
+              chip: true,
+            ),
+        ],
+      ),
+      const Divider(),
+      IntrinsicHeight(
+        child: Row(
+          children: [
+            for (final (heading, value) in [
+              ('${_name(points.first, "上車站")}開車', _hm(_time(ride['depart']))),
+              ('步行後剩餘', minutes == null ? '—' : '$minutes 分'),
+            ])
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(heading),
+                    Text(
+                      value,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+      const Divider(),
+      _StationStep(
+        _name(points.first, '上車站'),
+        first: true,
+        description: '往${_name(points.last, "目的地")} · 請依站內看板候車',
+      ),
+      _StationStep(_name(points.last, '下車站'), last: true, description: '下車'),
+    ]);
+  }
+
   Widget stationPanel() {
     final last = stops.length - 1;
     final visible = <int>{0, index - 1, index, index + 1, last};
@@ -1391,7 +1456,15 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
   }
 
   Widget rideActions(bool atEnd, Json? finalWalk) {
-    final actionStyle = Theme.of(context).brightness == Brightness.dark
+    final connecting = part > 0 && !walking && !onboard;
+    final actionStyle = connecting
+        ? FilledButton.styleFrom(
+            minimumSize: const Size(0, 50),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          )
+        : Theme.of(context).brightness == Brightness.dark
         ? FilledButton.styleFrom(
             backgroundColor: const Color(0xff067c84),
             foregroundColor: Colors.white,
@@ -1442,12 +1515,14 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+          padding: connecting
+              ? const EdgeInsets.fromLTRB(16, 10, 16, 6)
+              : const EdgeInsets.fromLTRB(14, 10, 14, 12),
           child: LayoutBuilder(
             builder: (context, box) {
               if (secondary == null) {
                 return ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 52),
+                  constraints: BoxConstraints(minHeight: connecting ? 50 : 52),
                   child: SizedBox(width: double.infinity, child: primary),
                 );
               }
@@ -1551,6 +1626,17 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
         !alert &&
         !atEnd &&
         stops.length > 2;
+    final handoff =
+        onboard &&
+        atEnd &&
+        next != null &&
+        transfer &&
+        !done &&
+        !walking &&
+        !missedConnection &&
+        transferError == null &&
+        _points(next).length >= 2 &&
+        timeBuffer(next, appNow()) != null;
     final showStationPanel = onboard && !compact && !banner && !showMissedStops;
     Widget boardingStops() {
       final first = stops.first, last = stops.last;
@@ -1622,7 +1708,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
     ]);
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: alert ? 56 : 72,
+        toolbarHeight: alert ? 56 : _v11ToolbarHeight(context),
         titleSpacing: 0,
         titleTextStyle: theme.textTheme.titleLarge?.copyWith(
           color: Colors.white,
@@ -1630,6 +1716,12 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
           fontWeight: FontWeight.bold,
         ),
         actions: [
+          if (waitingTransfer && before.isNotEmpty)
+            IconButton(
+              tooltip: '行程地圖',
+              icon: const Icon(Icons.map_outlined),
+              onPressed: () => _openRouteGuide(context, legs, widget.demo),
+            ),
           if ((done ? completedAt : _time(legs.last['arrive'])) case final at?)
             IconButton(
               tooltip: '分享抵達時間',
@@ -1653,19 +1745,51 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
               child: const Text('結束行程', style: TextStyle(color: Colors.white)),
             ),
         ],
-        title: Text(
-          done
-              ? '接力完成'
-              : walking
-              ? '最後一段路'
-              : onboard
-              ? '乘車進度'
-              : part > 0
-              ? '轉乘通知'
-              : rides.length > 1
-              ? '接力導引'
-              : '乘車提醒',
-        ),
+        title: handoff
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('轉乘導引'),
+                  Text(
+                    '第 ${part + 1} / ${rides.length} 段 · ${_name(_points(next).first, "上車站")} → ${_name(_points(next).last, "下車站")}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              )
+            : waitingTransfer && before.isNotEmpty
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('接力導引'),
+                  Text(
+                    [
+                      "${_name(_points(legs.first).firstOrNull ?? {}, '起點')} → ${_name(_points(legs.last).lastOrNull ?? {}, '終點')}",
+                      if (_time(legs.last['arrive']) case final arrival?)
+                        '預計 ${_hm(arrival)} 抵達',
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              )
+            : Text(
+                done
+                    ? '接力完成'
+                    : walking
+                    ? '最後一段路'
+                    : onboard
+                    ? '乘車進度'
+                    : part > 0
+                    ? '轉乘通知'
+                    : rides.length > 1
+                    ? '接力導引'
+                    : '乘車提醒',
+              ),
       ),
       bottomNavigationBar: done
           ? null
@@ -1794,12 +1918,93 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       missedConnection,
                     ),
                   if (waitingTransfer) ...[
-                    countdown,
-                    Text(
-                      "第 ${part + 1} / ${rides.length} 段 · ${leg['name']}",
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 12, 0, 12),
+                      child: Column(
+                        children: [
+                          Text(
+                            transferError != null
+                                ? '依時刻表推估 · 距發車'
+                                : urgentTransfer
+                                ? '需快步 · 緩衝約 ${((timeBuffer(next, appNow()) ?? 0) / 60).ceil()} 分'
+                                : '下一段表定發車倒數',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 20,
+                              color: urgentTransfer && transferError == null
+                                  ? _TransitStatus.tight.foreground(
+                                      theme.brightness,
+                                    )
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                if (transferError != null)
+                                  const TextSpan(
+                                    text: '約 ',
+                                    style: TextStyle(fontSize: 22),
+                                  ),
+                                TextSpan(
+                                  text: boardingMinutes?.toString() ?? '—',
+                                ),
+                                const TextSpan(
+                                  text: ' 分',
+                                  style: TextStyle(fontSize: 22),
+                                ),
+                              ],
+                            ),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 76,
+                              height: 1.17,
+                              color: transferError != null
+                                  ? theme.colorScheme.onSurface
+                                  : urgentTransfer
+                                  ? _TransitStatus.tight.foreground(
+                                      theme.brightness,
+                                    )
+                                  : theme.colorScheme.primary,
+                            ),
+                          ),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 10,
+                            runSpacing: 4,
+                            children: [
+                              Semantics(
+                                label:
+                                    "第 ${part + 1} / ${rides.length} 段 · ${leg['name']}",
+                                excludeSemantics: true,
+                                child: const Text('接續車'),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _lineInk(leg),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  _service(leg),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              if (departure != null) Text(_hm(departure)),
+                              if (before.isNotEmpty)
+                                Text(
+                                  '步行約 ${(before.fold<int>(0, (s, l) => s + transferWalkSeconds(l)) / 60).ceil()} 分',
+                                ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -1824,10 +2029,16 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       '表定 ${_hm(_time(option['departure']))} 發車 · ${_hm(_time(option['arrival']))} 抵達',
                     ),
                   if (transferError != null &&
-                      widget.demo &&
+                      (widget.demo || waitingTransfer) &&
                       !done &&
                       alternatives.isEmpty)
-                    _InfoStrip(transferError!),
+                    _InfoStrip(
+                      transferError!,
+                      status: waitingTransfer ? _TransitStatus.tight : null,
+                      icon: waitingTransfer
+                          ? Icons.cloud_off_outlined
+                          : Icons.info_outline,
+                    ),
                   if (widget.restored != null && !done)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -2067,6 +2278,14 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                           ),
                         ),
                       ),
+                    if (handoff) ...[
+                      transferSummary(next),
+                      const _InfoStrip(
+                        '步行時間為估算值，請預留 1 分鐘上車。',
+                        icon: Icons.directions_walk,
+                      ),
+                      for (final walk in after) _JourneyPanel([walkTile(walk)]),
+                    ],
                     if (showStationPanel) stationPanel(),
                     if (widget.demo && !alert && onboard)
                       _InfoStrip(atEnd ? '示範行程 · 不可用於搭乘' : '示範行程 · 可按下一站體驗提醒'),
@@ -2093,7 +2312,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                         status: _TransitStatus.tight,
                       ),
 
-                    if (transferInfo.length > skipInfo)
+                    if (!waitingTransfer && transferInfo.length > skipInfo)
                       _JourneyPanel(transferInfo.skip(skipInfo).toList()),
                     if (firstBuffer != null)
                       _InfoStrip(
@@ -2113,7 +2332,12 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       ),
                     if (!onboard) ...[
                       if (!missedWhileWaiting && !waitingTransfer) countdown,
-                      if (waitingTransfer && before.isNotEmpty)
+                      if (waitingTransfer && before.isNotEmpty) ...[
+                        _SectionBand(
+                          urgentTransfer
+                              ? '最快的走法'
+                              : '${_name(_points(before.first).first, '轉乘站')}　站外 → 月台',
+                        ),
                         _JourneyPanel([
                           for (final (i, l) in before.indexed)
                             ListTile(
@@ -2134,17 +2358,40 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                                   _showSegment(context, l, widget.demo),
                             ),
                           ListTile(
+                            leading: CircleAvatar(
+                              radius: 13,
+                              child: Text('${before.length + 1}'),
+                            ),
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('確認進站方式'),
+                            subtitle: Text(_name(stops.first, '上車站')),
+                            trailing: const Icon(
+                              Icons.confirmation_number_outlined,
+                            ),
+                          ),
+                          ListTile(
                             contentPadding: EdgeInsets.zero,
                             dense: true,
-                            leading: const _ModeIcon(Icons.train_outlined),
-                            title: Text(_service(leg)),
-                            subtitle: Text('確認方向 · 往 $target'),
+                            leading: CircleAvatar(
+                              radius: 13,
+                              child: Text('${before.length + 2}'),
+                            ),
+                            title: const Text('看站內看板找月台'),
+                            subtitle: Text('${_service(leg)} · 往 $target'),
                             trailing: Text(_hm(departure)),
                           ),
-                        ])
-                      else if (!missedWhileWaiting && stops.length >= 2)
+                        ]),
+                      ] else if (!missedWhileWaiting && stops.length >= 2)
                         boardingStops(),
-                      if (widget.demo) const _InfoStrip('示範行程 · 不可用於搭乘'),
+                      if (waitingTransfer &&
+                          transferInfo.length > skipInfo) ...[
+                        const SizedBox(height: 8),
+                        if (transferError == null) transferInfo[skipInfo],
+                        const _SectionBand('接下來'),
+                      ],
+                      if (!waitingTransfer && widget.demo)
+                        const _InfoStrip('示範行程 · 不可用於搭乘'),
                       if (!waitingTransfer)
                         for (final l in before) walkTile(l),
                       if (!missedWhileWaiting &&
@@ -2165,6 +2412,13 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                                 trailing: Text(_hm(_time(ride['depart']))),
                               ),
                         ]),
+                      if (waitingTransfer) ...[
+                        if (transferInfo.length > skipInfo + 1)
+                          _JourneyPanel(
+                            transferInfo.skip(skipInfo + 1).toList(),
+                          ),
+                        if (widget.demo) const _InfoStrip('示範行程 · 不可用於搭乘'),
+                      ],
                       if (part > 0)
                         Text("請前往 ${_name(stops.first, '轉乘站')}，確認上車後開始下一段。"),
                       if (canWatch)

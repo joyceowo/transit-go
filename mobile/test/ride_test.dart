@@ -163,7 +163,7 @@ void main() {
     expect(cases.first['modes'], ['BUS']);
     await t.tap(find.text('採用'));
     await t.pumpAndSettle();
-    expect(find.textContaining('第 2 / 2 段 · 235'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'第 2 / 2 段 · 235')), findsOneWidget);
     final saved = decodeRide(prefs.getString('activeRide')!, DateTime.now())!;
     expect(saved['legs'].map((l) => l['name']).toList(), ['前段', '235']);
   });

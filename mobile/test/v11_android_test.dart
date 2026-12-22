@@ -4,6 +4,29 @@ import 'package:greenway/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('安全區 22 與 24 dp 均保留規劃頁的頂欄位置', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(() {
+      t.view.resetPadding();
+      t.view.resetViewPadding();
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+    });
+    await t.pumpWidget(GreenWay(query: previewQuery));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(NavigationDestination, '規劃'));
+    await t.pumpAndSettle();
+    for (final top in [22.0, 24.0]) {
+      t.view.padding = FakeViewPadding(top: top);
+      t.view.viewPadding = FakeViewPadding(top: top);
+      await t.pumpAndSettle();
+      expect(t.getBottomLeft(find.byType(AppBar).first).dy, closeTo(94, 1));
+      expect(t.getTopLeft(find.byTooltip('選擇起點')).dy, closeTo(106, 2));
+    }
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('V11 規劃表單對齊兩站、交換按鈕及搜尋列', (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
@@ -92,7 +115,7 @@ void main() {
     await show(true);
     expect(find.textContaining('分後發車'), findsNothing);
     expect(find.textContaining('資料延遲'), findsOneWidget);
-    expect(find.text(r'NT$ 25'), findsOneWidget);
+    expect(find.text(r'$25'), findsOneWidget);
     await show(false, timetableOnly: true);
     for (final label in ['表定', '18 分', '台北車站', '台北101', '查看行程詳情']) {
       expect(find.text(label), findsOneWidget);
@@ -154,6 +177,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('捷運單一方向全日表依小時分組，跨日保留次日標記', (t) async {
+    final requests = <String>[];
     await t.pumpWidget(
       MaterialApp(
         home: StationTimetable(
@@ -161,14 +185,17 @@ void main() {
           system: 'TRTC',
           station: 'R10',
           label: '台北車站',
-          query: (_, _) async => {
-            'source': 'Demo',
-            'replaySchedule': true,
-            'rows': <Json>[
-              for (final time in ['08:32', '08:40', '00:04'])
-                {'time': time, 'service': '淡水信義線', 'destination': '淡水'},
-              {'time': '08:35', 'service': '淡水信義線', 'destination': '象山'},
-            ],
+          query: (path, _) async {
+            requests.add(path);
+            return {
+              'source': 'Demo',
+              'replaySchedule': true,
+              'rows': <Json>[
+                for (final time in ['08:32', '08:40', '00:04'])
+                  {'time': time, 'service': '淡水信義線', 'destination': '淡水'},
+                {'time': '08:35', 'service': '淡水信義線', 'destination': '象山'},
+              ],
+            };
           },
         ),
       ),
@@ -181,9 +208,19 @@ void main() {
     await t.ensureVisible(find.text('全日班表'));
     await t.tap(find.text('全日班表'));
     await t.pumpAndSettle();
-    expect(find.text('08 時'), findsOneWidget);
-    expect(find.text('次日 00 時'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'08 時')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'次日 00 時')), findsOneWidget);
     expect(find.text('35'), findsNothing);
+    await t.tap(find.text('週六'));
+    await t.pumpAndSettle();
+    expect(requests.last, contains('date=2026-12-19&holiday=false'));
+    expect(find.bySemanticsLabel(RegExp(r'次日 00 時')), findsOneWidget);
+    await t.tap(find.text('週日、假日'));
+    await t.pumpAndSettle();
+    expect(requests.last, contains('holiday=true'));
+    await t.tap(find.text('平日'));
+    await t.pumpAndSettle();
+    expect(requests.last, contains('date=2026-12-17&holiday=false'));
     await t.pumpWidget(const SizedBox());
   });
 

@@ -1,5 +1,13 @@
 part of 'main.dart';
 
+// V11 includes the status area in its 94 dp header. Keep space for a
+// two-line title even on devices with a taller cutout or larger type.
+double _v11ToolbarHeight(BuildContext context) {
+  final top = MediaQuery.paddingOf(context).top;
+  if (MediaQuery.textScalerOf(context).scale(16) > 19) return 72;
+  return (94.0 - top).clamp(64.0, 72.0);
+}
+
 class _SectionBand extends StatelessWidget {
   const _SectionBand(this.title, {this.action});
   final String title;

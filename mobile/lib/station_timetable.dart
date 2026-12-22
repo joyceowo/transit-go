@@ -80,6 +80,51 @@ class _StationTimetableState extends State<StationTimetable> {
       appNow().difference(alertsRead!) >= const Duration(minutes: 2);
   Timer? retry;
   int serial = 0;
+  int? dayKind;
+  DateTime calendarDay() {
+    final today = operatingDay(wall);
+    if (dayKind == null || dayKind == 2) return today;
+    return today.add(
+      Duration(
+        days: switch (dayKind) {
+          0 => today.weekday > 5 ? 8 - today.weekday : 0,
+          1 => (6 - today.weekday) % 7,
+          _ => 0,
+        },
+      ),
+    );
+  }
+
+  void selectDay(int i) {
+    final d = direction;
+    setState(() {
+      dayKind = i;
+      holiday = i == 2;
+      reload();
+      direction = d;
+    });
+  }
+
+  Widget boardTabs(BuildContext context) {
+    return _SelectionBar(const ['捷運車站', '車廂擁擠度', '時刻表'], 2, (i) {
+      if (i == 0) {
+        Navigator.maybePop(context);
+      }
+      if (i == 1) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => LiveDetailPage(
+              query: widget.query,
+              path: 'rail/TRTC/$station',
+              direction: 0,
+            ),
+          ),
+        );
+      }
+    }, inset: true);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -87,7 +132,7 @@ class _StationTimetableState extends State<StationTimetable> {
     timer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (ModalRoute.of(context)?.isCurrent != true) return;
       setState(() {
-        if (day != operatingDay(wall)) reload();
+        if (day != calendarDay()) reload();
       });
     });
   }
@@ -106,7 +151,7 @@ class _StationTimetableState extends State<StationTimetable> {
     offlineDates.clear();
     alertsRead = null;
     alertsUnknown = false;
-    day = operatingDay(wall);
+    day = calendarDay();
     direction = null;
     partial = false;
     final token = ++serial;
@@ -235,6 +280,12 @@ class _StationTimetableState extends State<StationTimetable> {
       }
     }
     rows.sort((a, b) => (a['minute'] as int).compareTo(b['minute']));
+    if (mounted &&
+        serial == token &&
+        direction != null &&
+        !rows.any((r) => group(r) == direction)) {
+      direction = null;
+    }
     return rows;
   }
 
@@ -295,7 +346,7 @@ class _StationTimetableState extends State<StationTimetable> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      toolbarHeight: 72,
+      toolbarHeight: _v11ToolbarHeight(context),
       titleSpacing: 0,
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -305,11 +356,13 @@ class _StationTimetableState extends State<StationTimetable> {
                 ? '夜間公車班次'
                 : train
                 ? '臺鐵班次時刻'
-                : '月臺時刻表',
+                : '${label.split(" · ").first}　時刻表',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
           if (widget.directories == null)
             Text(
-              label,
+              !bus && !train ? label.split(' · ').last : label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 12),
@@ -317,6 +370,19 @@ class _StationTimetableState extends State<StationTimetable> {
         ],
       ),
       actions: [
+        if (!bus && !train && !upcoming)
+          IconButton(
+            tooltip: '後續班次',
+            icon: const Icon(Icons.schedule),
+            onPressed: () => setState(() {
+              upcoming = true;
+              if (dayKind != null) {
+                dayKind = null;
+                holiday = false;
+                reload();
+              }
+            }),
+          ),
         IconButton(
           tooltip: '更新班次',
           onPressed: () => setState(() => reload(refresh: true)),
@@ -395,7 +461,9 @@ class _StationTimetableState extends State<StationTimetable> {
                     .isAfter(appNow()),
           );
           return ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            padding: matrix
+                ? EdgeInsets.zero
+                : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             itemCount: (grouped.isEmpty ? visible.length : grouped.length) + 1,
             itemBuilder: (ctx, i) {
               if (i == 0) {
@@ -420,25 +488,32 @@ class _StationTimetableState extends State<StationTimetable> {
                         icon: const Icon(Icons.radar),
                         label: const Text('查看各站即時到站'),
                       ),
-                    if (matrix)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${_ymd(day)}${demoSchedule ? ' · 示範班表' : ''}',
-                              style: Theme.of(ctx).textTheme.bodySmall,
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () => setState(() {
-                              holiday = !holiday;
-                              reload();
-                            }),
-                            child: Text(holiday ? '改用一般班表' : '採用國定假日班表'),
-                          ),
-                        ],
-                      )
-                    else if (!bus && !train)
+                    if (matrix) ...[
+                      if (Theme.of(ctx).brightness == Brightness.light)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                          child: boardTabs(ctx),
+                        ),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          14,
+                          10,
+                          14,
+                          Theme.of(ctx).brightness == Brightness.light ? 3 : 8,
+                        ),
+                        child: _SelectionBar(
+                          const ['平日', '週六', '週日、假日'],
+                          dayKind ??
+                              (holiday || day.weekday == 7
+                                  ? 2
+                                  : day.weekday == 6
+                                  ? 1
+                                  : 0),
+                          selectDay,
+                          inset: true,
+                        ),
+                      ),
+                    ] else if (!bus && !train)
                       CheckboxListTile(
                         dense: true,
                         visualDensity: VisualDensity.compact,
@@ -464,7 +539,7 @@ class _StationTimetableState extends State<StationTimetable> {
                     else if (groups.length > 1)
                       DropdownButton<String>(
                         isExpanded: true,
-                        value: direction ?? '',
+                        value: groups.contains(direction) ? direction : '',
                         items: [
                           const DropdownMenuItem(
                             value: '',
@@ -527,14 +602,7 @@ class _StationTimetableState extends State<StationTimetable> {
                               ? "已到表定結束時間"
                               : "表定時間已過，請核對即時班次"}',
                         ),
-                      if (matrix)
-                        _SelectionBar(
-                          const ['後續班次', '全日班表'],
-                          1,
-                          (i) => setState(() => upcoming = i == 0),
-                          inset: true,
-                        )
-                      else
+                      if (!matrix)
                         Wrap(
                           spacing: 8,
                           children: [
@@ -572,12 +640,39 @@ class _StationTimetableState extends State<StationTimetable> {
                         ]),
                         const _SectionBand('車次明細'),
                       ],
-                      if (grouped.isNotEmpty)
+                      if (matrix)
                         Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text(
-                            '${direction ?? visible.first['service']} · 表定發車分鐘',
-                            style: Theme.of(ctx).textTheme.bodySmall,
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            Theme.of(ctx).brightness == Brightness.light
+                                ? 9
+                                : 1,
+                            16,
+                            9,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${demoSchedule ? "模擬班次" : _ymd(day)}${usable.length > 1 && List.generate(usable.length - 1, (j) => usable[j + 1]['minute'] - usable[j]['minute']).toSet().length == 1 ? " · 每 ${usable[1]['minute'] - usable[0]['minute']} 分" : ""}',
+                                  style: Theme.of(ctx).textTheme.bodySmall,
+                                ),
+                              ),
+                              OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 32),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  shape: const StadiumBorder(),
+                                ),
+                                onPressed: () =>
+                                    setState(() => upcoming = true),
+                                child: Text(direction!),
+                              ),
+                            ],
                           ),
                         ),
                       if (visible.isEmpty) const Text('目前查無後續班次'),
@@ -596,59 +691,87 @@ class _StationTimetableState extends State<StationTimetable> {
               if (grouped.isNotEmpty) {
                 final hour = grouped[i - 1];
                 final c = Theme.of(ctx).colorScheme;
-                return DecoratedBox(
+                final active = hour.value.contains(next?['minute']);
+                final dark = c.brightness == Brightness.dark;
+                final ink = dark ? const Color(0xff51d7d7) : c.primary;
+                return Container(
                   decoration: BoxDecoration(
                     color: c.surface,
                     border: Border(bottom: BorderSide(color: c.outlineVariant)),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 8),
+                  child: IntrinsicHeight(
                     child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Container(
                           width: hour.key >= 24
-                              ? 76
-                              : c.brightness == Brightness.dark
+                              ? 74
+                              : dark
                               ? 56
-                              : 46,
+                              : 44,
                           alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          color: hour.value.contains(next?['minute'])
-                              ? c.primary
-                              : c.primaryContainer.withAlpha(95),
+                          color: active
+                              ? teal
+                              : dark
+                              ? const Color(0xff123338)
+                              : const Color(0xfff0fbfa),
                           child: Text(
-                            "${serviceClock(hour.key * 60).split(':').first} 時",
-                            textAlign: TextAlign.center,
+                            hour.key >= 24
+                                ? serviceClock(hour.key * 60).split(':').first
+                                : '${hour.key}',
+                            semanticsLabel:
+                                '${serviceClock(hour.key * 60).split(":").first} 時',
                             style: TextStyle(
-                              color: hour.value.contains(next?['minute'])
-                                  ? c.onPrimary
-                                  : c.onSurfaceVariant,
-                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: active ? Colors.white : ink,
                             ),
                           ),
                         ),
                         Expanded(
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
+                            padding: EdgeInsets.fromLTRB(
+                              dark ? 2 : 12,
+                              7.25,
+                              6,
+                              7.25,
+                            ),
                             child: Wrap(
                               spacing: 12,
-                              runSpacing: 4,
+                              runSpacing: 2,
                               children: [
                                 for (final m in hour.value)
                                   Semantics(
                                     label: serviceClock(m),
                                     excludeSemantics: true,
-                                    child: Text(
-                                      (m % 60).toString().padLeft(2, '0'),
-                                      style: m == next?['minute']
-                                          ? TextStyle(
-                                              color: c.onPrimaryContainer,
-                                              backgroundColor:
-                                                  c.primaryContainer,
-                                              fontWeight: FontWeight.bold,
+                                    child: Container(
+                                      alignment: Alignment.center,
+                                      width: MediaQuery.textScalerOf(
+                                        ctx,
+                                      ).scale(19),
+                                      decoration: m == next?['minute']
+                                          ? BoxDecoration(
+                                              color: c.primaryContainer,
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
                                             )
                                           : null,
+                                      child: Text(
+                                        (m % 60).toString().padLeft(2, '0'),
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          height: 1.4,
+                                          letterSpacing: 0,
+                                          color: m == next?['minute']
+                                              ? ink
+                                              : m < now
+                                              ? c.onSurfaceVariant
+                                              : c.onSurface,
+                                          fontWeight: m == next?['minute']
+                                              ? FontWeight.w700
+                                              : FontWeight.w400,
+                                        ),
+                                      ),
                                     ),
                                   ),
                               ],
