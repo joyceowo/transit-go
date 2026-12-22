@@ -167,7 +167,9 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: bus && items.isNotEmpty
+              ? EdgeInsets.zero
+              : const EdgeInsets.all(16),
           children: [
             if (loading) const LinearProgressIndicator(),
             if (!bus && !demo)
@@ -176,10 +178,12 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
                 icon: const Icon(Icons.place_outlined),
                 label: Text(stationName ?? _BoardState.stations[1][id] ?? id),
               ),
-            if (demo)
-              const _InfoStrip('示範資料 · 非即時資訊')
-            else if (bus && data != null)
-              const _InfoStrip('TDX 車輛定位 · 每 30 秒更新'),
+            if (!(bus && items.isNotEmpty)) ...[
+              if (demo)
+                const _InfoStrip('示範資料 · 非即時資訊')
+              else if (bus && data != null)
+                const _InfoStrip('TDX 車輛定位 · 每 30 秒更新'),
+            ],
             if (failed)
               const Text('查詢失敗，請重新整理')
             else if (!bus && data != null) ...[
@@ -188,36 +192,75 @@ class _LiveDetailPageState extends State<LiveDetailPage> {
             ] else if (bus && items.isEmpty && data != null)
               const Text('此方向暫無有效車輛定位')
             else if (bus && items.isNotEmpty) ...[
-              Text(
-                '${items.length} 輛 · ${active?["plate"] ?? "全部車輛"}',
-                style: Theme.of(context).textTheme.titleMedium,
+              ColoredBox(
+                color: Theme.of(context).colorScheme.surface,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        '${items.length} 輛 · ${active?["plate"] ?? "全部車輛"}',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        demo ? '示範資料 · 非即時資訊' : 'TDX 車輛定位 · 每 30 秒更新',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
               ),
               SizedBox(
-                height: 260,
+                height: (MediaQuery.sizeOf(context).height - 350).clamp(
+                  260.0,
+                  600.0,
+                ),
                 child: _VehicleMap(active == null ? items : [active]),
               ),
-              const Text('圖資 © 內政部國土測繪中心 · 點車牌定位，再點一次顯示全部'),
-              for (final v in items)
-                ListTile(
-                  selected: v == active,
-                  leading: const _ModeIcon(Icons.directions_bus),
-                  title: Text(v['plate']),
-                  subtitle: Text(
-                    [
-                      [
-                        if (v['lowFloor'] == true) '低地板',
-                        if (v['lowFloor'] == false) '非低地板',
-                        if (v['lowFloor'] == null) '低地板資訊未提供',
-                        if (v['liftOrRamp'] == true) '升降或坡板設備',
-                        if (v['electric'] == true) '電動車',
-                      ].join(' · '),
-                      '${coords(v)} · ${taipei(v["updatedAt"])}',
-                    ].join('\n'),
-                  ),
-                  trailing: const Icon(Icons.my_location),
-                  onTap: () =>
-                      setState(() => plate = v == active ? null : v['plate']),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                child: Text(
+                  '圖資 © 內政部國土測繪中心 · 點車牌定位，再點一次顯示全部',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
+              ),
+              Card(
+                margin: const EdgeInsets.symmetric(horizontal: 14),
+                child: Column(
+                  children: [
+                    for (final (i, v) in items.indexed) ...[
+                      if (i > 0)
+                        const Divider(height: 1, indent: 60, endIndent: 14),
+                      ListTile(
+                        selected: v == active,
+                        leading: const _ModeIcon(Icons.directions_bus),
+                        title: Text(v['plate']),
+                        subtitle: Text(
+                          [
+                            [
+                              if (v['lowFloor'] == true) '低地板',
+                              if (v['lowFloor'] == false) '非低地板',
+                              if (v['lowFloor'] == null) '低地板資訊未提供',
+                              if (v['liftOrRamp'] == true) '升降或坡板設備',
+                              if (v['electric'] == true) '電動車',
+                            ].join(' · '),
+                            '${coords(v)} · ${taipei(v["updatedAt"])}',
+                          ].join('\n'),
+                        ),
+                        trailing: const Icon(Icons.my_location),
+                        onTap: () => setState(
+                          () => plate = v == active ? null : v['plate'],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ],
           ],
         ),

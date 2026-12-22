@@ -451,6 +451,13 @@ class _StationTimetableState extends State<StationTimetable> {
           }
           final grouped = hours.entries.toList();
           final matrix = grouped.isNotEmpty;
+          final offlineGrid =
+              train &&
+              offlineDates.isNotEmpty &&
+              direction != null &&
+              !upcoming &&
+              usable.isNotEmpty &&
+              usable.every((r) => r['minute'] < 1440);
           final arrivals = live.where(
             (r) =>
                 fresh(r) &&
@@ -465,7 +472,7 @@ class _StationTimetableState extends State<StationTimetable> {
                     .isAfter(appNow()),
           );
           return ListView.builder(
-            padding: matrix
+            padding: matrix || offlineGrid
                 ? EdgeInsets.zero
                 : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             itemCount: (grouped.isEmpty ? visible.length : grouped.length) + 1,
@@ -577,13 +584,54 @@ class _StationTimetableState extends State<StationTimetable> {
                             style: TextStyle(fontSize: 12),
                           ),
                         ),
-                      if (offlineDates.isNotEmpty)
+                      if (offlineGrid)
+                        ColoredBox(
+                          color: _TransitStatus.tight.background(
+                            Theme.of(ctx).brightness,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.wifi_off,
+                                  size: 18,
+                                  color: _TransitStatus.tight.foreground(
+                                    Theme.of(ctx).brightness,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    [
+                                      '離線班表 · ${offlineDates.join("、")} · 請核對臨時異動。',
+                                      if (alertsUnknown) '部分公告待確認。',
+                                      if (partial) '跨日班表不完整，請更新。',
+                                    ].join(' '),
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      height: 1.5,
+                                      color: _TransitStatus.tight.foreground(
+                                        Theme.of(ctx).brightness,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      else if (offlineDates.isNotEmpty)
                         _InfoStrip(
                           '離線班表 · ${offlineDates.join("、")} · 請核對臨時異動',
                         ),
                       if (train && stale)
                         const _InfoStrip('車次公告已過期，請更新班次再確認。')
-                      else if (train && alertsUnknown)
+                      else if (train && alertsUnknown && !offlineGrid)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Text(
@@ -597,7 +645,8 @@ class _StationTimetableState extends State<StationTimetable> {
                               ? '有班次停駛或取消停靠，請確認其他路線。'
                               : '有班次停駛或取消停靠。${direction == null && groups.length > 1 ? "請先選擇方向。" : "其他表定班次 · ${serviceClock(next['minute'])} ${next['service']} 往 ${next['destination']}，請確認沿途停靠。"}',
                         ),
-                      if (partial) const _InfoStrip('跨日班表未完整取得，請再更新。'),
+                      if (partial && !offlineGrid)
+                        const _InfoStrip('跨日班表未完整取得，請再更新。'),
                       if (!matrix && last >= 0 && !partial)
                         Text(
                           '表定首班 ${serviceClock(usable.first["minute"])} · ${usable.any((r) => r["end"] != null) ? "班距截止" : "末班"} ${serviceClock(last)}\n${last > now
@@ -606,7 +655,17 @@ class _StationTimetableState extends State<StationTimetable> {
                               ? "已到表定結束時間"
                               : "表定時間已過，請核對即時班次"}',
                         ),
-                      if (!matrix)
+                      if (offlineGrid)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+                          child: _SelectionBar(
+                            const ['後續班次', '全日班表'],
+                            1,
+                            (v) => setState(() => upcoming = v == 0),
+                            inset: true,
+                          ),
+                        )
+                      else if (!matrix)
                         Wrap(
                           spacing: 8,
                           children: [
@@ -628,20 +687,20 @@ class _StationTimetableState extends State<StationTimetable> {
                             ),
                           ],
                         ),
-                      if (train &&
-                          offlineDates.isNotEmpty &&
-                          direction != null &&
-                          !upcoming &&
-                          usable.isNotEmpty &&
-                          usable.every((r) => r['minute'] < 1440)) ...[
-                        _SectionBand('${direction!} · 表定發車分鐘'),
-                        _HourGrid([
-                          for (final row in usable)
-                            (
-                              serviceClock(row['minute']),
-                              "${row['service']} 往 ${row['destination']}",
-                            ),
-                        ]),
+                      if (offlineGrid) ...[
+                        _HourGrid(
+                          [
+                            for (final row in usable)
+                              (
+                                serviceClock(row['minute']),
+                                "${row['service']} 往 ${row['destination']}",
+                              ),
+                          ],
+                          offline: true,
+                          nextTime: next == null
+                              ? null
+                              : serviceClock(next['minute']),
+                        ),
                         const _SectionBand('車次明細'),
                       ],
                       if (matrix)

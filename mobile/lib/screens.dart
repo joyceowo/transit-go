@@ -190,7 +190,7 @@ class JourneyCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: onDetails,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          padding: EdgeInsets.fromLTRB(14, 13, 14, showTimetable ? 13 : 9),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -316,7 +316,7 @@ class JourneyCard extends StatelessWidget {
                               duration,
                             ],
                           ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 10),
                         if (compact || bars.length > 3)
                           Wrap(spacing: 6, runSpacing: 4, children: bars)
                         else
@@ -340,7 +340,7 @@ class JourneyCard extends StatelessWidget {
                     );
                   },
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: arriveBy ? 11 : 13),
               ],
               if (showTimetable) ...[
                 for (final ride in plan.rides) ...[
@@ -428,7 +428,7 @@ class JourneyCard extends StatelessWidget {
                 const SizedBox(height: 10),
               ] else if (arriveBy && !stale && wait != null && scheduled)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.only(bottom: 8),
                   child: Wrap(
                     spacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
@@ -522,7 +522,7 @@ class JourneyCard extends StatelessWidget {
                 ),
               if (!showTimetable) ...[
                 const Divider(height: 1),
-                const SizedBox(height: 10),
+                const SizedBox(height: 7),
                 SizedBox(
                   width: double.infinity,
                   child: Wrap(
@@ -1851,7 +1851,7 @@ class _RelayHome extends StatelessWidget {
         _ReturnNotice(owner),
         ColoredBox(
           color: owner.dark ? _relayDarkBar : teal,
-          child: const SizedBox(height: 24),
+          child: const SizedBox(height: 10),
         ),
         _StationHeader(
           title: '你常去哪裡？',
@@ -1865,14 +1865,14 @@ class _RelayHome extends StatelessWidget {
               Card(
                 margin: const EdgeInsets.symmetric(horizontal: 12),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _ShortcutSettings(owner: owner, compact: true),
                       if (shortcuts['住家'] != null && shortcuts['公司'] != null)
                         const Text('起點與終點相同，請選擇不同地點。'),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 16),
                       FilledButton.icon(
                         style: FilledButton.styleFrom(
                           minimumSize: const Size(0, 50),

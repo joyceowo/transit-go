@@ -59,7 +59,7 @@ Future<int?> _chooseTime(
                     title: Text(
                       _clockText(choice),
                       style: const TextStyle(
-                        fontSize: 27,
+                        fontSize: 22,
                         fontFeatures: [FontFeature.tabularFigures()],
                         fontWeight: FontWeight.bold,
                       ),
@@ -98,17 +98,39 @@ Future<int?> _chooseTime(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Wrap(
-                            spacing: 8,
+                            spacing: 6,
                             children: [
                               for (final n in {0, 3, 10, reserve})
                                 ChoiceChip(
                                   showCheckmark: false,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  labelPadding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                  ),
+                                  selectedColor: Theme.of(
+                                    ctx,
+                                  ).colorScheme.primary,
+                                  labelStyle: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: reserve == n
+                                        ? Theme.of(ctx).colorScheme.onPrimary
+                                        : Theme.of(ctx).colorScheme.onSurface,
+                                  ),
                                   shape: const StadiumBorder(),
                                   label: Text(n == 0 ? '剛好' : '提前 $n 分'),
                                   selected: reserve == n,
                                   onSelected: (_) => update(() => reserve = n),
                                 ),
                               ActionChip(
+                                shape: const StadiumBorder(),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                labelPadding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                ),
                                 label: const Text('自訂'),
                                 onPressed: () async {
                                   final n = await _chooseOption(ctx, '額外預留時間', [
@@ -140,10 +162,15 @@ Future<int?> _chooseTime(
                   ),
                 ),
               Padding(
-                padding: const EdgeInsets.all(14),
+                padding: arrival
+                    ? const EdgeInsets.fromLTRB(16, 10, 16, 6)
+                    : const EdgeInsets.all(14),
                 child: SizedBox(
                   width: double.infinity,
                   child: FilledButton(
+                    style: arrival
+                        ? FilledButton.styleFrom(minimumSize: const Size(0, 50))
+                        : null,
                     onPressed: days.isEmpty
                         ? null
                         : () {
@@ -686,16 +713,19 @@ class _CommuteToolsState extends State<CommuteTools>
             : null,
         title: Text(widget.section?.label ?? '行程工具'),
       ),
-      bottomNavigationBar: widget.section == CommuteSection.pass
+      bottomNavigationBar: widget.section == CommuteSection.pass && !monthly
           ? SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 26),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
                 child: FilledButton(
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
-                  onPressed: (monthly ? paidValid : estimateValid)
+                  onPressed: estimateValid
                       ? () => Navigator.maybePop(context)
                       : null,
-                  child: Text(monthly ? '完成累計金額設定' : '完成試算條件設定'),
+                  child: const Text(
+                    '儲存試算條件',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
                 ),
               ),
             )
@@ -748,7 +778,7 @@ class _CommuteToolsState extends State<CommuteTools>
             ],
             if (widget.section == CommuteSection.pass)
               Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: EdgeInsets.only(bottom: monthly ? 28 : 12),
                 child: _SelectionBar(
                   const ['月票試算', '本月累計'],
                   monthly ? 1 : 0,
@@ -765,25 +795,9 @@ class _CommuteToolsState extends State<CommuteTools>
                       : '已達 ${(100 * paid / price).floor()}% · 距回本還差 ${price - paid} 元',
                   eyebrow: '本月累計搭乘票價',
                   emphasize: true,
+                  progress: (paid / price).clamp(0.0, 1.0),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 14,
-                    horizontal: 12,
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      minHeight: 10,
-                      value: (paid / price).clamp(0.0, 1.0),
-                    ),
-                  ),
-                ),
-                _Metrics([
-                  ('本月累計', '\$$paid'),
-                  ('月票', '\$$price'),
-                  (paid >= price ? '已省' : '距回本', '\$${(paid - price).abs()}'),
-                ]),
+                const SizedBox(height: 10),
               ] else if (!monthly && estimateValid) ...[
                 _PageHero(
                   'NT\$ ${_fareText(savings.abs())}',
@@ -793,46 +807,27 @@ class _CommuteToolsState extends State<CommuteTools>
                   emphasize: true,
                   eyebrow: savings >= 0 ? '預估每月省' : '每月預估單買車票可省',
                 ),
-                const SizedBox(height: 14),
+                const _InfoStrip('試算結果僅供參考，實際扣款以票證紀錄為準。'),
+                const SizedBox(height: 10),
               ],
             if (widget.section == null || widget.section == CommuteSection.pass)
               Card(
                 elevation: 0,
-                child: ExpansionTile(
-                  initiallyExpanded: true,
-                  title: Text(
-                    widget.section == null
-                        ? 'TPASS 月票試算'
-                        : monthly
-                        ? '本月累計搭乘票價'
-                        : '試算條件',
-                  ),
-                  subtitle: monthly || widget.section == null
-                      ? const Text('請填入同一票期可抵用的車資')
-                      : null,
-                  childrenPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  children: [
-                    for (int i = 0; i < 4; i++)
-                      if (widget.section == null ||
-                          i == 0 ||
-                          (monthly ? i == 3 : i != 3)) ...[
-                        Row(
+                child: monthly
+                    ? Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Expanded(
-                              child: Text(
-                                ['月票價格', '每日來回車資', '每月往返天數', '已搭乘等值車資'][i],
+                            for (final i in [0, 3]) ...[
+                              Text(
+                                i == 0 ? '月票價格' : '本月累計原票價',
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                            ),
-                            SizedBox(
-                              width: 112,
-                              child: TextField(
-                                textAlign: TextAlign.right,
+                              const SizedBox(height: 6),
+                              TextField(
                                 controller: fares[i],
                                 keyboardType: TextInputType.number,
                                 inputFormatters: [
@@ -840,50 +835,121 @@ class _CommuteToolsState extends State<CommuteTools>
                                   LengthLimitingTextInputFormatter(6),
                                 ],
                                 decoration: InputDecoration(
+                                  filled: true,
+                                  fillColor: Theme.of(
+                                    context,
+                                  ).colorScheme.surfaceContainerLow,
                                   isDense: true,
-                                  filled: false,
-                                  prefixText: i == 2 ? null : 'NT\$ ',
-                                  suffixText: i == 2 ? '天' : null,
-                                  border: InputBorder.none,
-                                  contentPadding: const EdgeInsets.all(8),
+                                  contentPadding: const EdgeInsets.all(12),
                                 ),
                                 onChanged: (v) => updateFare(i, v),
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            if (!paidValid)
+                              const _InfoStrip('請確認價格與累計票價')
+                            else
+                              const Text('請填入同一票期可抵用的車資'),
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 50),
+                              ),
+                              onPressed: paidValid
+                                  ? () => Navigator.maybePop(context)
+                                  : null,
+                              child: const Text(
+                                '儲存累計金額',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ],
                         ),
-                        if (widget.section != null &&
-                            !monthly &&
-                            (i == 1 || i == 2) &&
-                            values[i] >= 0 &&
-                            values[i] <= (i == 1 ? 500 : 31))
-                          fareSlider(i, values[i])
-                        else
-                          const SizedBox(height: 14),
-                      ],
-                    if (widget.section == null)
-                      _InfoStrip(
-                        estimateValid && paidValid
-                            ? passSummary(price, daily, days, paid)
-                            : '請確認價格、車資與天數（0–31）',
                       )
-                    else if (monthly ? !paidValid : !estimateValid)
-                      _InfoStrip(monthly ? '請確認價格與累計票價' : '請確認價格、車資與天數（0–31）'),
-                  ],
-                ),
+                    : ExpansionTile(
+                        initiallyExpanded: true,
+                        title: Text(
+                          widget.section == null ? 'TPASS 月票試算' : '試算條件',
+                        ),
+                        subtitle: widget.section == null
+                            ? const Text('請填入同一票期可抵用的車資')
+                            : null,
+                        childrenPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        children: [
+                          for (int i = 0; i < 4; i++)
+                            if (widget.section == null || i == 0 || i != 3) ...[
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      [
+                                        '月票價格',
+                                        '每日來回車資',
+                                        '每月往返天數',
+                                        '已搭乘等值車資',
+                                      ][i],
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 112,
+                                    child: TextField(
+                                      textAlign: TextAlign.right,
+                                      controller: fares[i],
+                                      keyboardType: TextInputType.number,
+                                      inputFormatters: [
+                                        FilteringTextInputFormatter.digitsOnly,
+                                        LengthLimitingTextInputFormatter(6),
+                                      ],
+                                      decoration: InputDecoration(
+                                        isDense: true,
+                                        filled: false,
+                                        prefixText: i == 2 ? null : 'NT\$ ',
+                                        suffixText: i == 2 ? '天' : null,
+                                        border: InputBorder.none,
+                                        contentPadding: const EdgeInsets.all(8),
+                                      ),
+                                      onChanged: (v) => updateFare(i, v),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (widget.section != null &&
+                                  !monthly &&
+                                  (i == 1 || i == 2) &&
+                                  values[i] >= 0 &&
+                                  values[i] <= (i == 1 ? 500 : 31))
+                                fareSlider(i, values[i])
+                              else
+                                const SizedBox(height: 14),
+                            ],
+                          if (widget.section == null)
+                            _InfoStrip(
+                              estimateValid && paidValid
+                                  ? passSummary(price, daily, days, paid)
+                                  : '請確認價格、車資與天數（0–31）',
+                            )
+                          else if (!estimateValid)
+                            _InfoStrip('請確認價格、車資與天數（0–31）'),
+                        ],
+                      ),
               ),
             if (widget.section == CommuteSection.pass &&
                 !monthly &&
                 estimateValid)
               _Metrics([
-                ('每月單買', '\$${daily * days}'),
-                ('月票', '\$$price'),
-                (savings >= 0 ? '月票省' : '單買省', '\$${savings.abs()}'),
+                ('每月單買', '\$${_fareText(daily * days)}'),
+                ('月票', '\$${_fareText(price)}'),
+                (savings >= 0 ? '月票省' : '單買省', '\$${_fareText(savings.abs())}'),
               ]),
-            if (widget.section == CommuteSection.pass &&
-                !monthly &&
-                estimateValid)
-              const _InfoStrip('試算結果僅供參考，請填入同一票期可抵用的車資。'),
             if (widget.section == null ||
                 widget.section == CommuteSection.schedule) ...[
               if (widget.section == CommuteSection.schedule && bulletin != null)

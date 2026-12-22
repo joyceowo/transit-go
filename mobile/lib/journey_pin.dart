@@ -210,7 +210,7 @@ Future<bool> _pinSheet(
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 14,
-                      vertical: 16,
+                      vertical: 12,
                     ),
                     counterText: '',
                     fillColor: Theme.of(ctx).scaffoldBackgroundColor,
@@ -221,7 +221,7 @@ Future<bool> _pinSheet(
                   ),
                   onChanged: (v) => update(() => name = v.trim()),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
@@ -252,7 +252,7 @@ Future<bool> _pinSheet(
                   '重複日期',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 _weekPicker(colors, days, update),
                 const SizedBox(height: 10),
                 for (final (id, title, note) in [
@@ -262,6 +262,7 @@ Future<bool> _pinSheet(
                 ]) ...[
                   SwitchListTile(
                     dense: true,
+                    visualDensity: VisualDensity.compact,
                     contentPadding: EdgeInsets.zero,
                     title: Text(
                       title,
@@ -293,7 +294,7 @@ Future<bool> _pinSheet(
                   const Text('示範行程，請確認出門時間。', style: TextStyle(fontSize: 12)),
                 if (days.isEmpty)
                   Text('請選擇至少一天', style: TextStyle(color: colors.error)),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 FilledButton.icon(
                   style: _journeyButton(ctx),
                   onPressed: days.isEmpty || name.isEmpty

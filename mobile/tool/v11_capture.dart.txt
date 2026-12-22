@@ -661,6 +661,7 @@ Future<void> app(int n, {int? flow}) async {
   SharedPreferences.setMockInitialValues({
     'dark': n >= 102 || n >= 93 && n <= 94,
     'explainedLocation': flow != 2,
+    if (n == 8 && capturing) _reminderKeys['missed']!: true,
     'explainedNotifications': flow == 8,
     if (n != 9 && n != 96) ...{
       '住家': jsonEncode(
@@ -861,6 +862,16 @@ Future<void> show(int n) async {
       b.destination = relayPoint(8);
     }
     if ([10, 11, 26].contains(k)) {
+      if (k != 11 && capturing) {
+        owner.shortcuts['住家'] = {
+          ...relayPoint(0),
+          'description': comparison['5'][0],
+        };
+        owner.shortcuts['公司'] = {
+          ...relayPoint(8),
+          'description': comparison['5'][1],
+        };
+      }
       _pickPlace(
         b.context,
         owner,
@@ -1511,12 +1522,10 @@ Future<void> show(int n) async {
     return;
   }
   if (k == 86 || k == 87) {
-    _pickPlace(
-      ctx,
-      owner,
-      k == 86 ? '設定常用起點' : '設定常用終點',
-      k == 86 ? relayPoint(0) : relayPoint(8),
-    );
+    _pickPlace(ctx, owner, k == 86 ? '設定常用起點' : '設定常用終點', {
+      ...relayPoint(k == 86 ? 0 : 8),
+      'description': comparison['5'][k == 86 ? 0 : 1],
+    });
     return;
   }
   if (k == 88) push(_ServiceNotices(owner: owner));

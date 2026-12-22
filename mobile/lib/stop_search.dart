@@ -487,8 +487,8 @@ class _StationRoutesState extends State<_StationRoutes> {
         child: ListView(
           children: [
             Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               color: colors.surface,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               child: Wrap(
                 spacing: 8,
                 children: [
@@ -500,6 +500,7 @@ class _StationRoutesState extends State<_StationRoutes> {
                   ].indexed)
                     ChoiceChip(
                       label: Text(label),
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
                       showCheckmark: false,
                       shape: const StadiumBorder(),
                       selectedColor: colors.primary,
@@ -528,7 +529,9 @@ class _StationRoutesState extends State<_StationRoutes> {
                       InkWell(
                         onTap: () => Navigator.pop(context, r),
                         child: Container(
-                          constraints: const BoxConstraints(minHeight: 70.5),
+                          constraints: BoxConstraints(
+                            minHeight: r["nextMinutes"] == null ? 68 : 72.2,
+                          ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
                             vertical: 9,
@@ -546,7 +549,7 @@ class _StationRoutesState extends State<_StationRoutes> {
                                     ),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 6,
-                                      vertical: 4,
+                                      vertical: 2,
                                     ),
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,

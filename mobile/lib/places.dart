@@ -342,7 +342,13 @@ class _PlacePickerState extends State<_PlacePicker> {
       onSubmitted: (_) => lookup(false),
       decoration: InputDecoration(
         isDense: true,
-        hintText: '搜尋地點、車站或輸入地址',
+        hintText: shortcut
+            ? (widget.initial['description'] as String? ?? '搜尋地點、車站或輸入地址')
+            : '搜尋站名、車站或地址',
+        hintStyle: TextStyle(
+          fontSize: 15,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
         counterText: '',
         filled: true,
         fillColor: shortcut
@@ -462,8 +468,11 @@ class _PlacePickerState extends State<_PlacePicker> {
             : null,
         appBar: AppBar(
           titleSpacing: shortcut ? 18 : null,
+          actionsPadding: shortcut
+              ? const EdgeInsets.only(top: 20, right: 4)
+              : null,
           toolbarHeight: issue != null
-              ? 76
+              ? _v11ToolbarHeight(context)
               : shortcut
               ? 68
               : null,
@@ -482,14 +491,17 @@ class _PlacePickerState extends State<_PlacePicker> {
                 )
               : null,
           automaticallyImplyLeading: false,
-          title: Text(
-            shortcut ? widget.title.replaceFirst('設定常用', '選擇') : widget.title,
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 19,
-              color: shortcut
-                  ? Theme.of(context).colorScheme.onSurface
-                  : Colors.white,
+          title: Padding(
+            padding: EdgeInsets.only(top: shortcut ? 20 : 0),
+            child: Text(
+              shortcut ? widget.title.replaceFirst('設定常用', '選擇') : widget.title,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 19,
+                color: shortcut
+                    ? Theme.of(context).colorScheme.onSurface
+                    : Colors.white,
+              ),
             ),
           ),
           backgroundColor: shortcut
@@ -536,27 +548,57 @@ class _PlacePickerState extends State<_PlacePicker> {
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
               if (message != null)
-                Row(
-                  children: [
-                    Expanded(
-                      child: _InfoStrip(
-                        message!,
-                        status: _TransitStatus.tight,
-                        icon: issue == null
-                            ? Icons.info_outline
-                            : Icons.location_off_outlined,
-                      ),
+                if (issue == LocationIssue.disabled ||
+                    issue == LocationIssue.blocked)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
                     ),
-                    if (issue == LocationIssue.blocked ||
-                        issue == LocationIssue.disabled)
-                      TextButton(
-                        onPressed: issue == LocationIssue.disabled
-                            ? Geolocator.openLocationSettings
-                            : Geolocator.openAppSettings,
-                        child: const Text('開啟設定'),
+                    decoration: BoxDecoration(
+                      color: _TransitStatus.tight.background(
+                        Theme.of(context).brightness,
                       ),
-                  ],
-                ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.location_off_outlined,
+                          size: 18,
+                          color: _TransitStatus.tight.foreground(
+                            Theme.of(context).brightness,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            message!,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: _TransitStatus.tight.foreground(
+                                Theme.of(context).brightness,
+                              ),
+                            ),
+                          ),
+                        ),
+                        OutlinedButton(
+                          onPressed: issue == LocationIssue.disabled
+                              ? Geolocator.openLocationSettings
+                              : Geolocator.openAppSettings,
+                          child: const Text('開啟設定'),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  _InfoStrip(
+                    message!,
+                    status: _TransitStatus.tight,
+                    icon: issue == null
+                        ? Icons.info_outline
+                        : Icons.location_off_outlined,
+                  ),
               if (shortcut) ...[
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12),
@@ -587,37 +629,61 @@ class _PlacePickerState extends State<_PlacePicker> {
                 const SizedBox(height: 27),
               ],
               if (shortcut) ...[
-                FilledButton(
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
-                  onPressed: busy
-                      ? null
-                      : () {
-                          if (q.isEmpty) {
-                            Navigator.pop(context, widget.initial);
-                          } else {
-                            lookup(false);
-                          }
-                        },
-                  child: Text(q.isEmpty ? '使用目前的地點' : '搜尋輸入的地址'),
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 50),
+                    ),
+                    onPressed: busy
+                        ? null
+                        : () {
+                            if (q.isEmpty) {
+                              Navigator.pop(context, widget.initial);
+                            } else {
+                              lookup(false);
+                            }
+                          },
+                    child: Text(
+                      q.isEmpty ? '使用目前的地點' : '搜尋輸入的地址',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   leading: const _ModeIcon(Icons.my_location),
-                  title: const Text('目前位置'),
+                  minTileHeight: 85,
+                  minVerticalPadding: 18,
+                  horizontalTitleGap: 10,
+                  title: const Text(
+                    '目前位置',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
                   subtitle: const Text('定位後選擇地址'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: busy ? null : () => lookup(true),
                 ),
               ] else if (q.isEmpty)
                 Card(
+                  margin: EdgeInsets.only(top: message == null ? 0 : 5),
                   child: Column(
                     children: [
                       ListTile(
                         dense: true,
-                        minTileHeight: 64,
+                        minTileHeight: 66,
                         leading: const _ModeIcon(Icons.my_location),
-                        title: const Text('目前位置'),
+                        title: const Text(
+                          '目前位置',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                         subtitle: const Text('定位後選擇地址'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: busy ? null : () => lookup(true),
@@ -626,21 +692,23 @@ class _PlacePickerState extends State<_PlacePicker> {
                         const Divider(height: 1, indent: 60),
                         ListTile(
                           dense: true,
-                          minTileHeight: 64,
+                          minTileHeight: 67,
                           leading: _ModeIcon(
                             e.key == '住家'
                                 ? Icons.home_outlined
                                 : Icons.business_outlined,
                           ),
-                          title: Text(_endpointLabel(e.key)),
-                          subtitle: Text(e.value['label']),
+                          title: Text(e.value['label']),
+                          subtitle: Text(
+                            e.value['description'] ?? _endpointLabel(e.key),
+                          ),
                           onTap: () => Navigator.pop(context, e.value),
                         ),
                       ],
                       const Divider(height: 1, indent: 60),
                       ListTile(
                         dense: true,
-                        minTileHeight: 64,
+                        minTileHeight: 56,
                         leading: const _ModeIcon(Icons.map_outlined),
                         title: const Text('地圖選點'),
                         subtitle: const Text('在地圖上指定位置'),
@@ -656,7 +724,9 @@ class _PlacePickerState extends State<_PlacePicker> {
                   children: [
                     for (final (i, name) in const ['全部', '車站', '地址'].indexed)
                       ChoiceChip(
+                        shape: const StadiumBorder(),
                         label: Text(name),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
                         selected: resultFilter == i,
                         showCheckmark: false,
                         selectedColor: Theme.of(context).colorScheme.primary,
@@ -691,13 +761,16 @@ class _PlacePickerState extends State<_PlacePicker> {
                     ),
                   ),
               if (shortcut || resultFilter != 2) ...[
-                const SizedBox(height: 12),
-                _SectionBand(q.isEmpty ? '常用地點與交通樞紐' : '符合的車站'),
+                if (q.isEmpty || shortcut || matches.isNotEmpty) ...[
+                  SizedBox(height: shortcut ? 0 : 8),
+                  _SectionBand(q.isEmpty ? '常用地點與交通樞紐' : '符合的車站'),
+                ],
                 if (hubs.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 12),
                     child: Text('熱門車站無符合項目，按搜尋查詢地址。'),
                   ),
+                if (shortcut) const SizedBox(height: 20),
                 Card(
                   margin: shortcut ? EdgeInsets.zero : null,
                   shape: shortcut ? const RoundedRectangleBorder() : null,
@@ -708,7 +781,11 @@ class _PlacePickerState extends State<_PlacePicker> {
                           Divider(height: 1, indent: shortcut ? 0 : 60),
                         ListTile(
                           dense: true,
-                          minTileHeight: shortcut ? 55 : null,
+                          minTileHeight: shortcut
+                              ? 55
+                              : q.isNotEmpty
+                              ? 66
+                              : null,
                           contentPadding: shortcut ? EdgeInsets.zero : null,
                           horizontalTitleGap: shortcut ? 10 : null,
                           leading: _ModeIcon(

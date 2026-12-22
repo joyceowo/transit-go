@@ -338,8 +338,9 @@ class _RideClockCard extends StatelessWidget {
     this.minutes,
     this.detail, {
     this.urgent = false,
+    this.boarding = false,
   });
-  final bool urgent;
+  final bool urgent, boarding;
   final String label, detail;
   final int? minutes;
 
@@ -350,9 +351,14 @@ class _RideClockCard extends StatelessWidget {
       color: Theme.of(context).scaffoldBackgroundColor,
       shape: const RoundedRectangleBorder(),
       elevation: 0,
-      margin: const EdgeInsets.symmetric(vertical: 8),
+      margin: boarding
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(vertical: 8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: boarding ? 9 : 14,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -361,8 +367,18 @@ class _RideClockCard extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(color: colors.onSurfaceVariant),
             ),
-            Text(
-              minutes == null ? '—' : '$minutes 分',
+            Text.rich(
+              TextSpan(
+                text: minutes == null
+                    ? '—'
+                    : boarding
+                    ? '$minutes'
+                    : '$minutes 分',
+                children: [
+                  if (boarding && minutes != null)
+                    const TextSpan(text: ' 分', style: TextStyle(fontSize: 24)),
+                ],
+              ),
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: urgent
@@ -383,7 +399,14 @@ class _RideClockCard extends StatelessWidget {
 }
 
 class _HourGrid extends StatelessWidget {
-  const _HourGrid(this.departures, {this.destination = false});
+  const _HourGrid(
+    this.departures, {
+    this.destination = false,
+    this.offline = false,
+    this.nextTime,
+  });
+  final bool offline;
+  final String? nextTime;
   final List<(String, String)> departures;
   final bool destination;
 
@@ -395,6 +418,89 @@ class _HourGrid extends StatelessWidget {
       hours.putIfAbsent(time.substring(0, 2), () => []).add((time, label));
     }
     final colors = Theme.of(context).colorScheme;
+    if (offline) {
+      return ColoredBox(
+        color: colors.surface,
+        child: Column(
+          children: [
+            for (final entry in hours.entries)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: colors.outlineVariant),
+                  ),
+                ),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        width: 44,
+                        alignment: Alignment.center,
+                        color: entry.value.any((e) => e.$1 == nextTime)
+                            ? teal
+                            : colors.secondaryContainer,
+                        child: Text(
+                          int.parse(entry.key).toString(),
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: entry.value.any((e) => e.$1 == nextTime)
+                                ? Colors.white
+                                : colors.onSecondaryContainer,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(7, 6, 6, 6),
+                          child: Wrap(
+                            runSpacing: 4,
+                            children: [
+                              for (final (time, label) in entry.value)
+                                Tooltip(
+                                  message: '$time $label',
+                                  child: Container(
+                                    alignment: Alignment.center,
+                                    width: MediaQuery.textScalerOf(
+                                      context,
+                                    ).scale(31),
+                                    decoration: time == nextTime
+                                        ? BoxDecoration(
+                                            color: teal,
+                                            borderRadius: BorderRadius.circular(
+                                              7,
+                                            ),
+                                          )
+                                        : null,
+                                    child: Text(
+                                      time.substring(3, 5),
+                                      semanticsLabel: time,
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        height: 22 / 15,
+                                        color: time == nextTime
+                                            ? Colors.white
+                                            : colors.onSurface,
+                                        fontWeight: time == nextTime
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return Card(
       child: Column(
         children: [
@@ -453,9 +559,11 @@ class _PageHero extends StatelessWidget {
     this.status,
     this.eyebrow,
     this.emphasize = false,
+    this.progress,
     this.padding = const EdgeInsets.all(18),
   });
   final EdgeInsetsGeometry padding;
+  final double? progress;
   final bool emphasize;
   final _TransitStatus? status;
   final String title, subtitle;
@@ -487,6 +595,7 @@ class _PageHero extends StatelessWidget {
               fontWeight: FontWeight.bold,
             ),
           ),
+        if (progress != null) const SizedBox(height: 19),
         Text(
           title,
           style: TextStyle(
@@ -504,6 +613,17 @@ class _PageHero extends StatelessWidget {
             fontWeight: FontWeight.w800,
           ),
         ),
+        if (progress != null) ...[
+          const SizedBox(height: 19),
+          LinearProgressIndicator(
+            value: progress,
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(4),
+            color: const Color(0xff93e2bf),
+            backgroundColor: Colors.white24,
+          ),
+          const SizedBox(height: 8),
+        ],
         const SizedBox(height: 5),
         Text(
           subtitle,
@@ -562,7 +682,7 @@ class _ReminderDefaults extends StatelessWidget {
             ('stop', '前一站提醒', Icons.notifications_none, '每一段下車前提醒'),
             ('missed', '接不上時立即通知', Icons.alt_route, '偵測到轉乘失敗時'),
           ]) ...[
-            if (id != 'leave') const Divider(height: 1),
+            if (id != 'leave') const Divider(height: 1, indent: 60),
             SwitchListTile.adaptive(
               dense: true,
               secondary: _ModeIcon(icon),
@@ -598,8 +718,12 @@ Future<bool> _permissionGuide(
         MaterialPageRoute(
           builder: (ctx) => Scaffold(
             appBar: AppBar(
-              automaticallyImplyLeading: location,
-              toolbarHeight: location ? _v11ToolbarHeight(ctx) : 56,
+              toolbarHeight: _v11ToolbarHeight(ctx),
+              leading: Padding(
+                padding: const EdgeInsets.only(top: 22),
+                child: BackButton(onPressed: () => Navigator.pop(ctx, false)),
+              ),
+              actionsPadding: const EdgeInsets.only(top: 22, right: 6),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
@@ -618,7 +742,7 @@ Future<bool> _permissionGuide(
                     CustomPaint(
                       painter: _LocationExample(Theme.of(ctx).colorScheme),
                       child: SizedBox(
-                        height: MediaQuery.sizeOf(ctx).height * .405,
+                        height: MediaQuery.sizeOf(ctx).height * .397,
                         width: double.infinity,
                         child: const Align(
                           alignment: Alignment.bottomRight,
@@ -638,7 +762,7 @@ Future<bool> _permissionGuide(
                     ),
                   ] else
                     Container(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.fromLTRB(20, 10, 18, 14),
                       color: Theme.of(ctx).appBarTheme.backgroundColor,
                       child: const Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -647,26 +771,50 @@ Future<bool> _permissionGuide(
                             '該出門、該下車時\n提醒你',
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 25,
+                              fontSize: 22,
+                              height: 1.32,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                           Text(
                             '只在接力時提醒你，之後可在偏好設定調整。',
-                            style: TextStyle(color: Colors.white),
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              height: 1.6,
+                            ),
                           ),
                         ],
                       ),
                     ),
                   if (!location)
-                    Material(
-                      color: Theme.of(ctx).appBarTheme.backgroundColor,
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Theme.of(ctx).appBarTheme.backgroundColor ?? teal,
+                            Colors.transparent,
+                          ],
+                          stops: const [.48, .48],
+                        ),
+                      ),
                       child: Card(
-                        margin: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                        margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
                         child: const ListTile(
-                          leading: _ModeIcon(Icons.notifications_active),
-                          title: Text('下一站下車 · 汐止火車站'),
-                          subtitle: Text('轉乘區間車 1142 · 08:31 發車'),
+                          leading: _ModeIcon(Icons.notifications_none),
+                          title: Text(
+                            '現在下車：汐止火車站',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '走天橋進站，區間車 08:31 開，緩衝 3 分。',
+                            style: TextStyle(fontSize: 12),
+                          ),
                           trailing: Text(
                             '範例',
                             style: TextStyle(
@@ -679,8 +827,8 @@ Future<bool> _permissionGuide(
                     ),
                   if (!location) ...[
                     const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 14),
-                      child: _SectionBand('新行程提醒預設'),
+                      padding: EdgeInsets.symmetric(horizontal: 16),
+                      child: _SectionBand('要收到哪些提醒'),
                     ),
                     if (prefs != null)
                       Padding(
@@ -701,14 +849,14 @@ Future<bool> _permissionGuide(
                               title: Text('找出最近的站牌與車站'),
                               subtitle: Text('可用目前位置查詢附近班次'),
                             ),
-                            Divider(height: 1),
+                            Divider(height: 1, indent: 60),
                             ListTile(
                               dense: true,
                               leading: _ModeIcon(Icons.search),
                               title: Text('手動搜尋地點'),
                               subtitle: Text('也可輸入地址、選擇車站或地圖選點'),
                             ),
-                            Divider(height: 1),
+                            Divider(height: 1, indent: 60),
                             ListTile(
                               dense: true,
                               leading: _ModeIcon(Icons.location_on_outlined),
@@ -723,28 +871,39 @@ Future<bool> _permissionGuide(
                 ],
               ),
             ),
-            bottomNavigationBar: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        icon: Icon(
-                          location
-                              ? Icons.my_location
-                              : Icons.notifications_none,
+            bottomNavigationBar: Material(
+              color: Theme.of(ctx).colorScheme.surface,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 50),
+                          ),
+                          icon: Icon(
+                            location
+                                ? Icons.my_location
+                                : Icons.notifications_none,
+                          ),
+                          onPressed: () => Navigator.pop(ctx, true),
+                          label: Text(location ? '允許使用位置' : '開啟通知'),
                         ),
-                        onPressed: () => Navigator.pop(ctx, true),
-                        label: Text(location ? '允許使用位置' : '開啟通知'),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonal(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('之後再說'),
-                    ),
-                  ],
+                      const SizedBox(width: 10),
+                      FilledButton.tonal(
+                        style: FilledButton.styleFrom(
+                          minimumSize: Size(location ? 84 : 100, 50),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: Text(location ? '先不要' : '之後再說'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -787,7 +787,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
     AppBar header() => AppBar(
       toolbarHeight: tab == 2 || tab == 3 || tab == 1
           ? _v11ToolbarHeight(context)
-          : home
+          : tab == 4
           ? 70
           : null,
       shape: tab == 4 && !home
@@ -801,7 +801,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
                 ? 14
                 : 16
           : null,
-      actionsPadding: home
+      actionsPadding: tab == 4
           ? const EdgeInsets.only(top: 22, right: 2)
           : tab == 2
           ? const EdgeInsets.only(top: 22)
@@ -819,7 +819,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
           : FittedBox(
               fit: BoxFit.scaleDown,
               child: Padding(
-                padding: EdgeInsets.only(top: home ? 22 : 0),
+                padding: const EdgeInsets.only(top: 22),
                 child: _RelayBrand(
                   configured: _hasRelayRoute(shortcuts),
                   located: located,
@@ -1041,13 +1041,12 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
     ),
     child: Padding(
       padding: EdgeInsets.only(
-        left: tab == 1 || tab == 2 || relayFront || plannerFront ? 4 : 0,
-        right: tab == 1 || tab == 2 || relayFront || plannerFront ? 4 : 0,
-        bottom: tab == 2 || tab == 0 || tab == 1 || relayFront
-            ? ((24.0 - MediaQuery.paddingOf(context).bottom).clamp(0.0, 20.0) -
-                      (plannerFront ? 1.0 : 0.0))
-                  .clamp(0.0, 20.0)
-            : 0,
+        left: 4,
+        right: 4,
+        bottom:
+            ((24.0 - MediaQuery.paddingOf(context).bottom).clamp(0.0, 20.0) -
+                    (plannerFront ? 1.0 : 0.0))
+                .clamp(0.0, 20.0),
       ),
       child: _RelayNavigation(
         front: relayFront || plannerFront,
@@ -4197,9 +4196,9 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                 ),
                 padding: EdgeInsets.fromLTRB(
                   14,
-                  10,
+                  summaryTools ? 11 : 10,
                   14,
-                  summaryTools ? (filter == 0 ? 6 : 16) : 0,
+                  summaryTools ? (filter == 0 ? 0 : 4) : 0,
                 ),
                 child: Column(
                   children: [
@@ -4211,6 +4210,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                           children: [
                             for (final home in [true, false])
                               ActionChip(
+                                shape: const StadiumBorder(),
                                 avatar: Icon(
                                   home
                                       ? Icons.home_outlined
@@ -4293,7 +4293,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     ],
                     if (!filtersFirst && !inlinePlan) ...[
                       sorting(),
-                      const SizedBox(height: 6),
+                      SizedBox(height: summaryTools ? 17 : 6),
                     ],
                     Row(
                       children: [
@@ -4386,7 +4386,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                 ),
               ),
               if ((summaryTools && filter == 0) || inlinePlan)
-                const SizedBox(height: 10)
+                SizedBox(height: summaryTools ? 4 : 10)
               else if (summaryTools && filter == 1)
                 Container(
                   color: Theme.of(context).brightness == Brightness.light
