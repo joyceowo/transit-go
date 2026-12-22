@@ -53,7 +53,8 @@ class _Plan {
       .where((l) => l['mode'] == 'WALK')
       .fold(0, (s, l) => s + transferWalkSeconds(l));
   int? margin(int i) {
-    final at = i == 0 ? start : _time(rides[i - 1]['arrive'])!;
+    final at = i == 0 ? start : _time(rides[i - 1]['arrive']);
+    if (at == null) return null;
     final now = appNow().toUtc();
     final ready = i == 0 && rides.first['asOfNow'] == true || at.isBefore(now)
         ? now
@@ -522,10 +523,11 @@ class _TimeLabel extends StatelessWidget {
     required this.text,
     required this.danger,
     this.chip = true,
+    this.showIcon = false,
     this.tight = false,
   });
   final String text;
-  final bool danger, chip, tight;
+  final bool danger, chip, tight, showIcon;
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
@@ -543,13 +545,32 @@ class _TimeLabel extends StatelessWidget {
       decoration: chip
           ? BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12))
           : null,
-      child: Text(
-        text,
-        style: TextStyle(
-          color: chip ? fg : c.onSurfaceVariant,
-          fontSize: 12,
-          fontWeight: chip ? FontWeight.bold : FontWeight.normal,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showIcon) ...[
+            Icon(
+              danger
+                  ? Icons.close
+                  : tight
+                  ? Icons.bolt
+                  : Icons.check,
+              size: 13,
+              color: fg,
+            ),
+            const SizedBox(width: 3),
+          ],
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: chip ? fg : c.onSurfaceVariant,
+                fontSize: 12,
+                fontWeight: chip ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

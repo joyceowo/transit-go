@@ -8,6 +8,7 @@ import android.content.*
 import android.os.Build
 import android.content.pm.PackageManager
 import android.Manifest
+import android.widget.RemoteViews
 
 class MainActivity : FlutterActivity() {
     private val createdAt = android.os.SystemClock.elapsedRealtime()
@@ -142,7 +143,8 @@ class MainActivity : FlutterActivity() {
                 "journeyNotice" -> result.success(RideReceiver.notice(this,
                     call.argument<String>("title") ?: "", call.argument<String>("body") ?: "",
                     if (call.argument<Boolean>("resumeRide") == true) 722 else 721,
-                    segment = call.argument<Int>("segment") ?: 0, segments = call.argument<Int>("segments") ?: 0))
+                    segment = call.argument<Int>("segment") ?: 0, segments = call.argument<Int>("segments") ?: 0,
+                    labels = call.argument<List<String>>("segmentLabels").orEmpty()))
                 "share" -> {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, call.argument<String>("text"))
@@ -332,7 +334,7 @@ class RideReceiver : BroadcastReceiver() {
         }
 
         @Suppress("DEPRECATION")
-        fun notice(c: Context, title: String, body: String, id: Int = 719, silentUpdate: Boolean = false, segment: Int = 0, segments: Int = 0): Boolean {
+        fun notice(c: Context, title: String, body: String, id: Int = 719, silentUpdate: Boolean = false, segment: Int = 0, segments: Int = 0, labels: List<String> = emptyList()): Boolean {
             if (!enabled(c)) return false
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else Notification.Builder(c)
             val open = PendingIntent.getActivity(c, id, Intent(c, MainActivity::class.java)
@@ -349,8 +351,29 @@ class RideReceiver : BroadcastReceiver() {
             if (id == 722 && segment in 1..segments) {
                 detail.setBigContentTitle(title).setSummaryText("乘車進度 · $segment / $segments")
             }
+            // Keep the standard compact and private lock-screen templates. Only
+            // replace the expanded body when the whole trip fits in the row.
+            if (Build.VERSION.SDK_INT >= 24 && id == 722 && segments in 2..3 &&
+                segment in 1..segments && labels.size == segments &&
+                c.resources.configuration.fontScale <= 1.3f) {
+                val panel = RemoteViews(c.packageName, R.layout.ride_progress)
+                panel.setTextViewText(R.id.ride_title, title)
+                panel.setTextViewText(R.id.ride_body, body)
+                val dots = intArrayOf(R.id.ride_dot1, R.id.ride_dot2, R.id.ride_dot3)
+                val names = intArrayOf(R.id.ride_name1, R.id.ride_name2, R.id.ride_name3)
+                if (segments == 2) panel.setViewVisibility(R.id.ride_last, android.view.View.GONE)
+                for (i in labels.indices) {
+                    panel.setTextViewText(dots[i], if (i+1 < segment) "✓" else (i+1).toString())
+                    panel.setInt(dots[i], "setBackgroundResource",
+                        if (i+1 == segment) R.drawable.ride_current else R.drawable.work_segment)
+                    panel.setTextViewText(names[i], labels[i])
+                }
+                builder.setStyle(Notification.DecoratedCustomViewStyle()).setCustomBigContentView(panel)
+            } else {
+                builder.setStyle(detail)
+            }
             val notice = builder.setSmallIcon(R.drawable.ic_relay_notification).setColor(0xff00777f.toInt())
-                .setContentTitle(if (id == 719) "示範 · $title" else title).setContentText(body).setStyle(detail)
+                .setContentTitle(if (id == 719) "示範 · $title" else title).setContentText(body)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(open)
                 .setOnlyAlertOnce(silentUpdate).build()
             return try {

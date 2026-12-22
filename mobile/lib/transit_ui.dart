@@ -361,7 +361,7 @@ class _RideClockCard extends StatelessWidget {
                     ? _TransitStatus.tight.foreground(colors.brightness)
                     : colors.primary,
                 fontWeight: FontWeight.w900,
-                fontSize: urgent ? 62 : 60,
+                fontSize: 76,
                 height: 1.18,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -589,7 +589,7 @@ Future<bool> _permissionGuide(
           builder: (ctx) => Scaffold(
             appBar: AppBar(
               automaticallyImplyLeading: location,
-              toolbarHeight: location ? 72 : 56,
+              toolbarHeight: location ? _v11ToolbarHeight(ctx) : 56,
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
@@ -608,7 +608,7 @@ Future<bool> _permissionGuide(
                     CustomPaint(
                       painter: _LocationExample(Theme.of(ctx).colorScheme),
                       child: SizedBox(
-                        height: MediaQuery.sizeOf(ctx).height * .40,
+                        height: MediaQuery.sizeOf(ctx).height * .405,
                         width: double.infinity,
                         child: const Align(
                           alignment: Alignment.bottomRight,
@@ -652,7 +652,7 @@ Future<bool> _permissionGuide(
                     Material(
                       color: Theme.of(ctx).appBarTheme.backgroundColor,
                       child: Card(
-                        margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                        margin: const EdgeInsets.fromLTRB(16, 0, 16, 20),
                         child: const ListTile(
                           leading: _ModeIcon(Icons.notifications_active),
                           title: Text('下一站下車 · 汐止火車站'),

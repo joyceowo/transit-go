@@ -360,9 +360,13 @@ class _StationTimetableState extends State<StationTimetable> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          if (widget.directories == null)
+          if (widget.directories == null || train)
             Text(
-              !bus && !train ? label.split(' · ').last : label,
+              train
+                  ? '$label · ${_ymd(day)}${demoSchedule ? " · 示範班表" : ""}'
+                  : !bus
+                  ? label.split(' · ').last
+                  : label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 12),
@@ -476,7 +480,7 @@ class _StationTimetableState extends State<StationTimetable> {
                         icon: const Icon(Icons.search),
                         label: Text('$label · $station'),
                       ),
-                    if (!matrix)
+                    if (!matrix && !train)
                       Text(
                         '${_ymd(day)} 營運日 · 臺灣時間 04:00 換日',
                         style: Theme.of(ctx).textTheme.bodySmall,
@@ -565,7 +569,7 @@ class _StationTimetableState extends State<StationTimetable> {
                     else if (rows.isEmpty)
                       const _InfoStrip('官方未提供本站當日發車時間，請查即時看板。')
                     else ...[
-                      if (demoSchedule && !matrix)
+                      if (demoSchedule && !matrix && !train)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 6),
                           child: Text(
@@ -799,7 +803,7 @@ class _StationTimetableState extends State<StationTimetable> {
                     : null,
                 child: ListTile(
                   dense: train,
-                  minTileHeight: train ? 72 : null,
+                  minTileHeight: train ? 68 : null,
                   leading: train && row['end'] == null
                       ? Text(
                           serviceClock(row['minute']),
@@ -818,6 +822,12 @@ class _StationTimetableState extends State<StationTimetable> {
                       ? Text(
                           cancelled(row)
                               ? '停駛'
+                              : !stale &&
+                                    demoSchedule &&
+                                    row['delayMinutes'] is int
+                              ? row['delayMinutes'] > 0
+                                    ? "誤點 +${row['delayMinutes']}"
+                                    : '準點'
                               : obs?['estimatedDeparture'] != null
                               ? '預估'
                               : '表定',
@@ -875,7 +885,7 @@ class _StationTimetableState extends State<StationTimetable> {
                         ),
                   subtitle: Text(
                     [
-                      group(row),
+                      row['ticketNote'] ?? group(row),
                       if (bus && (row['note'] ?? '').isNotEmpty)
                         '起站 ${row["note"]}',
                       if (train &&

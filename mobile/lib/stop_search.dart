@@ -147,7 +147,7 @@ class _StopSearchState extends State<_StopSearch> {
     );
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 62,
+        toolbarHeight: 61,
         automaticallyImplyLeading: false,
         title: const Text('搜尋站點'),
         actions: [
@@ -162,7 +162,7 @@ class _StopSearchState extends State<_StopSearch> {
           children: [
             Container(
               color: Theme.of(context).appBarTheme.backgroundColor,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
               child: TextField(
                 controller: input,
                 autofocus: true,
@@ -171,7 +171,15 @@ class _StopSearchState extends State<_StopSearch> {
                 onSubmitted: (_) => search(),
                 decoration: InputDecoration(
                   isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                  prefixIconConstraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 42,
+                  ),
+                  suffixIconConstraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 42,
+                  ),
                   hintText: '站牌名稱，例如台北車站',
                   suffixIcon: PopupMenuButton<String>(
                     tooltip: '篩選縣市',
@@ -200,7 +208,7 @@ class _StopSearchState extends State<_StopSearch> {
             Container(
               alignment: Alignment.centerLeft,
               color: Theme.of(context).colorScheme.surface,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Wrap(
                 spacing: 8,
                 children: [
@@ -234,7 +242,7 @@ class _StopSearchState extends State<_StopSearch> {
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
-                itemCount: rows.length + 1,
+                itemCount: rows.length + (rows.isEmpty ? 1 : 2),
                 itemBuilder: (ctx, index) {
                   if (index == 0) {
                     return Column(
@@ -306,6 +314,16 @@ class _StopSearchState extends State<_StopSearch> {
                       ],
                     );
                   }
+                  if (index > rows.length) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        '找到 ${rows.length} 個站點 · 「臺」「台」視為同一個字',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(ctx).textTheme.bodySmall,
+                      ),
+                    );
+                  }
                   final group = rows[index - 1];
                   final row = group.first;
                   final mode = row['boardMode'] ?? 0;
@@ -327,15 +345,25 @@ class _StopSearchState extends State<_StopSearch> {
                             horizontal: 16,
                           ),
                           horizontalTitleGap: 12,
-                          minTileHeight: 72,
+                          minTileHeight: 68,
+                          minVerticalPadding: 4,
                           leading: _TransportBadge(mode, outlined: true),
-                          title: Text(row['stopName']),
+                          title: Text(
+                            row['stopName'],
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: mode == 0
+                                  ? null
+                                  : Theme.of(ctx).colorScheme.primary,
+                            ),
+                          ),
                           subtitle: Wrap(
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               for (final code in row['lines'] ?? const [])
                                 CircleAvatar(
-                                  radius: 11,
+                                  radius: 10,
                                   backgroundColor: _lines[code]?.$2 ?? teal,
                                   child: FittedBox(
                                     child: Text(
@@ -348,11 +376,12 @@ class _StopSearchState extends State<_StopSearch> {
                                   ),
                                 ),
                               Text(
-                                mode == 0
-                                    ? '${lines.take(3).join(" · ")}${lines.length > 1 ? " 等 ${lines.length} 條" : ""}'
-                                    : mode == 1
-                                    ? ' · 捷運站'
-                                    : '各級列車停靠',
+                                row['routeSummary'] ??
+                                    (mode == 0
+                                        ? '${lines.take(3).join(" · ")}${lines.length > 1 ? " 等 ${lines.length} 條" : ""}'
+                                        : mode == 1
+                                        ? ' · 捷運站'
+                                        : '各級列車停靠'),
                                 style: const TextStyle(fontSize: 13),
                               ),
                             ],
@@ -432,6 +461,7 @@ class _StationRoutesState extends State<_StationRoutes> {
             Text(
               [
                 '公車站牌',
+                if (first['street'] != null) first['street'] as String,
                 if (first['meters'] != null) "${first['meters']} m",
               ].join(' · '),
               style: const TextStyle(fontSize: 12),
@@ -464,8 +494,8 @@ class _StationRoutesState extends State<_StationRoutes> {
                 children: [
                   for (final (i, label) in [
                     '全部 ${widget.rows.length} 條',
-                    '去程',
-                    '返程',
+                    first['compass']?[0] as String? ?? '去程',
+                    first['compass']?[1] as String? ?? '返程',
                     '收藏',
                   ].indexed)
                     ChoiceChip(
@@ -497,10 +527,11 @@ class _StationRoutesState extends State<_StationRoutes> {
                         const Divider(height: 1, indent: 16, endIndent: 16),
                       InkWell(
                         onTap: () => Navigator.pop(context, r),
-                        child: Padding(
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 70.5),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
-                            vertical: 12,
+                            vertical: 9,
                           ),
                           child: Row(
                             children: [
@@ -554,7 +585,8 @@ class _StationRoutesState extends State<_StationRoutes> {
                                       ),
                                     ),
                                     Text(
-                                      r['operator'] ??
+                                      r['vehicleType'] ??
+                                          r['operator'] ??
                                           r['pattern'] ??
                                           r['stopName'],
                                       style: Theme.of(
@@ -594,9 +626,20 @@ class _StopEstimate extends StatelessWidget {
     final min = eta == null ? null : (eta / 60).ceil();
     final c = Theme.of(context).colorScheme;
     if (min == null) {
-      return Text(
-        _busServiceLabel(row['status']) ?? '—',
-        style: Theme.of(context).textTheme.bodySmall,
+      final scheduled = row['scheduled'] as String?;
+      final status = _busServiceLabel(row['status']);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (scheduled != null)
+            Text(
+              scheduled,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+            ),
+          if (status != null || scheduled == null)
+            Text(status ?? '—', style: Theme.of(context).textTheme.bodySmall),
+        ],
       );
     }
     return Column(
@@ -605,7 +648,7 @@ class _StopEstimate extends StatelessWidget {
       children: [
         Text.rich(
           TextSpan(
-            text: eta! < 60 ? '進站中' : '$min',
+            text: eta! < 60 ? '● 進站中' : '$min',
             children: [
               if (eta >= 60)
                 const TextSpan(text: ' 分', style: TextStyle(fontSize: 12)),
@@ -614,7 +657,7 @@ class _StopEstimate extends StatelessWidget {
           style: TextStyle(
             fontSize: eta < 60 ? 14 : 24,
             fontWeight: FontWeight.bold,
-            color: min <= 3 ? c.primary : c.onSurface,
+            color: min <= 2 ? c.primary : c.onSurface,
           ),
         ),
         if (row['nextMinutes'] != null)

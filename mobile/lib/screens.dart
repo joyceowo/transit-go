@@ -45,10 +45,18 @@ class JourneyCard extends StatelessWidget {
     this.preferLifts = false,
     this.timetableOnly = false,
     this.compactSummary = false,
+    this.awards = const [],
     this.highlighted = false,
+    this.arriveBy = false,
   });
+  final List<String> awards;
   final Json row;
-  final bool stale, preferLifts, timetableOnly, compactSummary, highlighted;
+  final bool stale,
+      preferLifts,
+      timetableOnly,
+      compactSummary,
+      highlighted,
+      arriveBy;
   final VoidCallback onDetails;
   @override
   Widget build(BuildContext context) {
@@ -60,7 +68,12 @@ class JourneyCard extends StatelessWidget {
     final fare = price == null ? '票價未提供' : '\$$price';
     final plan = _Plan(row);
     final first = plan.rides.firstOrNull;
-    final departure = _time(first?['depart']);
+    final departure = _time(
+      first?['depart'] ??
+          legs
+              .where((l) => l['mode'] != 'WALK' && l['mode'] != 'WAIT')
+              .firstOrNull?['depart'],
+    );
     final wait = departure == null
         ? null
         : (departure.difference(appNow()).inSeconds / 60).ceil();
@@ -73,6 +86,12 @@ class JourneyCard extends StatelessWidget {
           (ride) =>
               _time(ride['depart']) != null && _time(ride['arrive']) != null,
         );
+    final services = legs
+        .where(
+          (leg) =>
+              !['WALK', 'WAIT'].contains(leg['mode']) && leg['name'] != null,
+        )
+        .toList();
     final summary = "${taipei(row['departure'])} → ${taipei(row['arrival'])}";
     if (compactSummary && !showTimetable) {
       final c = theme.colorScheme;
@@ -152,6 +171,7 @@ class JourneyCard extends StatelessWidget {
                 else if (buffer != null)
                   _TimeLabel(
                     text: plan.buffer(0),
+                    showIcon: true,
                     danger: plan.missedAt(0) || first?['serviceEnded'] == true,
                     tight: buffer < 3,
                     chip: true,
@@ -170,7 +190,7 @@ class JourneyCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: onDetails,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -224,7 +244,7 @@ class JourneyCard extends StatelessWidget {
                     }
 
                     final bars = [
-                      for (final leg in legs.where(_rideLeg))
+                      for (final leg in services)
                         Container(
                           decoration: BoxDecoration(
                             color: leg['mode'] == 'BUS'
@@ -269,19 +289,20 @@ class JourneyCard extends StatelessWidget {
                         else
                           Row(
                             children: [
-                              for (final ride in plan.rides.take(3))
+                              for (final award in awards)
                                 Padding(
                                   padding: const EdgeInsets.only(right: 5),
                                   child: CircleAvatar(
                                     radius: 11,
                                     backgroundColor:
                                         theme.colorScheme.onSurface,
-                                    child: Icon(
-                                      ride['mode'] == 'BUS'
-                                          ? Icons.directions_bus_outlined
-                                          : Icons.train_outlined,
-                                      size: 14,
-                                      color: theme.colorScheme.surface,
+                                    child: Text(
+                                      award,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: theme.colorScheme.surface,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -405,7 +426,72 @@ class JourneyCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-              ] else if (buffer != null && !stale)
+              ] else if (arriveBy && !stale && wait != null && scheduled)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary.withAlpha(25),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.schedule,
+                              size: 14,
+                              color: theme.colorScheme.primary,
+                            ),
+                            Text(
+                              ' 建議 ${taipei(row["departure"])} 出門',
+                              style: TextStyle(
+                                color: theme.colorScheme.primary,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (!plan.start.isBefore(appNow()))
+                        Text(
+                          '還有 ${(plan.start.difference(appNow()).inSeconds / 60).ceil()} 分鐘',
+                          style: theme.textTheme.bodySmall,
+                        )
+                      else
+                        Text(first == null ? '已來不及出發' : plan.buffer(0)),
+                    ],
+                  ),
+                )
+              else if (first == null &&
+                  services.firstOrNull?['nextMinutes'] != null &&
+                  wait != null &&
+                  wait >= 0 &&
+                  !stale)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      if (transferWalkSeconds(legs.first) > wait * 60)
+                        _TimeLabel(
+                          text: '恐趕不上 · $wait 分後開',
+                          danger: true,
+                          chip: true,
+                        ),
+                      Text("下一班 ${services.first['nextMinutes']} 分後"),
+                    ],
+                  ),
+                )
+              else if (buffer != null && !stale)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Wrap(
@@ -446,7 +532,9 @@ class JourneyCard extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        "${changes == 0 ? '直達' : '轉乘 $changes 次'} · 步行 ${row['walkMeters']} m",
+                        row['delayMinutes'] != null
+                            ? "轉乘 $changes 次 · 誤點 +${row['delayMinutes']} 分"
+                            : "${changes == 0 ? '直達' : '轉乘 $changes 次'} · 步行 ${row['walkMeters']} m",
                         style: theme.textTheme.bodySmall,
                       ),
                       Wrap(
@@ -488,7 +576,8 @@ class JourneyCard extends StatelessWidget {
               ],
               if (hints.isNotEmpty)
                 Text(hints.join('\n'), style: const TextStyle(color: teal)),
-              if (row['routeTitle'] != plan.rides.map(_service).join(' → '))
+              if (row['routeTitle'] is String &&
+                  row['routeTitle'] != services.map(_service).join(' → '))
                 Row(
                   children: [
                     Expanded(
@@ -1510,7 +1599,10 @@ class _CommutePage extends StatelessWidget {
                                   ),
                                   title: const Text('步行速度'),
                                   dense: true,
-                                  minTileHeight: 68,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  minTileHeight: 64,
                                   trailing: Text(
                                     '${[60, 75, 90][owner.speed]} 公尺／分',
                                   ),
@@ -1533,6 +1625,9 @@ class _CommutePage extends StatelessWidget {
                                       Icons.timer_outlined,
                                     ),
                                     dense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                    ),
                                     title: const Text('轉乘緩衝'),
                                     subtitle: const Text('首段公車到站前預留時間'),
                                     trailing: Text(
@@ -1556,6 +1651,9 @@ class _CommutePage extends StatelessWidget {
                                       Icons.elevator_outlined,
                                     ),
                                     dense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                    ),
                                     title: const Text('無障礙動線優先'),
                                     subtitle: const Text('優先使用電梯／手扶梯'),
                                     value: owner.preferLifts,
@@ -1571,11 +1669,11 @@ class _CommutePage extends StatelessWidget {
                           ),
                           if (owner.widget.prefs
                               case final SharedPreferences prefs) ...[
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 16),
                             const _SectionBand('通知 · 新行程預設'),
                             _ReminderDefaults(prefs),
                           ],
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 16),
                           const _SectionBand('顯示'),
                           Card(
                             child: Column(

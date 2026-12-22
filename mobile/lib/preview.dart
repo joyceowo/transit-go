@@ -427,8 +427,15 @@ Iterable<_Plan> _previewNeighbors(_Plan base) sync* {
     (0, base.rides.length == 1 ? 5 : 11, null),
     if (base.rides.length == 3) ...[
       (1, -12, '區間車 1128'),
-      (1, 12, '區間快 4012'),
-      (1, 21, '區間車 1146'),
+      if (base.rides[1]['demoAlternative'] case [
+        final int offset,
+        final String name,
+      ])
+        (1, offset, name)
+      else ...[
+        (1, 12, '區間快 4012'),
+        (1, 21, '區間車 1146'),
+      ],
     ],
   ]) {
     final delta = Duration(minutes: minutes);

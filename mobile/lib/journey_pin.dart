@@ -22,6 +22,8 @@ Future<bool> _journeyNotice(
   bool resumeRide = false,
   int? segment,
   int? segments,
+  List<Json>? rides,
+  List<String>? labels,
 }) => _nativeJourney('journeyNotice', {
   'title': title,
   'body': body,
@@ -29,6 +31,13 @@ Future<bool> _journeyNotice(
   if (segment != null && segments != null) ...{
     'segment': segment,
     'segments': segments,
+    if (labels != null)
+      'segmentLabels': labels
+    else if (rides != null)
+      'segmentLabels': [
+        for (final r in rides)
+          [_service(r), if (_time(r['depart']) case final t?) _hm(t)].join(' '),
+      ],
   },
 });
 

@@ -615,8 +615,10 @@ class _PlacePickerState extends State<_PlacePicker> {
                     children: [
                       ListTile(
                         dense: true,
+                        minTileHeight: 64,
                         leading: const _ModeIcon(Icons.my_location),
                         title: const Text('目前位置'),
+                        subtitle: const Text('定位後選擇地址'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: busy ? null : () => lookup(true),
                       ),
@@ -624,6 +626,7 @@ class _PlacePickerState extends State<_PlacePicker> {
                         const Divider(height: 1, indent: 60),
                         ListTile(
                           dense: true,
+                          minTileHeight: 64,
                           leading: _ModeIcon(
                             e.key == '住家'
                                 ? Icons.home_outlined
@@ -637,8 +640,10 @@ class _PlacePickerState extends State<_PlacePicker> {
                       const Divider(height: 1, indent: 60),
                       ListTile(
                         dense: true,
+                        minTileHeight: 64,
                         leading: const _ModeIcon(Icons.map_outlined),
                         title: const Text('地圖選點'),
+                        subtitle: const Text('在地圖上指定位置'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => showMap(widget.initial),
                       ),

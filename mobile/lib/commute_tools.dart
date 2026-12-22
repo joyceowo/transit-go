@@ -676,7 +676,9 @@ class _CommuteToolsState extends State<CommuteTools>
     final paidValid = price > 0 && paid >= 0;
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: widget.section == CommuteSection.pass ? 72 : null,
+        toolbarHeight: widget.section == CommuteSection.pass
+            ? _v11ToolbarHeight(context)
+            : null,
         title: Text(widget.section?.label ?? '行程工具'),
       ),
       bottomNavigationBar: widget.section == CommuteSection.pass
@@ -765,7 +767,7 @@ class _CommuteToolsState extends State<CommuteTools>
                   emphasize: true,
                   eyebrow: savings >= 0 ? '預估每月省' : '每月預估單買車票可省',
                 ),
-                const _InfoStrip('試算結果僅供參考，請填入同一票期可抵用的車資。'),
+                const SizedBox(height: 14),
               ],
             if (widget.section == null || widget.section == CommuteSection.pass)
               Card(
@@ -813,7 +815,9 @@ class _CommuteToolsState extends State<CommuteTools>
                                 ],
                                 decoration: InputDecoration(
                                   isDense: true,
-                                  suffixText: i == 2 ? '天' : '元',
+                                  filled: false,
+                                  prefixText: i == 2 ? null : 'NT\$ ',
+                                  suffixText: i == 2 ? '天' : null,
                                   border: InputBorder.none,
                                   contentPadding: const EdgeInsets.all(8),
                                 ),
@@ -850,6 +854,10 @@ class _CommuteToolsState extends State<CommuteTools>
                 ('月票', '\$$price'),
                 (savings >= 0 ? '月票省' : '單買省', '\$${savings.abs()}'),
               ]),
+            if (widget.section == CommuteSection.pass &&
+                !monthly &&
+                estimateValid)
+              const _InfoStrip('試算結果僅供參考，請填入同一票期可抵用的車資。'),
             if (widget.section == null ||
                 widget.section == CommuteSection.schedule) ...[
               if (widget.section == CommuteSection.schedule && bulletin != null)

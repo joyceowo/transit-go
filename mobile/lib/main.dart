@@ -3203,6 +3203,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       if (!expired && row['estimatedDeparture'] != null)
         "預估 ${row['estimatedDeparture']} 發車",
       if (platform.isNotEmpty) '$platform 月台',
+      if (mode == 1 && !expired && row['note'] is String) row['note'] as String,
     ];
     final colors = Theme.of(context).colorScheme;
     final indicator = Text(
@@ -3319,12 +3320,19 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     );
   }
 
-  Widget option(Json row, {bool compact = false, bool highlighted = false}) {
+  Widget option(
+    Json row, {
+    List<String> awards = const [],
+    bool compact = false,
+    bool highlighted = false,
+  }) {
     final bus = row['badgeType'] == 'BUS_DIRECT';
     final catchInfo = row['catchability'];
     if (row['badgeType'] == 'MAAS') {
       return JourneyCard(
+        awards: awards,
         compactSummary: compact,
+        arriveBy: timeMode == 'arrival' && planned != null,
         highlighted: highlighted,
         preferLifts: widget.owner.preferLifts,
         timetableOnly: data?['fallback'] == true,
@@ -3568,6 +3576,35 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     }
 
     final routeSummary = bus && mode == 0 && result?['serviceSpan'] is String;
+    void openTimetable() {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => result?['source'] != 'Demo' && !widget.owner.preview
+              ? StationTimetable(
+                  prefs: widget.owner.preview
+                      ? null
+                      : widget.owner.widget.prefs,
+                  query: widget.query,
+                  system: mode == 1 ? 'TRTC' : 'TRA',
+                  station: station == 'ALL' ? 'BL12' : station,
+                  label: station == 'ALL' ? '臺北車站 · 板南線' : boardName,
+                  directories: widget.owner.directories,
+                  afterLast: widget.owner.afterLast,
+                  snapshot: rows,
+                  received: result == null ? appNow() : receivedAt,
+                )
+              : _DepartureList(
+                  title: boardName,
+                  rows: rows,
+                  demo: true,
+                  metro: mode == 1,
+                  receivedAt: receivedAt,
+                ),
+        ),
+      );
+    }
+
     final boardTools = <Widget>[
       if (bus && mode != 2)
         stationTool(
@@ -3594,33 +3631,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
         stationTool(
           icon: const Icon(Icons.schedule),
           label: Text(mode == 1 ? '月臺發車時刻表' : '臺鐵班次時刻'),
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) =>
-                  result?['source'] != 'Demo' && !widget.owner.preview
-                  ? StationTimetable(
-                      prefs: widget.owner.preview
-                          ? null
-                          : widget.owner.widget.prefs,
-                      query: widget.query,
-                      system: mode == 1 ? 'TRTC' : 'TRA',
-                      station: station == 'ALL' ? 'BL12' : station,
-                      label: station == 'ALL' ? '臺北車站 · 板南線' : boardName,
-                      directories: widget.owner.directories,
-                      afterLast: widget.owner.afterLast,
-                      snapshot: rows,
-                      received: result == null ? appNow() : receivedAt,
-                    )
-                  : _DepartureList(
-                      title: boardName,
-                      rows: rows,
-                      demo: true,
-                      metro: mode == 1,
-                      receivedAt: receivedAt,
-                    ),
-            ),
-          ),
+          onPressed: openTimetable,
         ),
       if (bus &&
           !widget.owner.preview &&
@@ -3671,6 +3682,23 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
         sort != 'LEAST_WALK' &&
         result?['fallback'] != true &&
         !widget.owner.preferLifts;
+    final winners = <String, Json>{};
+    if (!bus && !inlinePlan && rows.length > 1) {
+      void award(String label, num? Function(Json) metric) {
+        num best = double.infinity;
+        for (final row in rows) {
+          final value = metric(row);
+          if (value != null && value < best) {
+            winners[label] = row;
+            best = value;
+          }
+        }
+      }
+
+      award('快', (r) => _time(r['arrival'])?.millisecondsSinceEpoch);
+      award('少', (r) => r['transferCount']);
+      award('省', (r) => r['price'] ?? r['fare']?['amount']);
+    }
     final mapLegs = !bus && rows.isNotEmpty && rows.first['legs'] is List
         ? (rows.first['legs'] as List).cast<Json>()
         : const <Json>[];
@@ -3712,7 +3740,12 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     ),
                   ],
                 ),
-              if (stationHeader && mode == 1)
+              if (stationHeader && mode == 1) ...[
+                _SelectionBar(const ['捷運車站', '車廂擁擠度', '時刻表'], 0, (i) {
+                  if (i == 1) openLiveDetail();
+                  if (i == 2) openTimetable();
+                }, inset: true),
+                const SizedBox(height: 8),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -3726,6 +3759,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                           padding: const EdgeInsets.only(right: 8),
                           child: ChoiceChip(
                             showCheckmark: false,
+                            shape: const StadiumBorder(),
                             selected: code == station,
                             selectedColor: teal,
                             labelStyle: TextStyle(
@@ -3758,6 +3792,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     ],
                   ),
                 ),
+              ],
               if (canFilterTrain) ...[
                 _SelectionBar(
                   const ['全部', '南下', '北上'],
@@ -3806,7 +3841,12 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                           bottom: Radius.circular(20),
                         ),
                 ),
-                padding: EdgeInsets.fromLTRB(14, 10, 14, summaryTools ? 10 : 0),
+                padding: EdgeInsets.fromLTRB(
+                  14,
+                  10,
+                  14,
+                  summaryTools ? (filter == 0 ? 12 : 22) : 0,
+                ),
                 child: Column(
                   children: [
                     if (inlinePlan) ...[
@@ -3992,9 +4032,11 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                 const SizedBox(height: 10)
               else if (summaryTools && filter == 1)
                 Container(
-                  color: Theme.of(context).colorScheme.primaryContainer,
+                  color: Theme.of(context).brightness == Brightness.light
+                      ? const Color(0xffd9f0f0)
+                      : Theme.of(context).colorScheme.primaryContainer,
                   padding: const EdgeInsets.symmetric(
-                    vertical: 12,
+                    vertical: 10,
                     horizontal: 16,
                   ),
                   child: const Row(
@@ -4009,10 +4051,12 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   sort != 'LEAST_WALK' &&
                   result?['fallback'] != true)
                 Container(
-                  color: Theme.of(context).colorScheme.primaryContainer,
+                  color: Theme.of(context).brightness == Brightness.light
+                      ? const Color(0xffd9f0f0)
+                      : Theme.of(context).colorScheme.primaryContainer,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
-                    vertical: 12,
+                    vertical: 11.5,
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -4021,7 +4065,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '趕車評估以你的步行速度 ${[60, 75, 90][widget.owner.speed]} 公尺／分鐘計算。遲到時請確認下一班。',
+                          '趕車評估以你的步行速度 ${[60, 75, 90][widget.owner.speed]} 公尺／分鐘計算。並請預留進站、下月台時間。',
                           style: const TextStyle(fontSize: 13),
                         ),
                       ),
@@ -4326,9 +4370,15 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                         stationFacilities(stationName, visibleRows),
                       for (final (i, tool)
                           in boardTools
-                              .skip(stationHeader && mode == 2 ? 1 : 0)
+                              .skip(
+                                stationHeader && mode == 2
+                                    ? 1
+                                    : stationHeader && mode == 1
+                                    ? 2
+                                    : 0,
+                              )
                               .indexed) ...[
-                        if (stationHeader && mode == 1 && i == 1)
+                        if (stationHeader && mode == 1 && i == 0)
                           stationFacilities(stationName, visibleRows),
                         if (i > 0 || stationHeader && mode == 2)
                           const Divider(height: 1),
@@ -4358,6 +4408,10 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: option(
                       row,
+                      awards: [
+                        for (final item in winners.entries)
+                          if (identical(item.value, row)) item.key,
+                      ],
                       compact: inlinePlan,
                       highlighted: inlinePlan && i == 0,
                     ),

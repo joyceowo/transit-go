@@ -2,6 +2,7 @@
 final captureRoot = GlobalKey();
 final output = Directory('${Directory.systemTemp.path}/v11');
 final fixture = replayCatalog['scenarios']['S07']['v11'] as Json;
+final comparison = fixture['comparison'] as Json;
 final epoch = DateTime.parse(fixture['clock']);
 int scene = 0;
 Future<void> settle([int ms = 360]) async {
@@ -48,6 +49,33 @@ Future<Json> schedule(String path, Json? body) async {
       ],
     };
   final train = path.contains('TRA/');
+  if (train && capturing && [74, 75, 100].contains(scene)) {
+    return {
+      'source': 'Demo',
+      'replaySchedule': true,
+      'rows': <Json>[
+        if (scene == 100)
+          for (final time in comparison['100'])
+            {
+              'time': time,
+              'direction': 1,
+              'service': '區間車',
+              'destination': '臺北',
+            }
+        else
+          for (final d in [74, 75])
+            for (final r in comparison['$d'])
+              {
+                'time': r[0],
+                'service': r[1],
+                'destination': r[2],
+                'direction': d == 74 ? 1 : 0,
+                'delayMinutes': r[4],
+                'ticketNote': r[3],
+              },
+      ],
+    };
+  }
   if (!train && capturing && [69, 113].contains(scene)) {
     return {
       'source': 'Demo',
@@ -94,7 +122,7 @@ Json plannerSample(int index, int page) {
   final start = page == 18
       ? 25
       : page == 19
-      ? 45 - duration
+      ? comparison['19'][index] as int
       : 0;
   String at(int minute) =>
       epoch.add(Duration(minutes: start + minute)).toIso8601String();
@@ -172,6 +200,51 @@ Json plannerSample(int index, int page) {
     'transferCount': lines.length - 1,
     'price': spec[6],
     'fare': {'tpassIncluded': true},
+  };
+}
+
+// V11 includes this summary in the rail results despite its bus transfer.
+// Inject it only after the capture query. No intermediate timetable is supplied.
+Json mixedSample(int page) {
+  final spec = comparison['21'];
+  final start = page == 19 ? comparison['19'][4] as int : 0;
+  String at(int m) => epoch.add(Duration(minutes: start + m)).toIso8601String();
+  return {
+    'demo': true,
+    'demoSchedule': true,
+    'badgeType': 'MAAS',
+    'routeTitle': spec['lines'].join(' → '),
+    'departure': at(0),
+    'arrival': at(spec['minutes']),
+    'totalDurationMinutes': spec['minutes'],
+    'price': spec['fare'],
+    'fare': {'tpassIncluded': true},
+    'transferCount': 1,
+    'delayMinutes': spec['delay'],
+    'legs': <Json>[
+      {
+        'mode': 'WALK',
+        'name': '步行',
+        'minutes': spec['firstWalk'],
+        'depart': at(0),
+        'arrive': at(spec['firstWalk']),
+      },
+      {
+        'from': '台北車站',
+        'mode': 'TRA',
+        'name': spec['lines'][0],
+        'depart': at(spec['depart']),
+        'nextMinutes': spec['following'],
+      },
+      {'mode': 'BUS', 'name': spec['lines'][1], 'to': '台北101／世貿'},
+      {
+        'mode': 'WALK',
+        'name': '步行',
+        'minutes': spec['lastWalk'],
+        'depart': at(spec['minutes'] - spec['lastWalk']),
+        'arrive': at(spec['minutes']),
+      },
+    ],
   };
 }
 
@@ -295,6 +368,7 @@ Future<Json> query(String path, Json? body) async {
         };
         result['candidates'] = <Json>[
           for (final i in order) plannerSample(i, scene),
+          if (scene == 19 || scene == 21) mixedSample(scene),
           if (order.length == 4 && scene != 18 && scene != 19)
             ...rows.where((r) => r['transferCount'] == 2).take(1),
         ];
@@ -389,8 +463,16 @@ Future<Json> query(String path, Json? body) async {
       'updatedAt': appNow().toIso8601String(),
       'rows': [
         if (scene == 78 && capturing)
-          for (final item in fixture['directory'])
-            <String, dynamic>{'id': item[0], 'name': item[1], 'detail': item[2]}
+          for (final (i, item) in (fixture['directory'] as List).indexed)
+            <String, dynamic>{
+              'id': item[0],
+              'name': item[1],
+              'detail': item[2],
+              'nearestStop': comparison['78'][i][0],
+              'distanceText': comparison['78'][i][1],
+              'minutes': comparison['78'][i][2],
+              'towards': comparison['78'][i][3],
+            }
         else
           for (final id in fixture['bus'])
             {
@@ -405,21 +487,34 @@ Future<Json> query(String path, Json? body) async {
   }
   if (capturing &&
       path.startsWith('rail/') &&
-      fixture['platforms'][path.split('/').last] is List) {
+      (fixture['platforms'][path.split('/').last] is List ||
+          [67, 105].contains(scene) && path.endsWith('/R10'))) {
     transitAudit.record(path);
     final code = path.split('/').last;
     return {
       'source': 'Demo',
       ...?fixture['stationInfo'][code] as Map<String, dynamic>?,
       'stops': <Json>[
-        for (final r in fixture['platforms'][code])
-          {
-            'stationId': code,
-            'platformLabel': r[0],
-            'destination': r[1],
-            'etaSeconds': r[2] * 60,
-            'note': r[3],
-          },
+        if (capturing && [67, 105].contains(scene) && code == 'R10')
+          for (final r in comparison['67'])
+            {
+              'stationId': code,
+              'service': '月台 ${r[1]}',
+              'updatedAt': appNow().toIso8601String(),
+              'platformLabel': '月台 ${r[1]}',
+              'destination': r[0],
+              'etaSeconds': r[2] * 60,
+              'note': '之後 ${r[3]} 分 · ${r[4]} 分',
+            }
+        else
+          for (final r in fixture['platforms'][code])
+            {
+              'stationId': code,
+              'platformLabel': r[0],
+              'destination': r[1],
+              'etaSeconds': r[2] * 60,
+              'note': r[3],
+            },
       ],
     };
   }
@@ -479,6 +574,7 @@ Future<Json> query(String path, Json? body) async {
   }
   if (path.startsWith('stops/search')) {
     transitAudit.record(path);
+    if (scene == 76 && capturing) return {'total': 0, 'rows': <Json>[]};
     final bus = await previewQuery('bus/Taipei/307', null);
     final term = Uri.parse(path).queryParameters['q'] ?? '';
     final rows = <Json>[
@@ -520,23 +616,38 @@ Future<void> app(int n, {int? flow}) async {
   }
   transitData = TransitData(DataMode.replay, n == 96 ? 'S13' : 'S07');
   await transitData.load();
+  Json savedPoint(int index) {
+    final p = n == 116
+        ? _BoardState.hubs[index]
+        : relayPoint(index == 0 ? 0 : 8);
+    return {...p, 'label': comparison[n == 116 ? '116' : '5'][index]};
+  }
+
   SharedPreferences.setMockInitialValues({
     'dark': n >= 102 || n >= 93 && n <= 94,
     'explainedLocation': flow != 2,
     'explainedNotifications': flow == 8,
     if (n != 9 && n != 96) ...{
       '住家': jsonEncode(
-        capturing && (commuteScenes.contains(n) || [2, 85, 86, 87].contains(n))
+        n == 116 || n == 5
+            ? savedPoint(0)
+            : capturing &&
+                  (commuteScenes.contains(n) || [2, 85, 86, 87].contains(n))
             ? relayPoint(0)
             : _BoardState.hubs[0],
       ),
       '公司': jsonEncode(
-        capturing && (commuteScenes.contains(n) || [2, 85, 86, 87].contains(n))
+        n == 116 || n == 5
+            ? savedPoint(1)
+            : capturing &&
+                  (commuteScenes.contains(n) || [2, 85, 86, 87].contains(n))
             ? relayPoint(8)
             : _BoardState.hubs[1],
       ),
     },
     'workTime': 540,
+    if (n == 91)
+      for (final (i, v) in (comparison['91'] as List).indexed) 'tpass$i': v,
     'tpass3': n == 92 ? fixture['passPaid'] : 600,
     if (n == 2)
       'journeyPins': [
@@ -546,14 +657,14 @@ Future<void> app(int n, {int? flow}) async {
           'days': [1, 2, 3, 4, 5],
         }),
       ],
-    if (n == 5) ...{
+    if (n == 116 || n == 5) ...{
       'tpass2': 22,
       'journeyPins': [
         jsonEncode({
-          'key': pairKey(relayPoint(0), relayPoint(8)),
+          'key': pairKey(savedPoint(0), savedPoint(1)),
           'days': [4],
           'leave': true,
-          'minute': 495,
+          'minute': n == 116 ? comparison['116'][2] : 495,
         }),
       ],
     },
@@ -765,6 +876,24 @@ Future<void> show(int n) async {
           ? r['transferCount'] == 0 && r['legs'] != null
           : r['transferCount'] == 2,
     );
+    if (k == 28) {
+      final f = comparison['28'];
+      final a = <String, dynamic>{'name': f[2], 'walkMeters': f[4]};
+      final z = <String, dynamic>{'name': f[3], 'walkMeters': f[5]};
+      r.addAll({
+        'routeTitle': '${f[0]} · 往${f[1]}',
+        'boardingStop': a,
+        'alightingStop': z,
+        'walkMeters': f[4] + f[5],
+        'stopCount': f[6],
+        'waypoints': <Json>[a, z],
+        'catchability': <String, dynamic>{
+          'status': 'CATCHABLE',
+          'etaSeconds': f[7] * 60,
+          'calculatedAt': appNow().toIso8601String(),
+        },
+      });
+    }
     if (k == 32) owner.togglePair(pairKey(b.origin, b.destination));
     b.showJourney(r);
     await settle();
@@ -783,21 +912,27 @@ Future<void> show(int n) async {
                 ))['candidates']
                 as List)
             .cast<Json>();
-    final sample = {
-      41,
-      44,
-      45,
-      46,
-      47,
-      48,
-      54,
-      55,
-      56,
-      57,
-      58,
-      60,
-      61,
-    }.contains(k);
+    final sample =
+        {
+          41,
+          43,
+          51,
+          52,
+          53,
+          44,
+          45,
+          46,
+          47,
+          48,
+          54,
+          55,
+          56,
+          57,
+          58,
+          60,
+          61,
+        }.contains(k) ||
+        n == 102;
     final legs = sample
         ? (commuteSample()['legs'] as List).cast<Json>()
         : (all.firstWhere((r) => r['transferCount'] == 2)['legs'] as List)
@@ -838,6 +973,27 @@ Future<void> show(int n) async {
       if (k == 36) g.setState(() => g.fraction = .30);
       return;
     }
+    if (k == 61) {
+      for (final (i, t) in (comparison['61'] as List).indexed) {
+        final j = 2 * i + 1;
+        String at(int m) => epoch.add(Duration(minutes: m)).toIso8601String();
+        legs[j - 1]['arrive'] = legs[j]['depart'] = at(t[0]);
+        legs[j + 1]['depart'] = legs[j]['arrive'] = at(t[1]);
+      }
+      legs[3]['name'] = '區間快 4012';
+      legs.last['arrive'] = appNow()
+          .add(const Duration(minutes: 52))
+          .toIso8601String();
+    }
+    if (k == 56) {
+      final f = comparison['56'];
+      String at(int m) => epoch.add(Duration(minutes: m)).toIso8601String();
+      legs[1]['name'] = f[0];
+      legs[2]['depart'] = legs[1]['arrive'] = at(f[1]);
+      legs[2]['arrive'] = at(f[1] + 3);
+      legs[3]['depart'] = at(f[2]);
+      legs[3]['demoAlternative'] = [f[4] - f[2], f[3]];
+    }
     final notice = k >= 51 && k <= 53;
     if (notice)
       clock(
@@ -847,11 +1003,21 @@ Future<void> show(int n) async {
             ? 17
             : 10,
       );
-    if (k == 44 || k == 45) {
+    if (k == 43 || k == 44 || k == 45 || n == 102) {
       final points = <Json>[
-        for (final s in fixture['localStops'])
-          {'name': s[0], 'lat': s[1], 'lng': s[2]},
+        for (final name in comparison[k == 45 ? '45' : '43']) {'name': name},
       ];
+      if (k == 44) {
+        legs[1].remove('depart');
+        legs[1].remove('arrive');
+      } else {
+        legs[1]['depart'] = epoch
+            .add(Duration(minutes: n == 102 ? 730 : 5))
+            .toIso8601String();
+        legs[1]['arrive'] = epoch
+            .add(Duration(minutes: n == 102 ? 737 : 17))
+            .toIso8601String();
+      }
       legs.removeRange(2, legs.length);
       legs[1].addAll({
         'name': '綠3',
@@ -868,7 +1034,11 @@ Future<void> show(int n) async {
         'part': 0,
         'onboard': true,
         'walking': false,
-        'index': k == 51 ? 2 : 1,
+        'index': k == 45
+            ? (legs.first['waypoints'] as List).length - 1
+            : k == 51
+            ? 2
+            : 1,
         if (k == 52) 'confirmedMiss': true,
         if (k == 53) 'transferInterrupted': true,
         'token': 'demo-$k',
@@ -892,13 +1062,14 @@ Future<void> show(int n) async {
           {'name': name, 'lat': 25.046 + i * .001, 'lng': 121.517 + i * .02},
       ];
     if (notice) {
-      final row = fixture['notices'][k - 51];
+      final row = comparison['$k'];
       await _journeyNotice(
         row[0],
         row[1],
         resumeRide: true,
-        segment: 1,
-        segments: legs.where(_rideLeg).length,
+        segment: row[3],
+        segments: row[2].length,
+        labels: (row[2] as List).cast<String>(),
       );
       return;
     }
@@ -907,21 +1078,21 @@ Future<void> show(int n) async {
       legs.first.remove('arrive');
       legs.first.remove('minutes');
     }
-    if (k == 50) legs.removeRange(2, legs.length);
+    if (k == 50 && n != 102) legs.removeRange(2, legs.length);
     final delta =
         const {
           42: 1,
-          43: 8,
-          44: 6,
-          45: 7,
+          43: 11,
+          44: 11,
+          45: 17,
           46: 8,
           47: 13,
-          48: 7,
+          48: 8,
           49: 12,
           50: 12,
           54: 10,
           55: 12,
-          56: 14,
+          56: 10,
           57: 17,
           58: 11,
           59: 39,
@@ -929,7 +1100,7 @@ Future<void> show(int n) async {
           61: 52,
         }[k] ??
         0;
-    clock(delta);
+    clock(n == 102 ? 734 : delta);
     owner.openRide(
       legs: legs,
       tripKey: k == 44 || k == 45
@@ -959,13 +1130,25 @@ Future<void> show(int n) async {
       }
       if (k >= 43 && k <= 50) {
         r.onboard = true;
-        r.index = k == 49 || k == 50
+        r.index = k == 45
+            ? r.stops.length - 1
+            : k == 49 || k == 50
             ? r.stops.length - 2
             : k >= 46
             ? 2
             : 1;
         r.source = k == 44 ? '手動' : '時間推算';
-        r.boarded = epoch.add(Duration(minutes: sample ? 3 : 6));
+        r.boarded = epoch.add(
+          Duration(
+            minutes: n == 102
+                ? 730
+                : k == 43 || k == 45
+                ? 5
+                : sample
+                ? 3
+                : 6,
+          ),
+        );
         r.warned = [46, 49, 50].contains(k);
       }
       if (k == 48 || k == 58) r.transferError = '即時資料中斷，暫依表定班次估算。請以站內看板為準。';
@@ -1002,10 +1185,14 @@ Future<void> show(int n) async {
         _StationRoutes([
           for (final r in fixture['stopRoutes'])
             <String, dynamic>{
+              'street': comparison['62']['street'],
+              'compass': comparison['62']['directions'],
               'id': 'Taipei/${r[0]}',
               'name': r[0],
               'directionHint': '往 ${r[1]}',
               'operator': r[2],
+              if (r.length > 6) 'vehicleType': r[6],
+              if (r.length > 8) ...{'scheduled': r[7], 'status': r[8]},
               'direction': r[3],
               'etaSeconds': r[4] == null ? null : r[4] * 60,
               'nextMinutes': r[5],
@@ -1065,7 +1252,7 @@ Future<void> show(int n) async {
         ? 1
         : 0;
     final code = mode == 1
-        ? 'BL12'
+        ? 'R10'
         : mode == 2
         ? '1000'
         : k == 95
@@ -1153,7 +1340,21 @@ Future<void> show(int n) async {
       ctx,
       query,
       owner: owner,
-      nearby: (board.data!['stops'] as List).cast<Json>(),
+      nearby: k == 76
+          ? [
+              for (final (j, item) in (fixture['searchBoard'] as List).indexed)
+                <String, dynamic>{
+                  'boardMode': const ['BUS', 'TRTC', 'TRA'].indexOf(item[0]),
+                  'boardId': item[1],
+                  'routeLabel': item[2],
+                  'name': item[3],
+                  'routeSummary': comparison['76'][j],
+                  'etaSeconds': item[5] * 60,
+                  'updatedAt': appNow().toIso8601String(),
+                  'lines': item[8],
+                },
+            ]
+          : (board.data!['stops'] as List).cast<Json>(),
       openNetwork: () => owner.selectTab(2),
     );
     await settle();
@@ -1543,11 +1744,11 @@ Future<void> checkFlow(int id) async {
       check(board.mode == 0, 'return');
     }
     if (id == 13) {
-      await tap('月臺與車廂擁擠度');
+      await tap('車廂擁擠度');
       check(has('月臺擁擠度'), 'crowding');
       await back();
-      await tap('月臺發車時刻表');
-      check(!has('月臺與車廂擁擠度'), 'schedule');
+      await tap('時刻表');
+      check(!has('車廂擁擠度'), 'schedule');
       await back();
       check(board.mode == 1, 'return');
     }

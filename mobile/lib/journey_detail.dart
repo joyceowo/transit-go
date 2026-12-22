@@ -568,7 +568,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
       IconButton(
         tooltip: '分享完整行程',
         onPressed: share,
-        icon: const Icon(Icons.list_alt),
+        icon: const Icon(Icons.ios_share_outlined),
       ),
       if (widget.owner.saved.contains(key))
         TextButton.icon(
@@ -609,7 +609,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
   Widget savedTimeline() {
     final legs = plan.legs.where((l) => l['mode'] != 'WAIT').toList();
     return Card(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -682,6 +682,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
     void toggleStops() => setState(() => showIntermediate = !showIntermediate);
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: _v11ToolbarHeight(context),
         titleSpacing: 0,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

@@ -174,6 +174,7 @@ class _TransitDirectoryListState extends State<_TransitDirectoryList> {
           TextField(
             onChanged: (value) => setState(() => filter = normalize(value)),
             decoration: InputDecoration(
+              filled: true,
               prefixIcon: const Icon(Icons.search),
               labelText: bus ? '搜尋路線或起迄站' : '搜尋站名或站碼',
             ),
@@ -204,16 +205,75 @@ class _TransitDirectoryListState extends State<_TransitDirectoryList> {
                     itemBuilder: (context, index) {
                       final row = rows[index];
                       return ListTile(
+                        minTileHeight: bus ? 76 : null,
+                        shape: Border(
+                          bottom: BorderSide(
+                            color: Theme.of(context).colorScheme.outlineVariant,
+                          ),
+                        ),
+                        tileColor: Theme.of(context).colorScheme.surface,
                         leading: bus
-                            ? const _ModeIcon(Icons.directions_bus_outlined)
+                            ? Container(
+                                constraints: const BoxConstraints(maxWidth: 95),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                  horizontal: 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xff3f565c),
+                                  borderRadius: BorderRadius.circular(7),
+                                ),
+                                child: Text(
+                                  row['name'],
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              )
                             : null,
-                        title: Text(row['name'] as String),
-                        subtitle: switch (row['detail']) {
-                          final String text => Text(text),
-                          _ => null,
-                        },
+                        title: Text(
+                          bus && row['detail'] is String
+                              ? row['detail']
+                              : row['name'],
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: bus
+                            ? row['nearestStop'] == null
+                                  ? null
+                                  : Text(
+                                      "最近站牌 ${row['nearestStop']} · ${row['distanceText']}",
+                                    )
+                            : switch (row['detail']) {
+                                final String text => Text(text),
+                                _ => null,
+                              },
                         trailing: bus
-                            ? const Icon(Icons.chevron_right)
+                            ? row['towards'] == null
+                                  ? const Icon(Icons.chevron_right)
+                                  : Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          row['minutes'] == null
+                                              ? '未發車'
+                                              : "${row['minutes']} 分",
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.titleMedium,
+                                        ),
+                                        Text(
+                                          row['minutes'] == null
+                                              ? "首班 ${row['towards']}"
+                                              : "往 ${row['towards']}",
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.bodySmall,
+                                        ),
+                                      ],
+                                    )
                             : row['id'] == 'ALL'
                             ? null
                             : Text(row['id'] as String),
