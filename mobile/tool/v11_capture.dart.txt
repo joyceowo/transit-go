@@ -2,6 +2,7 @@
 final captureRoot = GlobalKey();
 final output = Directory('${Directory.systemTemp.path}/v11');
 final fixture = replayCatalog['scenarios']['S07']['v11'] as Json;
+final homeFixture = fixture['home'] as Json;
 final comparison = fixture['comparison'] as Json;
 final epoch = DateTime.parse(fixture['clock']);
 int scene = 0;
@@ -256,6 +257,19 @@ Json commuteSample() {
     for (final s in fixture['relaySegments'])
       {
         'mode': s[0],
+        if (capturing && scene == 1) ...{
+          if (s[0] == 'TRA') 'directionLabel': homeFixture['trainDirection'],
+          if (s[0] == 'METRO') ...{
+            for (final key in [
+              'lineCode',
+              'platform',
+              'headwayMinutes',
+              'exitLabel',
+            ])
+              key: homeFixture[key],
+          },
+          if (s[0] == 'WALK' && s[2] == s[3]) 'inStation': true,
+        },
         'name': s[1],
         'from': point(s[2])['name'],
         'to': point(s[3])['name'],
@@ -281,6 +295,20 @@ Json commuteSample() {
     'demo': true,
     'demoSchedule': true,
     'demoDeadline': time(45),
+    if (capturing && scene == 1) ...{
+      'catchability': <String, dynamic>{
+        'etaSeconds': homeFixture['busEtaSeconds'],
+        'updatedAt': appNow().toIso8601String(),
+        'status': 'CATCHABLE',
+      },
+      'legChecks': <Json>[
+        {
+          'legIndex': 3,
+          'status': 'CHECKED',
+          'delayMinutes': homeFixture['delayMinutes'],
+        },
+      ],
+    },
     'badgeType': 'MAAS',
     'routeTitle': legs.where(_rideLeg).map(_service).join(' → '),
     'legs': legs,
@@ -629,7 +657,9 @@ Future<void> app(int n, {int? flow}) async {
     'explainedNotifications': flow == 8,
     if (n != 9 && n != 96) ...{
       '住家': jsonEncode(
-        n == 116 || n == 5
+        n == 1 && capturing
+            ? {...relayPoint(0), 'district': homeFixture['district']}
+            : n == 116 || n == 5
             ? savedPoint(0)
             : capturing &&
                   (commuteScenes.contains(n) || [2, 85, 86, 87].contains(n))
@@ -637,7 +667,12 @@ Future<void> app(int n, {int? flow}) async {
             : _BoardState.hubs[0],
       ),
       '公司': jsonEncode(
-        n == 116 || n == 5
+        n == 1 && capturing
+            ? {
+                ...relayPoint(8),
+                'description': homeFixture['destinationDetail'],
+              }
+            : n == 116 || n == 5
             ? savedPoint(1)
             : capturing &&
                   (commuteScenes.contains(n) || [2, 85, 86, 87].contains(n))
@@ -646,6 +681,10 @@ Future<void> app(int n, {int? flow}) async {
       ),
     },
     'workTime': 540,
+    if (n == 1 && capturing) ...{
+      'relayReserve': homeFixture['reserve'],
+      'unreadNotices': homeFixture['unread'],
+    },
     if (n == 91)
       for (final (i, v) in (comparison['91'] as List).indexed) 'tpass$i': v,
     'tpass3': n == 92 ? fixture['passPaid'] : 600,

@@ -737,22 +737,42 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
     );
   }
 
+  final relayAnchor = GlobalKey();
+  _BoardState? get relayBoard =>
+      relayAnchor.currentContext?.findAncestorStateOfType<_BoardState>();
+  Future<void> toggleHomeLocation() async {
+    await relayBoard?.toggleRelayOrigin();
+    if (mounted && relayFront) setState(() {});
+  }
+
+  bool get relayFront => tab == 4 && !dark && _hasRelayRoute(shortcuts);
   @override
   Widget build(BuildContext context) {
+    final homePoint = shortcuts[relayReturningHome ? '公司' : '住家'];
+    final home = relayFront;
+    final located = home && relayBoard?.locatedRelay == true;
     AppBar header() => AppBar(
       toolbarHeight: tab == 2 || tab == 3 || tab == 1
           ? _v11ToolbarHeight(context)
+          : home
+          ? 70
           : null,
-      shape: tab == 4
+      shape: tab == 4 && !home
           ? const Border(bottom: BorderSide(color: Colors.white24))
           : null,
       scrolledUnderElevation: tab == 4 ? 0 : null,
       titleSpacing: tab == 2
           ? 18
           : tab == 4
-          ? 16
+          ? home
+                ? 14
+                : 16
           : null,
-      actionsPadding: tab == 2 ? const EdgeInsets.only(top: 22) : null,
+      actionsPadding: home
+          ? const EdgeInsets.only(top: 22, right: 2)
+          : tab == 2
+          ? const EdgeInsets.only(top: 22)
+          : null,
       title: tab == 2
           ? InkWell(
               onTap: () => networkKey.currentState?.tools(),
@@ -765,9 +785,19 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
           ? Text(['路線規劃', '即時看板', '路線', '我的'][tab])
           : FittedBox(
               fit: BoxFit.scaleDown,
-              child: _RelayBrand(
-                configured: _hasRelayRoute(shortcuts),
-                location: shortcuts[relayReturningHome ? '公司' : '住家']?['label'],
+              child: Padding(
+                padding: EdgeInsets.only(top: home ? 22 : 0),
+                child: _RelayBrand(
+                  configured: _hasRelayRoute(shortcuts),
+                  located: located,
+                  location: located
+                      ? '目前位置'
+                      : (home && homePoint != null
+                                ? homePoint['district']
+                                : null) ??
+                            homePoint?['label'],
+                  onLocate: home ? toggleHomeLocation : null,
+                ),
               ),
             ),
       actions: [
@@ -825,16 +855,44 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
         if (tab == 4)
           IconButton(
             tooltip: '搜尋路線',
-            icon: const Icon(Icons.search),
+            icon: home
+                ? const Padding(
+                    padding: EdgeInsets.only(left: 9, top: 2),
+                    child: Icon(Icons.search, size: 22),
+                  )
+                : const Icon(Icons.search),
+            constraints: home
+                ? const BoxConstraints.tightFor(width: 44, height: 44)
+                : null,
             onPressed: () => selectTab(0),
           ),
         if (tab == 4)
           IconButton(
             tooltip: '營運快訊',
-            icon: const Icon(Icons.notifications_none),
-            onPressed: () => navigator.currentState!.push(
-              MaterialPageRoute(builder: (_) => _ServiceNotices(owner: this)),
+            constraints: home
+                ? const BoxConstraints.tightFor(width: 44, height: 44)
+                : null,
+            icon: Badge(
+              isLabelVisible:
+                  home && widget.prefs?.getBool('unreadNotices') == true,
+              smallSize: 8,
+              backgroundColor: const Color(0xffffbf47),
+              child: home
+                  ? const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Icon(Icons.notifications_none, size: 21),
+                    )
+                  : const Icon(Icons.notifications_none),
             ),
+            onPressed: () {
+              if (home && widget.prefs?.getBool('unreadNotices') == true) {
+                widget.prefs?.setBool('unreadNotices', false);
+                setState(() {});
+              }
+              navigator.currentState!.push(
+                MaterialPageRoute(builder: (_) => _ServiceNotices(owner: this)),
+              );
+            },
           ),
         if (activeRide != null)
           IconButton(
@@ -939,13 +997,14 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
     color: (dark ? _darkTheme : _lightTheme).colorScheme.surface,
     child: Padding(
       padding: EdgeInsets.only(
-        left: tab == 1 ? 4 : 0,
-        right: tab == 1 ? 4 : 0,
-        bottom: tab == 2 || tab == 0 || tab == 1
+        left: tab == 1 || relayFront ? 4 : 0,
+        right: tab == 1 || relayFront ? 4 : 0,
+        bottom: tab == 2 || tab == 0 || tab == 1 || relayFront
             ? (24.0 - MediaQuery.paddingOf(context).bottom).clamp(0.0, 20.0)
             : 0,
       ),
       child: _RelayNavigation(
+        front: relayFront,
         relay: true,
         child: NavigationBar(
           selectedIndex: (tab + 1) % 5,
@@ -3490,6 +3549,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     if (widget.relay) {
       return Listener(
         onPointerDown: (_) => _touch(),
+        key: widget.owner.relayAnchor,
         child: relayDashboard(rows),
       );
     }
