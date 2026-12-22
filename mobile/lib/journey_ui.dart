@@ -403,7 +403,7 @@ class _SelectionBar extends StatelessWidget {
     final c = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: c.surfaceContainerLow,
+        color: c.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(13),
       ),
       child: Padding(
@@ -433,9 +433,13 @@ class _SelectionBar extends StatelessWidget {
                             vertical: inset ? 6 : 10,
                           ),
                           foregroundColor: i == index
-                              ? c.onPrimary
+                              ? Colors.white
                               : c.onSurfaceVariant,
-                          backgroundColor: i == index ? c.primary : null,
+                          backgroundColor: i == index
+                              ? (c.brightness == Brightness.dark
+                                    ? const Color(0xff067c84)
+                                    : c.primary)
+                              : null,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(inset ? 9 : 12),
                           ),

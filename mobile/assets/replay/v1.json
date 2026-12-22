@@ -39,6 +39,8 @@
         "nightMinutes":[2,5,8,11],
         "passPaid":1380,
         "scheduledOffsets":[4,3,6,7,6,4,10,5],
+        "walkShape":[[0,0],[-18,87],[109,112],[102,153],[184,170],[196,191]],
+        "guideWalk":{"59":["下車站","台北101／世貿",123,2,"下車後前往台北101／世貿","請依現場行人穿越道通行"],"37": ["臺北車站", "M8 出口", 225, 3, "往東直行至第一個路口", "右轉後沿人行道前進至馬路"], "38": ["公車下車處", "汐止火車站", 210, 3, "走天橋前往汐止站", "刷卡進站後，確認南下月台"], "39": ["市政府", "松仁路", 280, 4, "由 3 號出口出站", "沿松仁路前往目的地"], "40": ["市政府", "松仁路", null, 7, "搭電梯 A 到大廳層", "走無障礙閘門，搭 2 號出口電梯"]},
         "plannerForm":{"origin":"台北車站","latestDepartureMinutes":1418},
         "home":{"district":"汐止區","unread":true,"reserve":0,"destinationDetail":"松仁路 · 市政府站旁","busEtaSeconds":180,"trainDirection":"南下","delayMinutes":0,"lineCode":"BL","platform":"月台 1","headwayMinutes":4,"exitLabel":"3 號出口"},
         "comparison":{

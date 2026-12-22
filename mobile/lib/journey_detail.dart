@@ -314,7 +314,9 @@ class _JourneyDetailState extends State<_JourneyDetail> {
   }
 
   Future<void> showOptions(_ChoiceList list) async {
-    final pending = list.recovery
+    final lightSheet =
+        list.recovery && Theme.of(context).brightness == Brightness.light;
+    final pending = list.recovery && !lightSheet
         ? Navigator.push<_Plan>(
             context,
             MaterialPageRoute(
@@ -327,7 +329,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
         : showModalBottomSheet<_Plan>(
             context: context,
             backgroundColor: Theme.of(context).colorScheme.surface,
-            barrierColor: const Color(0x80051c20),
+            barrierColor: const Color(0x590d2a2f),
             shape: const RoundedRectangleBorder(
               borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
             ),
@@ -335,9 +337,40 @@ class _JourneyDetailState extends State<_JourneyDetail> {
             isScrollControlled: true,
             builder: (ctx) => ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(ctx).height * .8,
+                maxHeight:
+                    MediaQuery.sizeOf(ctx).height * (lightSheet ? .83 : .8),
               ),
-              child: list,
+              child: lightSheet
+                  ? Column(
+                      children: [
+                        Material(
+                          color: Theme.of(ctx).appBarTheme.backgroundColor,
+                          child: ListTile(
+                            title: Text(
+                              title,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '接力 · 抵達 ${list.deadline == null ? plan.arrival : _hm(list.deadline!)}',
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                            trailing: TextButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text(
+                                '關閉',
+                                style: TextStyle(color: Colors.white),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Expanded(child: list),
+                      ],
+                    )
+                  : list,
             ),
           );
     final choice = await pending;
@@ -1107,7 +1140,7 @@ class _JourneyDetailState extends State<_JourneyDetail> {
                               child: _RelayVerdict(
                                 status: status,
                                 title: issue >= 0
-                                    ? '第 ${issue + 1} 段接不上'
+                                    ? '第 ${issue + 1} 段無法銜接'
                                     : stale
                                     ? '資料延遲'
                                     : direct

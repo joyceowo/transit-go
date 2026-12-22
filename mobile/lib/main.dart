@@ -612,6 +612,26 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
               ? const Color(0xff223b3f)
               : const Color(0xffd7e3e5),
           surface: dark ? const Color(0xff0f2124) : Colors.white,
+          surfaceContainerLow: dark
+              ? const Color(0xff0d2c30)
+              : const Color(0xffeef8f8),
+          surfaceContainerHighest: dark
+              ? const Color(0xff13292d)
+              : const Color(0xffeff4f4),
+          secondaryContainer: dark
+              ? const Color(0xff0f3b3f)
+              : const Color(0xffd9f0f0),
+          onSecondaryContainer: dark
+              ? const Color(0xff86dee0)
+              : const Color(0xff00585f),
+          error: dark ? const Color(0xffff948b) : const Color(0xffbe302a),
+          errorContainer: dark
+              ? const Color(0xff401e1b)
+              : const Color(0xfffce7e5),
+          onErrorContainer: dark
+              ? const Color(0xffff948b)
+              : const Color(0xffbe302a),
+          outline: dark ? const Color(0xff5f7a7f) : const Color(0xff7c9296),
         );
     final platformFont = Typography.material2021(
       platform: defaultTargetPlatform,
@@ -638,7 +658,15 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
 
       scaffoldBackgroundColor: dark
           ? const Color(0xff071315)
-          : const Color(0xffecf2f3),
+          : const Color(0xffeff4f4),
+      bottomSheetTheme: BottomSheetThemeData(
+        modalBarrierColor: dark ? Colors.black54 : const Color(0x550d2a2f),
+        backgroundColor: scheme.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+      ),
+
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           side: const WidgetStatePropertyAll(BorderSide.none),
@@ -733,8 +761,9 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
         titleTextStyle: TextStyle(
           fontFamily: platformFont,
           color: Colors.white,
-          fontSize: 19,
-          fontWeight: FontWeight.w800,
+          fontSize: 18,
+          letterSpacing: .54,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -748,7 +777,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
     if (mounted && relayFront) setState(() {});
   }
 
-  bool get relayFront => tab == 4 && !dark && _hasRelayRoute(shortcuts);
+  bool get relayFront => tab == 4 && _hasRelayRoute(shortcuts);
   bool get plannerFront => tab == 0 && !plannerResults;
   @override
   Widget build(BuildContext context) {
@@ -1012,8 +1041,8 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
     ),
     child: Padding(
       padding: EdgeInsets.only(
-        left: tab == 1 || relayFront || plannerFront ? 4 : 0,
-        right: tab == 1 || relayFront || plannerFront ? 4 : 0,
+        left: tab == 1 || tab == 2 || relayFront || plannerFront ? 4 : 0,
+        right: tab == 1 || tab == 2 || relayFront || plannerFront ? 4 : 0,
         bottom: tab == 2 || tab == 0 || tab == 1 || relayFront
             ? ((24.0 - MediaQuery.paddingOf(context).bottom).clamp(0.0, 20.0) -
                       (plannerFront ? 1.0 : 0.0))
@@ -1887,7 +1916,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: Wrap(
                 spacing: 8,
                 runSpacing: 5,
@@ -3734,7 +3763,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
           toolbarHeight:
               (nearbyMode == 1 || nearbyMode == 2
                   ? _v11ToolbarHeight(context)
-                  : 72.0) +
+                  : 70.0) +
               (MediaQuery.textScalerOf(context).scale(18) - 18).clamp(0, 40) *
                   2,
           titleSpacing: 18,
@@ -4170,7 +4199,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   14,
                   10,
                   14,
-                  summaryTools ? (filter == 0 ? 12 : 22) : 0,
+                  summaryTools ? (filter == 0 ? 6 : 16) : 0,
                 ),
                 child: Column(
                   children: [
@@ -4262,7 +4291,10 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                         ),
                       ),
                     ],
-                    if (!filtersFirst && !inlinePlan) sorting(),
+                    if (!filtersFirst && !inlinePlan) ...[
+                      sorting(),
+                      const SizedBox(height: 6),
+                    ],
                     Row(
                       children: [
                         Expanded(

@@ -163,6 +163,11 @@ class _BoardVehiclePainter extends CustomPainter {
     void line(double x, double y, double u, double v) =>
         canvas.drawLine(Offset(x, y), Offset(u, v), pen);
     if (mode == 0) {
+      canvas.save();
+      final scale = (size.width / 18).clamp(0.0, 1.0);
+      canvas.translate(size.width / 2, size.height / 2);
+      canvas.scale(scale);
+      canvas.translate(-18, -18);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           const Rect.fromLTRB(10, 12.5, 26, 22),
@@ -177,6 +182,7 @@ class _BoardVehiclePainter extends CustomPainter {
       for (final x in [14.0, 22.0]) {
         canvas.drawCircle(Offset(x, 23), 1.5, fill);
       }
+      canvas.restore();
       return;
     }
     final metro = mode == 1;
@@ -229,10 +235,12 @@ class _ModeIcon extends StatelessWidget {
       height: 36,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: Color.alphaBlend(tone.withAlpha(26), c.surface),
+        color: rail
+            ? Color.alphaBlend(tone.withAlpha(26), c.surface)
+            : c.secondaryContainer,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Icon(icon, color: tone, size: 21),
+      child: Icon(icon, color: rail ? tone : c.onSecondaryContainer, size: 20),
     );
   }
 }
@@ -445,7 +453,9 @@ class _PageHero extends StatelessWidget {
     this.status,
     this.eyebrow,
     this.emphasize = false,
+    this.padding = const EdgeInsets.all(18),
   });
+  final EdgeInsetsGeometry padding;
   final bool emphasize;
   final _TransitStatus? status;
   final String title, subtitle;
@@ -453,7 +463,7 @@ class _PageHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.all(18),
+    padding: padding,
     decoration: BoxDecoration(
       color:
           status?.background(Theme.of(context).brightness) ??

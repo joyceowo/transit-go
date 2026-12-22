@@ -61,6 +61,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('搜尋站名或站號'), findsOneWidget);
         Offset center(String label) => tester.getCenter(find.text(label).first);
+        expect(center('接力').dx, closeTo(42, 2));
+        expect(center('我的').dx, closeTo(348, 2));
         final tabs = ['路網圖', '公車', '軌道', '票價'].map(center).toList();
         for (var i = 1; i < tabs.length; i++) {
           expect(tabs[i].dx - tabs[i - 1].dx, closeTo(89, 2));

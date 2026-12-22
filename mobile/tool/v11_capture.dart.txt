@@ -258,7 +258,7 @@ Json commuteSample() {
     for (final s in fixture['relaySegments'])
       {
         'mode': s[0],
-        if (capturing && scene == 1) ...{
+        if (capturing && (scene == 1 || scene == 103)) ...{
           if (s[0] == 'TRA') 'directionLabel': homeFixture['trainDirection'],
           if (s[0] == 'METRO') ...{
             for (final key in [
@@ -296,7 +296,7 @@ Json commuteSample() {
     'demo': true,
     'demoSchedule': true,
     'demoDeadline': time(45),
-    if (capturing && scene == 1) ...{
+    if (capturing && (scene == 1 || scene == 103)) ...{
       'catchability': <String, dynamic>{
         'etaSeconds': homeFixture['busEtaSeconds'],
         'updatedAt': appNow().toIso8601String(),
@@ -354,7 +354,7 @@ Json directSample() {
   };
 }
 
-const commuteScenes = {1, 5, 27, 30, 103, 106};
+const commuteScenes = {1, 5, 27, 30, 31, 103, 104, 106};
 bool capturing = false;
 
 Future<Json> query(String path, Json? body) async {
@@ -625,6 +625,12 @@ Future<Json> query(String path, Json? body) async {
 }
 
 Future<void> app(int n, {int? flow}) async {
+  // Dispose the previous root before the next root registers its ride channel.
+  // Otherwise the previous dispose() clears the new notification callback.
+  if (captureRoot.currentContext != null) {
+    runApp(const SizedBox.shrink());
+    await settle(100);
+  }
   scene = n;
   capturing = flow == null;
   nativeFlow = flow == 8;
@@ -658,7 +664,7 @@ Future<void> app(int n, {int? flow}) async {
     'explainedNotifications': flow == 8,
     if (n != 9 && n != 96) ...{
       '住家': jsonEncode(
-        n == 1 && capturing
+        (n == 1 || n == 103) && capturing
             ? {...relayPoint(0), 'district': homeFixture['district']}
             : n == 116 || n == 5
             ? savedPoint(0)
@@ -668,7 +674,7 @@ Future<void> app(int n, {int? flow}) async {
             : _BoardState.hubs[0],
       ),
       '公司': jsonEncode(
-        n == 1 && capturing
+        (n == 1 || n == 103) && capturing
             ? {
                 ...relayPoint(8),
                 'description': homeFixture['destinationDetail'],
@@ -682,7 +688,7 @@ Future<void> app(int n, {int? flow}) async {
       ),
     },
     'workTime': 540,
-    if (n == 1 && capturing) ...{
+    if ((n == 1 || n == 103) && capturing) ...{
       'relayReserve': homeFixture['reserve'],
       'unreadNotices': homeFixture['unread'],
     },
@@ -790,6 +796,7 @@ Future<void> show(int n) async {
   if ([9, 96].contains(k)) return;
   if (k == 6) {
     _relayHelp(ctx);
+    await settle(1500);
     return;
   }
   if (k == 7 || k == 8) {
@@ -845,6 +852,9 @@ Future<void> show(int n) async {
         ]),
       );
       return;
+    }
+    if (k >= 10 && k <= 25 && capturing) {
+      b.origin = {...b.origin, 'label': plannerFixture['origin']};
     }
     if (commuteScenes.contains(n)) {
       b.origin = relayPoint(0);
@@ -964,6 +974,7 @@ Future<void> show(int n) async {
     final sample =
         {
           41,
+          42,
           43,
           51,
           52,
@@ -1008,15 +1019,43 @@ Future<void> show(int n) async {
       );
       return;
     }
+    if (k >= 37 && k <= 40 || k == 59) {
+      final sample = fixture['guideWalk']['$k'] as List;
+      final first = k <= 38;
+      final j = first ? 0 : legs.length - 1;
+      final walk = legs[j];
+      final start = DateTime.parse(walk['depart']);
+      // Synthetic geometry is restricted to the offline walk fixture.
+      final path = <Json>[
+        for (final pt in fixture['walkShape'])
+          {'lat': 25.04 + pt[1] * .00001, 'lng': 121.51 + pt[0] * .00001},
+      ];
+      path.first['name'] = sample[0];
+      path.last['name'] = sample[1];
+      walk.addAll({
+        'from': sample[0],
+        'to': sample[1],
+        'meters': sample[2],
+        'minutes': sample[3],
+        'arrive': start.add(Duration(minutes: sample[3])).toIso8601String(),
+        'waypoints': <Json>[path.first, path.last],
+        'footPath': <String, dynamic>{
+          'points': path,
+          'steps': <String>[sample[4], sample[5]],
+          'minutes': sample[3],
+          'meters': sample[2],
+        },
+      });
+    }
     if (k <= 40) {
       _openRouteGuide(ctx, k <= 35 ? _guideExample() : legs, true);
       await settle();
       final g = state<_RouteGuideState>();
       if (k != 33 && k != 36) {
-        g.show(const {34: 1, 35: 2, 37: 0, 38: 0, 39: 6, 40: 6, 59: 6}[k]);
+        g.show(const {34: 1, 35: 2, 37: 0, 38: 0, 39: 6, 40: 6}[k]);
         if (k == 40) {
           g.liftRoute = true;
-          g.fraction = .80;
+          g.fraction = null;
         }
       }
       if (k == 36) g.setState(() => g.fraction = .30);
@@ -1101,10 +1140,16 @@ Future<void> show(int n) async {
         'demo': true,
       });
     }
-    if (k == 42)
-      legs[3]['depart'] = epoch
-          .add(const Duration(minutes: 17))
-          .toIso8601String();
+    if (k == 42) {
+      // The reference bus is two minutes late. Keep the train departure fixed.
+      for (final leg in [legs[1], legs[2]]) {
+        for (final key in ['depart', 'arrive']) {
+          leg[key] = DateTime.parse(
+            leg[key],
+          ).add(const Duration(minutes: 2)).toIso8601String();
+        }
+      }
+    }
     if (!sample)
       legs[1]['waypoints'] = [
         for (final (i, name) in (fixture['stops'] as List).indexed)
@@ -1165,6 +1210,7 @@ Future<void> show(int n) async {
     r.foreground = false;
     r.setState(() {
       r.walking = k == 59;
+      if (k == 42) r.expandedStops = true;
       r.part = k >= 59
           ? 2
           : k >= 54
@@ -1512,6 +1558,10 @@ Future<void> main() async {
         ];
   for (final n in ids) {
     try {
+      if (n == 221) {
+        await checkFlow(1, darkHome: true);
+        continue;
+      }
       if (n >= 201 && n <= 220) {
         await checkFlow(n - 200);
         continue;
@@ -1555,15 +1605,20 @@ Future<void> main() async {
 
 // Flow runs start on the real home tab. Only the saved preferences,
 // transport responses and clock are fixtures. No intermediate page is pushed here.
-Future<void> checkFlow(int id) async {
+Future<void> checkFlow(int id, {bool darkHome = false}) async {
   final log = File('${output.path}/checks');
   final trace = <String>[];
-  await app(switch (id) {
-    2 => 9,
-    19 => 94,
-    18 => 92,
-    _ => 1,
-  }, flow: id);
+  await app(
+    darkHome
+        ? 103
+        : switch (id) {
+            2 => 9,
+            19 => 94,
+            18 => 92,
+            _ => 1,
+          },
+    flow: id,
+  );
   await settle(850);
   void check(bool b, String s) {
     if (!b) throw StateError('F$id $s after $trace');
@@ -1660,6 +1715,7 @@ Future<void> checkFlow(int id) async {
   }
 
   if (id == 1) {
+    if (darkHome) check(owner.dark, 'dark theme');
     await tap('返程');
     check(
       owner.relayReturningHome &&

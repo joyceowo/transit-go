@@ -68,6 +68,7 @@ void main() {
     final chips = find.byType(ChoiceChip);
     for (var i = 0; i < 4; i++) {
       final chip = chips.at(i);
+      expect(t.getTopLeft(chip).dy, closeTo(104, 2));
       expect(t.getTopLeft(chip).dx, closeTo(16 + 62 * i, 2));
       expect(t.getSize(chip).width, closeTo(54, 2));
       expect(t.getSize(chip).height, closeTo(36, 2));

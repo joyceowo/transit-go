@@ -87,6 +87,38 @@ Set-Location ..
 
 發現可修正差異時，回到對應元件修改、重新建置、重截並複測。每輪保留修改原因、截圖與數字，直到沒有未解決的 A／B／C 項目。
 
+### 6.1 在瀏覽器驗證對照頁的圖層定位
+
+**先確認兩張圖片在瀏覽器內完全對齊，再判讀 App 的差異。** 第 1、2 頁曾出現整幅重影。當時設計稿連結保留了一行文字的高度，Android 圖層則從容器頂端開始，導致 Android 圖相對設計稿的垂直偏移為 −23.25 CSS px。獨立產生的 50% 疊圖檔仍然正確。改用同一個 CSS Grid 儲存格疊放兩圖，並清除標題行高與圖片外距後，偏移回到 0。
+
+1. 用 Chrome 開啟[原對照頁](v11-android/index.html#1)，強制重新整理。先在「並排」確認頁碼、左右圖來源及長寬比，等圖片與字型載入完成。並排時兩圖的水平位置本來就不同。
+2. 切到「疊圖」，將 Android 不透明度設為 50%。在開發者工具的 Console 執行下方程式。切到「差異」後再執行一次。量測對象是兩個實際的 `img`，不要用外層連結或容器代替。
+3. 在桌面與窄版重複操作，記錄實際顯示寬度。可用 390 與 310 CSS px 圖寬重現本次測試。切換頁碼再切回，確認沒有殘留上一頁圖片或偏移。修改共用對照頁的 CSS 或模式切換邏輯時，對全部 116 頁重跑兩種模式的定位檢查。
+
+```js
+{
+  const [left, right] = ['left', 'right'].map(id =>
+    document.querySelector('#' + id + ' img'));
+  await Promise.all([document.fonts.ready, left.decode(), right.decode()]);
+  const a = left.getBoundingClientRect(), b = right.getBoundingClientRect();
+  const style = getComputedStyle(document.querySelector('#right'));
+  const mode = document.querySelector('.mode [aria-pressed="true"]').id;
+  const delta = { dx: b.x - a.x, dy: b.y - a.y,
+    dw: b.width - a.width, dh: b.height - a.height };
+  const aligned = a.width > 0 && a.height > 0 &&
+    Object.values(delta).every(value => value === 0);
+  const correctMode = mode === 'switcher'
+    ? style.opacity === '0.5' && style.mixBlendMode === 'normal'
+    : mode === 'delta' && style.opacity === '1' && style.mixBlendMode === 'difference';
+  console.table([{ page: location.hash, mode, width: a.width, ...delta,
+    opacity: style.opacity, blend: style.mixBlendMode, pass: aligned && correctMode }]);
+}
+```
+
+**通過條件**為兩種模式的 `pass` 均為 `true`。位置差與寬高差四項都必須為 **0 CSS px**。App 元件的 2 dp 容差不適用於網頁圖層。圖片解碼失敗或未取得量測結果時，標記為待驗證。
+
+若整幅重影，先對照同頁的 `overlayN.png`。網頁與檔案不一致時，檢查圖片來源、標題行高、外距、定位基準、縮放與裁切。修正後重測，避免用移動 App 元件來抵銷網頁偏移。「差異」模式中相同像素會呈黑色，亮度不代表定位是否正確。
+
 ## 7. 驗證動態資料與原有功能
 
 - 依頁面適用性測試空資料、單筆、多筆、超長與多行文字、缺少選填欄位、多徽章、載入、錯誤、過期、不同螢幕寬度及文字縮放。逐項記錄通過、失敗、未測或不適用的原因。
@@ -108,6 +140,7 @@ Set-Location ..
 ## 8. 退出差異清單的條件
 
 - [ ] 有可追溯的設計原圖、修改前後實際截圖、50% 疊圖與量測表。
+- [ ] 瀏覽器桌面與窄版均已驗證「疊圖」和「差異」模式，兩張圖片的位置與尺寸差均為 0 CSS px。
 - [ ] 所有 A／B／C 已修正，外框落在約定容差內，無明顯未處理的視覺差異。
 - [ ] 每項 D／E／F 都有來源、合理性與影響說明。未解決的功能衝突仍列為待處理。
 - [ ] 正式 API、資料模型及業務判定未被測試情境取代，原有功能與關鍵操作通過。
@@ -149,6 +182,7 @@ Set-Location ..
 |---|---|---|---|---|
 | | | | | |
 
+- 瀏覽器、頁碼、顯示圖寬、模式、dx／dy／dw／dh（CSS px）、不透明度、混合模式與通過結果
 - 操作路徑與相反狀態驗證
 - 邊界案例、測試方式、結果及未測項目
 - P0、靜態分析、Flutter 測試與 data／tokens／unexpected

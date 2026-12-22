@@ -1159,13 +1159,13 @@ class _CommutePage extends StatelessWidget {
     final leave = pin?['leave'] == true ? pin!['minute'] as int? : null;
     return ListView(
       padding: EdgeInsets.fromLTRB(
-        leave == null ? 12 : 0,
-        leave == null ? 8 : 0,
-        leave == null ? 12 : 0,
+        leave == null || owner.dark ? 12 : 0,
+        leave == null || owner.dark ? 8 : 0,
+        leave == null || owner.dark ? 12 : 0,
         16,
       ),
       children: [
-        if (leave == null)
+        if (leave == null || owner.dark)
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 8, 4, 12),
             child: Text(
@@ -1190,12 +1190,17 @@ class _CommutePage extends StatelessWidget {
                       ? _clockText(goal)
                       : '設定抵達時間',
                   "${owner.shortcuts['住家']?['label'] ?? '常用起點'} → ${owner.shortcuts['公司']?['label'] ?? '常用終點'}${leave != null && goal != null ? ' · 目標 ${_clockText(goal)}' : ''}",
-                  eyebrow: leave != null ? '出門提醒時間' : '目標抵達時間',
+                  eyebrow: leave != null ? '建議出門時間' : '目標抵達時間',
                   emphasize: true,
+                  padding: leave != null && !owner.dark
+                      ? const EdgeInsets.fromLTRB(18, 0, 18, 8)
+                      : const EdgeInsets.all(18),
                 ),
               ),
               Card(
-                margin: EdgeInsets.zero,
+                margin: leave != null && !owner.dark
+                    ? const EdgeInsets.symmetric(horizontal: 14)
+                    : EdgeInsets.zero,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: _ShortcutSettings(owner: owner),
@@ -1939,7 +1944,8 @@ void _relayHelp(BuildContext context) {
     MaterialPageRoute(
       builder: (ctx) => Scaffold(
         appBar: AppBar(
-          toolbarHeight: 68,
+          toolbarHeight: _v11ToolbarHeight(ctx),
+          leadingWidth: 40,
           titleSpacing: 0,
           title: const _RelayBrand(configured: false, location: null),
           actions: [
@@ -1949,102 +1955,97 @@ void _relayHelp(BuildContext context) {
             ),
           ],
         ),
-        bottomNavigationBar: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: FilledButton.icon(
-              onPressed: () => Navigator.pop(ctx),
-              icon: const Icon(Icons.arrow_forward),
-              label: const Text('我知道了'),
+        bottomNavigationBar: Material(
+          color: Theme.of(ctx).colorScheme.surface,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
+                onPressed: () => Navigator.pop(ctx),
+                icon: const Icon(Icons.arrow_forward),
+                label: const Text('我知道了'),
+              ),
             ),
           ),
         ),
         body: SafeArea(
           child: ListView(
             children: [
-              const _StationHeader(
+              ColoredBox(
+                color: Theme.of(ctx).appBarTheme.backgroundColor ?? teal,
+                child: const SizedBox(height: 4),
+              ),
+              _StationHeader(
+                tutorial: true,
                 title: '公車、臺鐵、捷運\n接成一條路',
                 detail: '看每一段的即時到站時間，就知道下一班接不接得上。',
-                below: SizedBox(height: 8),
-              ),
-              const Card(
-                margin: EdgeInsets.symmetric(horizontal: 12),
-                child: Column(
-                  children: [
-                    ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: Color(0xff40575b),
-                        foregroundColor: Colors.white,
-                        radius: 15,
-                        child: Text('1'),
-                      ),
-                      title: Text('公車 123　往汐止火車站'),
-                      minVerticalPadding: 12,
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                below: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Theme.of(ctx).appBarTheme.backgroundColor ?? teal,
+                        Colors.transparent,
+                      ],
+                      stops: const [.23, .23],
+                    ),
+                  ),
+                  child: const Card(
+                    margin: EdgeInsets.symmetric(horizontal: 12),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
+                      child: Column(
                         children: [
-                          Text('汐止區公所　步行 2 分鐘'),
-                          SizedBox(height: 6),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Color(0xffdff2e5),
-                              borderRadius: BorderRadius.all(
-                                Radius.circular(6),
-                              ),
-                            ),
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              child: Text(
-                                '✓ 接得上 · 緩衝 3 分',
-                                style: TextStyle(
-                                  color: Color(0xff136738),
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
+                          // Static teaching example only. No route or prediction is submitted.
+                          _RelayStop(
+                            number: 1,
+                            leg: {
+                              'name': '公車 123',
+                              'mode': 'BUS',
+                              'from': '汐止區公所',
+                              'headsign': '汐止火車站',
+                            },
+                            walk: 2,
+                            minutesAway: 3,
+                            time: '',
+                            note: '接近中',
+                          ),
+                          _RelayLink(
+                            walk: 3,
+                            margin: 3,
+                            status: _RelayStatus.ready,
+                          ),
+                          _RelayStop(
+                            number: 2,
+                            leg: {
+                              'name': '區間車 1142',
+                              'mode': 'TRA',
+                              'from': '汐止',
+                              'headsign': '樹林',
+                              'directionLabel': '南下',
+                            },
+                            walk: 0,
+                            time: '08:31',
+                            note: '準點',
+                            last: true,
                           ),
                         ],
                       ),
-                      trailing: Text(
-                        '3 分',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
                     ),
-                    Divider(height: 1, indent: 64),
-                    ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: Color(0xff213d65),
-                        foregroundColor: Colors.white,
-                        radius: 15,
-                        child: Text('2'),
-                      ),
-                      title: Text('區間車 1142　往樹林'),
-                      minVerticalPadding: 18,
-                      subtitle: Text('汐止車站　範例'),
-                      trailing: Text(
-                        '08:31',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
               const Padding(
-                padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
+                padding: EdgeInsets.fromLTRB(16, 10, 14, 2),
                 child: _SectionBand('轉乘之間會看到三種結論'),
               ),
               Card(
+                margin: const EdgeInsets.symmetric(horizontal: 14),
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -2053,19 +2054,19 @@ void _relayHelp(BuildContext context) {
                           _TransitStatus.ready,
                           '接得上',
                           '緩衝 3 分',
-                          '步行至上車點後，發車前仍有緩衝時間。',
+                          '走到月台後，離開車還有 3 分鐘，照平常速度走就好。',
                         ),
                         (
                           _TransitStatus.tight,
                           '需快步',
                           '緩衝 1 分',
-                          '緩衝時間短，請留意月臺與現場班次。',
+                          '緩衝不到 2 分鐘，要加快腳步，沒趕上會告訴你下一班。',
                         ),
                         (
                           _TransitStatus.missed,
                           '接不上',
                           '差 2 分',
-                          '前段延誤或走不到時，回規劃頁查詢其他班次。',
+                          '趕不上這一班，馬上列出改搭方式和各自的抵達時間。',
                         ),
                       ]) ...[
                         Align(
@@ -2087,8 +2088,7 @@ void _relayHelp(BuildContext context) {
                                 Icon(
                                   switch (status) {
                                     _TransitStatus.ready => Icons.check,
-                                    _TransitStatus.tight =>
-                                      Icons.directions_walk,
+                                    _TransitStatus.tight => Icons.bolt,
                                     _ => Icons.close,
                                   },
                                   size: 16,
@@ -2124,8 +2124,20 @@ void _relayHelp(BuildContext context) {
                           ),
                         ),
                         const SizedBox(height: 5),
-                        Text(detail),
+                        Text(
+                          detail,
+                          style: TextStyle(
+                            fontSize: 13,
+                            letterSpacing: 0,
+                            height: 1.54,
+                            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
                         const SizedBox(height: 12),
+                        if (status != _TransitStatus.missed)
+                          const Divider(height: 1),
+                        if (status != _TransitStatus.missed)
+                          const SizedBox(height: 12),
                       ],
                     ],
                   ),

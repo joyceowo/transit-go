@@ -1085,7 +1085,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
         : leg['name'];
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(18),
       clipBehavior: Clip.antiAlias,
       foregroundDecoration: const BoxDecoration(
         gradient: RadialGradient(
@@ -1140,12 +1140,21 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                       horizontal: 9,
                       vertical: 4,
                     ),
-                    child: Text(estimated ? '時間推估' : source),
+                    child: Text(
+                      estimated
+                          ? '時間推估'
+                          : source == '手動'
+                          ? '手動校正'
+                          : source,
+                    ),
                   ),
                 ),
               ],
             ),
-            const Divider(color: Colors.white30, height: 22),
+            if (!imminent)
+              const Divider(color: Colors.white30, height: 30)
+            else
+              const SizedBox(height: 12),
             Text(
               atEnd
                   ? (estimated ? '預估已到站 · 請確認站名' : '已到下車站 · 請確認站名')
@@ -1161,14 +1170,40 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                 height: 1.25,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             if (atEnd)
               Text(
                 transfer
                     ? '下車後轉乘 ${rides[part + 1]["name"]}。'
                     : '安全下車後，請按「我已下車」。',
               )
-            else ...[
+            else if (imminent && minutes != null)
+              Text(
+                [
+                  if (_time(leg['arrive']) case final arrival?)
+                    '預計 ${_hm(arrival)} 抵達',
+                  minutes > 0 ? '約 $minutes 分鐘' : '即將到站，請核對站名',
+                ].join(' · '),
+              )
+            else if (minutes == null) ...[
+              const Text('目前無法預估到站時間，請依廣播手動校正'),
+              const Divider(color: Colors.white30, height: 32),
+              Row(
+                children: [
+                  const Text(
+                    '目前位置',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _name(stops[index], '未提供站名'),
+                      textAlign: TextAlign.end,
+                    ),
+                  ),
+                ],
+              ),
+            ] else ...[
               Text(
                 [
                   if (_time(leg['arrive']) case final arrival?)
@@ -1177,23 +1212,21 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                     '下一站 · ${_name(stops[index + 1], "未提供站名")}',
                 ].join(' · '),
               ),
-              const Divider(color: Colors.white30, height: 24),
+              const Divider(color: Colors.white30, height: 32),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (stops.length > 2) ...[
                     Expanded(child: progressValue('剩餘站數', left, '站')),
                     const SizedBox(
-                      height: 44,
+                      height: 49,
                       child: VerticalDivider(color: Colors.white30, width: 24),
                     ),
                   ],
                   Expanded(
-                    child: minutes != null && minutes > 0
+                    child: minutes > 0
                         ? progressValue('預估剩餘', minutes, '分')
-                        : Text(
-                            minutes == 0 ? '即將到站，請核對站名' : '暫無到站時間，請依廣播按下一站校正。',
-                          ),
+                        : const Text('即將到站，請核對站名'),
                   ),
                 ],
               ),
@@ -1530,14 +1563,12 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: connecting
-              ? const EdgeInsets.fromLTRB(16, 10, 16, 6)
-              : const EdgeInsets.fromLTRB(14, 10, 14, 12),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 26),
           child: LayoutBuilder(
             builder: (context, box) {
               if (secondary == null) {
                 return ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: connecting ? 50 : 52),
+                  constraints: BoxConstraints(minHeight: 50),
                   child: SizedBox(width: double.infinity, child: primary),
                 );
               }
@@ -1552,7 +1583,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                 children: [
                   secondary,
                   const SizedBox(width: 10),
-                  Expanded(child: SizedBox(height: 52, child: primary)),
+                  Expanded(child: SizedBox(height: 50, child: primary)),
                 ],
               );
             },
@@ -1606,6 +1637,11 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
         .skip(legs.indexOf(leg) + 1)
         .takeWhile((l) => !_rideLeg(l))
         .where((l) => l['mode'] == 'WALK' && _points(l).length >= 2);
+    final lastWalk = after.length == 1 ? after.single : null;
+    final walkHints = lastWalk?['footPath']?['steps'] as List? ?? const [];
+    final walkingTo = lastWalk == null
+        ? null
+        : _name(_points(lastWalk).last, '目的地');
     final before = legs
         .take(legs.indexOf(leg))
         .toList()
@@ -1796,7 +1832,7 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                 done
                     ? '接力完成'
                     : walking
-                    ? '最後一段路'
+                    ? (walkingTo == null ? '最後一段路' : '步行至 $walkingTo')
                     : onboard
                     ? '乘車進度'
                     : part > 0
@@ -2189,50 +2225,103 @@ class _RideState extends State<_Ride> with WidgetsBindingObserver {
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(16),
                           child: SizedBox(
-                            height: MediaQuery.sizeOf(context).height * .44,
-                            child: _OfflineDiagram(after.toList()),
+                            height:
+                                MediaQuery.sizeOf(context).height *
+                                (lastWalk == null ? .44 : .52),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                _OfflineDiagram(after.toList()),
+                                if (walkHints.isNotEmpty)
+                                  Positioned(
+                                    top: 42,
+                                    left: 12,
+                                    right: 12,
+                                    child: _WalkPrompt(walkHints),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    _CaptainPanel(
-                      after.isEmpty ? '已在 $target 下車' : '已下車，最後走一小段',
-                      "${leg['name']} · $target",
-                      [
-                        if (after.isNotEmpty) ...[
-                          _StationStep(
-                            target,
-                            first: true,
-                            icon: Icons.directions_walk,
+                    if (lastWalk != null)
+                      _JourneyPanel([
+                        Row(
+                          children: [
+                            const Icon(Icons.directions_walk),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                [
+                                  '步行',
+                                  if (lastWalk['minutes'] != null)
+                                    "${lastWalk['minutes']} 分",
+                                  if (lastWalk['meters'] != null)
+                                    "· ${lastWalk['meters']} m",
+                                ].join(' '),
+                                style: theme.textTheme.titleLarge,
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () =>
+                                  _showSegment(context, lastWalk, widget.demo),
+                              child: const Text('詳細步驟'),
+                            ),
+                          ],
+                        ),
+                        ListTile(
+                          leading: const Icon(Icons.flag_outlined),
+                          tileColor: theme.colorScheme.secondaryContainer,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                          _StationStep(
-                            _name(_points(after.last).last, '目的地'),
-                            icon: Icons.flag,
-                            last: true,
-                          ),
-                          if (after.length == 1)
-                            Wrap(
-                              alignment: WrapAlignment.spaceEvenly,
-                              children: [
-                                if (after.first['meters'] case final num meters)
-                                  Text(
-                                    '步行約 $meters m',
-                                    style: theme.textTheme.titleMedium,
-                                  ),
-                                if (after.first['minutes']
-                                    case final num minutes)
-                                  Text(
-                                    '預估 $minutes 分',
-                                    style: theme.textTheme.titleMedium,
-                                  ),
-                              ],
-                            )
-                          else
-                            for (final l in after) walkTile(l),
-                          if (after.any((l) => l['straight'] == true))
-                            const Text('距離以直線估算，請依現場行人穿越道通行。'),
+                          title: Text('抵達目的地 · $walkingTo'),
+                          subtitle: Text('已在 $target 下車'),
+                        ),
+                        if (lastWalk['straight'] == true)
+                          const Text('距離以直線估算，請依現場行人穿越道通行。'),
+                      ])
+                    else
+                      _CaptainPanel(
+                        after.isEmpty ? '已在 $target 下車' : '已下車，最後走一小段',
+                        "${leg['name']} · $target",
+                        [
+                          if (after.isNotEmpty) ...[
+                            _StationStep(
+                              target,
+                              first: true,
+                              icon: Icons.directions_walk,
+                            ),
+                            _StationStep(
+                              _name(_points(after.last).last, '目的地'),
+                              icon: Icons.flag,
+                              last: true,
+                            ),
+                            if (after.length == 1)
+                              Wrap(
+                                alignment: WrapAlignment.spaceEvenly,
+                                children: [
+                                  if (after.first['meters']
+                                      case final num meters)
+                                    Text(
+                                      '步行約 $meters m',
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                  if (after.first['minutes']
+                                      case final num minutes)
+                                    Text(
+                                      '預估 $minutes 分',
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                ],
+                              )
+                            else
+                              for (final l in after) walkTile(l),
+                            if (after.any((l) => l['straight'] == true))
+                              const Text('距離以直線估算，請依現場行人穿越道通行。'),
+                          ],
                         ],
-                      ],
-                    ),
+                      ),
                   ] else ...[
                     if (banner) ...[
                       Material(

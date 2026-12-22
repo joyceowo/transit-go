@@ -58,14 +58,20 @@ class _RelayBrand extends StatelessWidget {
                       Icon(
                         located ? Icons.undo : Icons.location_on_outlined,
                         size: 25,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? Theme.of(context).colorScheme.onSurfaceVariant
+                            : null,
                       ),
                       const SizedBox(width: 5),
                       Flexible(
                         child: Text(
                           location!,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xffddf3f3),
+                          style: TextStyle(
+                            color:
+                                Theme.of(context).brightness == Brightness.dark
+                                ? Theme.of(context).colorScheme.onSurfaceVariant
+                                : const Color(0xffddf3f3),
                             fontSize: 12,
                           ),
                         ),
@@ -105,6 +111,7 @@ class _StationHeader extends StatelessWidget {
     this.departure = false,
     this.arrived = false,
     this.showMaster = true,
+    this.tutorial = false,
     required this.below,
   });
 
@@ -114,6 +121,7 @@ class _StationHeader extends StatelessWidget {
   final bool arrived;
   final bool departure;
   final bool showMaster;
+  final bool tutorial;
   final Widget below;
 
   @override
@@ -132,7 +140,9 @@ class _StationHeader extends StatelessWidget {
         ColoredBox(
           color: background,
           child: DecoratedBox(
-            decoration: departure
+            decoration: departure && dark
+                ? _departureBand(0xff0b292d, 0xff0f4a4f)
+                : departure
                 ? _departureBand(0xff005f66, 0xff007e83)
                 : BoxDecoration(color: background),
             child: Padding(
@@ -144,7 +154,13 @@ class _StationHeader extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Padding(
-                      padding: EdgeInsets.only(bottom: departure ? 16 : 14),
+                      padding: EdgeInsets.only(
+                        bottom: departure
+                            ? 16
+                            : tutorial
+                            ? 22
+                            : 14,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -200,13 +216,19 @@ class _StationHeader extends StatelessWidget {
                                   : Colors.white,
                             ),
                           ),
-                          SizedBox(height: departure ? 3 : 5),
+                          SizedBox(
+                            height: departure
+                                ? 3
+                                : tutorial
+                                ? 12
+                                : 5,
+                          ),
                           Text(
                             detail,
                             style: TextStyle(
                               fontSize: 13,
                               wordSpacing: departure ? 1.8 : null,
-                              color: arrived
+                              color: arrived || dark
                                   ? Theme.of(
                                       context,
                                     ).colorScheme.onSurfaceVariant
@@ -478,7 +500,9 @@ extension on _BoardState {
         children: [
           _ReturnNotice(owner),
           DecoratedBox(
-            decoration: home
+            decoration: home && owner.dark
+                ? _departureBand(0xff0b2529, 0xff0f474c)
+                : home
                 ? _departureBand(0xff005b62, 0xff007b80)
                 : BoxDecoration(color: bar),
             child: Padding(
@@ -691,7 +715,9 @@ extension on _BoardState {
                   right: 0,
                   height: 50,
                   child: DecoratedBox(
-                    decoration: home
+                    decoration: home && owner.dark
+                        ? _departureBand(0xff0c2d31, 0xff104e53)
+                        : home
                         ? _departureBand(0xff00636a, 0xff008388)
                         : BoxDecoration(color: bar),
                   ),
@@ -958,17 +984,20 @@ class _RelayDirection extends StatelessWidget {
       label: Text(label),
       style: TextButton.styleFrom(
         foregroundColor: selected
-            ? const Color(0xff00585f)
+            ? (Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xff0b2428)
+                  : const Color(0xff00585f))
             : const Color(0xffddf3f3),
-        backgroundColor: selected ? Colors.white : Colors.transparent,
+        backgroundColor: selected
+            ? (Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xff45cccf)
+                  : Colors.white)
+            : Colors.transparent,
         side: selected
             ? BorderSide.none
             : const BorderSide(color: Colors.white38),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-        minimumSize: Size(
-          0,
-          Theme.of(context).brightness == Brightness.light ? 36 : 35,
-        ),
+        minimumSize: Size(0, 36),
         textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
           fontSize: 13,
           fontWeight: FontWeight.w700,
@@ -1103,14 +1132,13 @@ class _RelayJourney extends StatelessWidget {
       _RelayStatus.missed => '請查看其他路線或重新查詢',
       _RelayStatus.unknown => '資料延遲 · 請下拉更新',
     };
-    final home = Theme.of(context).brightness == Brightness.light;
+
     final uniformTransfers =
         rides.length > 1 && margins.skip(1).every((m) => m == margins[1]);
     final eta = row['catchability']?['etaSeconds'];
     final observed = _time(row['catchability']?['updatedAt']);
     final countdown =
-        home &&
-            !stale &&
+        !stale &&
             firstBus != null &&
             row['catchability']?['status'] == 'CATCHABLE' &&
             eta is int &&
@@ -1128,28 +1156,22 @@ class _RelayJourney extends StatelessWidget {
           child: _RelayVerdict(
             status: status,
             title: title,
-            detail: home && status == _RelayStatus.ready && uniformTransfers
+            detail: status == _RelayStatus.ready && uniformTransfers
                 ? '每次轉乘都有 ${margins[1]} 分緩衝'
                 : detail,
-            action: status == _RelayStatus.missed
-                ? '查看改接方案'
-                : home
-                ? null
-                : '行程詳情',
+            action: status == _RelayStatus.missed ? '查看改接方案' : null,
           ),
         ),
         Padding(
-          padding: EdgeInsets.fromLTRB(16, home ? 15 : 10, 16, 8),
+          padding: EdgeInsets.fromLTRB(16, 15, 16, 8),
           child: Column(
             children: [
               for (final (i, index) in rides.indexed) ...[
                 if (i > 0)
                   _RelayLink(
-                    inside:
-                        home &&
-                        legs
-                            .sublist(rides[i - 1] + 1, index)
-                            .any((l) => l['inStation'] == true),
+                    inside: legs
+                        .sublist(rides[i - 1] + 1, index)
+                        .any((l) => l['inStation'] == true),
                     walk: walkTimes[i],
                     margin: stale || checks[index]?['status'] == 'SUSPENDED'
                         ? null
@@ -1160,7 +1182,7 @@ class _RelayJourney extends StatelessWidget {
                   number: i + 1,
                   leg: legs[index],
                   walk: i == 0 ? walkTimes[i] : 0,
-                  meters: !home && i == 0 ? firstBus?.meters : null,
+                  meters: null,
                   minutesAway: i == 0 && countdown != null && countdown >= 0
                       ? countdown
                       : null,
@@ -1175,22 +1197,16 @@ class _RelayJourney extends StatelessWidget {
                           : countdown <= 3
                           ? '接近中'
                           : '預估進站',
-                    _
-                        when home &&
-                            !stale &&
-                            checks[index]?['delayMinutes'] == 0 =>
+                    _ when !stale && checks[index]?['delayMinutes'] == 0 =>
                       '準點',
-                    _
-                        when home &&
-                            !stale &&
-                            legs[index]['headwayMinutes'] != null =>
+                    _ when !stale && legs[index]['headwayMinutes'] != null =>
                       "約 ${legs[index]['headwayMinutes']} 分一班",
                     _ => '表定發車',
                   },
                 ),
               ],
               _RelayLink(
-                exit: home ? legs[rides.last]['exitLabel'] : null,
+                exit: legs[rides.last]['exitLabel'],
                 walk: _walkBetween(legs, rides.last + 1, legs.length).inMinutes,
               ),
               _RelayArrival(
@@ -1389,8 +1405,10 @@ class _RelayStop extends StatelessWidget {
     this.minutesAway,
     this.time,
     this.trainNo,
+    this.last = false,
   });
 
+  final bool last;
   final int number, walk;
   final int? meters;
   final int? minutesAway;
@@ -1402,10 +1420,20 @@ class _RelayStop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
     final (tone, icon) = switch (leg['mode']) {
-      'BUS' => (const Color(0xff3f565c), Icons.directions_bus_filled_outlined),
-      'TRA' => (const Color(0xff1f3b63), Icons.train_outlined),
-      _ => (const Color(0xff0075bd), Icons.subway_outlined),
+      'BUS' => (
+        dark ? const Color(0xff56727a) : const Color(0xff3f565c),
+        Icons.directions_bus_filled_outlined,
+      ),
+      'TRA' => (
+        dark ? const Color(0xff44669f) : const Color(0xff1f3b63),
+        Icons.train_outlined,
+      ),
+      _ => (
+        dark ? const Color(0xff0070bd) : const Color(0xff0075bd),
+        Icons.subway_outlined,
+      ),
     };
     final line = leg['name'] as String? ?? '';
     final numberLabel = trainNo ?? leg['serviceNumber'] as String? ?? '';
@@ -1416,18 +1444,19 @@ class _RelayStop extends StatelessWidget {
         ? '$line $numberLabel'.trim()
         : line;
     final headsign = leg['headsign'] as String? ?? '';
-    final home = Theme.of(context).brightness == Brightness.light;
-    final code = home && leg['mode'] == 'METRO' ? leg['lineCode'] : null;
-    final meta = home ? leg['directionLabel'] ?? leg['platform'] : null;
+
+    final code = leg['mode'] == 'METRO' ? leg['lineCode'] : null;
+    final meta = leg['directionLabel'] ?? leg['platform'];
     final station = leg['from'] as String?;
     return _RelayTimelineRow(
       tone: tone,
+      end: last,
       current: number == 1,
       rail: leg['mode'] == 'TRA',
       marker: Text(
         '$number',
         style: TextStyle(
-          fontSize: home ? 16 : null,
+          fontSize: 16,
           color: Colors.white,
           fontWeight: FontWeight.w800,
         ),
@@ -1436,12 +1465,12 @@ class _RelayStop extends StatelessWidget {
       minutesAway: minutesAway,
       note: note,
       child: Padding(
-        padding: EdgeInsets.only(top: home ? 3 : 0),
+        padding: EdgeInsets.only(top: 3),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Wrap(
-              spacing: home ? 7 : 6,
+              spacing: 7,
               runSpacing: 3,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
@@ -1473,10 +1502,7 @@ class _RelayStop extends StatelessWidget {
                   ),
                 ] else
                   Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: home ? 7 : 5,
-                      vertical: 2,
-                    ),
+                    padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
                       color: tone,
                       borderRadius: BorderRadius.circular(5),
@@ -1484,19 +1510,25 @@ class _RelayStop extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(icon, size: 13, color: Colors.white),
+                        if (leg['mode'] == 'BUS')
+                          const CustomPaint(
+                            size: Size.square(13),
+                            painter: _BoardVehiclePainter(0),
+                          )
+                        else
+                          Icon(icon, size: 13, color: Colors.white),
                         const SizedBox(width: 4),
                         Flexible(
                           child: Text(
                             service.isEmpty
                                 ? '搭乘'
-                                : home && leg['mode'] == 'BUS'
+                                : leg['mode'] == 'BUS'
                                 ? service.replaceFirst(RegExp(r'^公車 +'), '')
                                 : service,
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: home ? 13 : 12,
-                              height: home ? 1.38 : null,
+                              fontSize: 13,
+                              height: 1.38,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -1509,12 +1541,12 @@ class _RelayStop extends StatelessWidget {
                     '往 $headsign',
                     style: TextStyle(
                       color: colors.onSurfaceVariant,
-                      fontSize: home ? 13 : 12,
+                      fontSize: 13,
                     ),
                   ),
               ],
             ),
-            SizedBox(height: home ? 5 : 4),
+            SizedBox(height: 5),
             Text.rich(
               TextSpan(
                 text: station == null || station.isEmpty ? '上車站' : station,
@@ -1598,16 +1630,16 @@ class _RelayTimelineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final home = Theme.of(context).brightness == Brightness.light;
+
     return Stack(
       children: [
         if (!end)
           Positioned(
-            top: home ? 30 : 29,
+            top: 30,
             bottom: 0,
             left: 12,
-            width: home ? 4 : 3,
-            child: home && rail
+            width: 4,
+            child: rail
                 ? CustomPaint(painter: _RailTrackPainter(tone))
                 : DecoratedBox(
                     decoration: BoxDecoration(
@@ -1617,20 +1649,20 @@ class _RelayTimelineRow extends StatelessWidget {
                   ),
           ),
         ConstrainedBox(
-          constraints: BoxConstraints(minHeight: home ? (end ? 58 : 64) : 0),
+          constraints: BoxConstraints(minHeight: (end ? 58 : 64)),
           child: Padding(
-            padding: EdgeInsets.only(bottom: home ? 6 : 8),
+            padding: EdgeInsets.only(bottom: 6),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: home ? 28 : 27,
-                  height: home ? 28 : 27,
+                  width: 28,
+                  height: 28,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: tone,
                     shape: BoxShape.circle,
-                    boxShadow: home && current
+                    boxShadow: current
                         ? [
                             BoxShadow(
                               color: tone.withAlpha(32),
@@ -1652,8 +1684,7 @@ class _RelayTimelineRow extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          if (home && minutesAway == null)
-                            const SizedBox(height: 2),
+                          if (minutesAway == null) const SizedBox(height: 2),
                           if (time != null)
                             Text.rich(
                               TextSpan(
@@ -1669,34 +1700,28 @@ class _RelayTimelineRow extends StatelessWidget {
                               textAlign: TextAlign.right,
                               style: TextStyle(
                                 color: colors.onSurface,
-                                fontSize: home
-                                    ? (minutesAway != null ? 30 : 26)
-                                    : 23,
-                                fontWeight: home
-                                    ? FontWeight.w700
-                                    : FontWeight.w900,
-                                height: home
-                                    ? (minutesAway != null ? 1.04 : 1.14)
-                                    : 1.1,
+                                fontSize: (minutesAway != null ? 30 : 26),
+                                fontWeight: FontWeight.w700,
+                                height: (minutesAway != null ? 1.04 : 1.14),
                               ),
                             ),
                           if (note != null)
-                            if (home && note == '接近中')
+                            if (note == '接近中')
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.circle,
-                                    color: teal,
+                                    color: colors.primary,
                                     size: 10,
                                   ),
                                   const SizedBox(width: 5),
                                   Text(
                                     note!,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.bold,
-                                      color: teal,
+                                      color: colors.primary,
                                     ),
                                   ),
                                 ],
@@ -1707,7 +1732,7 @@ class _RelayTimelineRow extends StatelessWidget {
                                 textAlign: TextAlign.right,
                                 style: TextStyle(
                                   color: colors.onSurfaceVariant,
-                                  fontSize: home ? 12.5 : 12,
+                                  fontSize: 12.5,
                                 ),
                               ),
                         ],
@@ -1741,7 +1766,6 @@ class _RelayLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final home = Theme.of(context).brightness == Brightness.light;
     final colors = Theme.of(context).colorScheme;
     final verdict = status;
     final (foreground, background) =
@@ -1756,9 +1780,7 @@ class _RelayLink extends StatelessWidget {
           child: CustomPaint(painter: _RelayDots(colors.onSurfaceVariant)),
         ),
         Padding(
-          padding: home
-              ? EdgeInsets.fromLTRB(40, verdict == null ? 5 : 6, 0, 14)
-              : const EdgeInsets.fromLTRB(39, 4, 0, 7),
+          padding: EdgeInsets.fromLTRB(40, verdict == null ? 5 : 6, 0, 14),
           child: SizedBox(
             width: double.infinity,
             child: Wrap(
@@ -1769,10 +1791,7 @@ class _RelayLink extends StatelessWidget {
               children: [
                 if (verdict != null)
                   Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: home ? 16 : 8,
-                      vertical: 4,
-                    ),
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                     decoration: BoxDecoration(
                       color: background,
                       borderRadius: BorderRadius.circular(7),
@@ -1780,7 +1799,7 @@ class _RelayLink extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (home) ...[
+                        ...[
                           Icon(verdict.icon, color: foreground, size: 14),
                           const SizedBox(width: 6),
                         ],
@@ -1789,8 +1808,8 @@ class _RelayLink extends StatelessWidget {
                             '${verdict.label}${margin != null && margin! >= 0 ? ' · 緩衝 $margin 分' : ''}',
                             style: TextStyle(
                               color: foreground,
-                              fontSize: home ? 13 : 12,
-                              height: home ? 1.46 : null,
+                              fontSize: 13,
+                              height: 1.46,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -1802,7 +1821,7 @@ class _RelayLink extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (home && verdict == null) ...[
+                      if (verdict == null) ...[
                         const SizedBox(width: 3),
                         Icon(
                           Icons.directions_walk,
@@ -1816,9 +1835,9 @@ class _RelayLink extends StatelessWidget {
                           "${exit == null ? '' : '$exit · '}${inside ? '站內' : '步行'} $walk 分",
                           style: TextStyle(
                             color: colors.onSurfaceVariant,
-                            fontSize: home ? 13 : 12,
-                            height: home ? 1.38 : null,
-                            wordSpacing: home && verdict == null ? 1 : null,
+                            fontSize: 13,
+                            height: 1.38,
+                            wordSpacing: verdict == null ? 1 : null,
                           ),
                         ),
                       ),
@@ -1840,7 +1859,7 @@ class _RelayDots extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = color;
-    for (var y = 3.0; y < size.height; y += 6) {
+    for (var y = 3.0; y < size.height; y += 7) {
       canvas.drawCircle(Offset(size.width / 2, y), 1.35, paint);
     }
   }
@@ -1875,8 +1894,7 @@ class _RelayArrival extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (Theme.of(context).brightness == Brightness.light)
-            const SizedBox(height: 3),
+          const SizedBox(height: 3),
           Text(
             name,
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
@@ -1912,44 +1930,43 @@ class _RelayActions extends StatelessWidget {
       children: [
         Expanded(
           child: FilledButton.icon(
-            style: Theme.of(context).brightness == Brightness.light
-                ? FilledButton.styleFrom(
-                    minimumSize: const Size(0, 50),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  )
-                : null,
-            onPressed: onPrimary,
-            icon: Icon(
-              icon,
-              size: Theme.of(context).brightness == Brightness.light ? 21 : 18,
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xff067c84)
+                  : null,
+              foregroundColor: Theme.of(context).brightness == Brightness.dark
+                  ? Colors.white
+                  : null,
+              minimumSize: const Size(0, 50),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
             ),
+            onPressed: onPrimary,
+            icon: Icon(icon, size: 21),
             label: Text(label),
           ),
         ),
         const SizedBox(width: 10),
         FilledButton.tonal(
-          style: Theme.of(context).brightness == Brightness.light
-              ? FilledButton.styleFrom(
-                  backgroundColor: const Color(0xffd9f0f0),
-                  foregroundColor: const Color(0xff00585f),
-                  minimumSize: const Size(100, 50),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                )
-              : null,
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+            foregroundColor: Theme.of(context).colorScheme.onSecondaryContainer,
+            minimumSize: const Size(100, 50),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
           onPressed: onChange,
           child: const Text('其他路線'),
         ),

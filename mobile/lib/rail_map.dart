@@ -803,7 +803,7 @@ class _NetworkMapState extends State<_NetworkMap> {
                             },
                           ),
                         ),
-                        const Icon(Icons.more_vert, size: 16),
+                        const SizedBox(width: 4),
                       ],
                     ),
                   ),

@@ -147,7 +147,7 @@ class _StopSearchState extends State<_StopSearch> {
     );
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 61,
+        toolbarHeight: 62,
         automaticallyImplyLeading: false,
         title: const Text('搜尋站點'),
         actions: [
@@ -208,7 +208,7 @@ class _StopSearchState extends State<_StopSearch> {
             Container(
               alignment: Alignment.centerLeft,
               color: Theme.of(context).colorScheme.surface,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
               child: Wrap(
                 spacing: 8,
                 children: [
@@ -241,7 +241,7 @@ class _StopSearchState extends State<_StopSearch> {
             if (loading) const LinearProgressIndicator(),
             Expanded(
               child: ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: const EdgeInsets.fromLTRB(14, 5, 14, 5),
                 itemCount: rows.length + (rows.isEmpty ? 1 : 2),
                 itemBuilder: (ctx, index) {
                   if (index == 0) {
@@ -488,7 +488,7 @@ class _StationRoutesState extends State<_StationRoutes> {
           children: [
             Container(
               color: colors.surface,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               child: Wrap(
                 spacing: 8,
                 children: [

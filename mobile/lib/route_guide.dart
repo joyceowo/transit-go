@@ -559,14 +559,60 @@ class _RouteGuideState extends State<_RouteGuide> {
     if (leg['mode'] != 'WALK') return ride(i);
     if (diagram(i)) return interchange(i);
     final duration = minutes(leg, leg);
+    final instructions = leg['footPath']?['steps'] as List? ?? const [];
+    final guided = instructions.isNotEmpty && !transfer(i);
     final station = metroName(place(leg, true));
     final exits = _exits[station] ?? [];
     return [
-      heading(
-        transfer(i) ? changeName(i) : title(i),
-        duration == null ? null : '約 $duration 分鐘',
-      ),
-      minor('${time(leg)} → ${time(leg, true)} · ${description(i)}'),
+      if (guided) ...[
+        Row(
+          children: [
+            const Icon(Icons.directions_walk, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                [
+                  '步行',
+                  if (duration != null) '$duration 分',
+                  if (leg['meters'] != null) "· ${leg['meters']} m",
+                ].join(' '),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => setState(() => fraction = .80),
+              child: const Text('詳細步驟'),
+            ),
+          ],
+        ),
+        if (i + 1 < steps.length &&
+            _rideLeg(steps[i + 1]) &&
+            place(steps[i + 1], true) == place(leg, false))
+          ListTile(
+            tileColor: Theme.of(context).colorScheme.surfaceContainerLow,
+            leading: const Icon(Icons.directions_transit),
+            title: Text(_service(steps[i + 1])),
+            subtitle: Text(description(i + 1)),
+          )
+        else if (i > 0 &&
+            _rideLeg(steps[i - 1]) &&
+            place(steps[i - 1], false) == place(leg, true))
+          ListTile(
+            tileColor: Theme.of(context).colorScheme.surfaceContainerLow,
+            leading: const Icon(Icons.directions_transit),
+            title: Text('${_service(steps[i - 1])} · ${place(leg, true)}'),
+            subtitle: Text(liftRoute ? '無障礙動線' : '一般動線'),
+          ),
+      ] else ...[
+        heading(
+          transfer(i) ? changeName(i) : title(i),
+          duration == null ? null : '約 $duration 分鐘',
+        ),
+        minor('${time(leg)} → ${time(leg, true)} · ${description(i)}'),
+      ],
       if (exits.isNotEmpty) ...[
         SegmentedButton<bool>(
           showSelectedIcon: false,
@@ -628,10 +674,23 @@ class _RouteGuideState extends State<_RouteGuide> {
             focus: leg,
             inline: i != null,
           ),
+        if (leg?['footPath']?['steps'] case final List hints
+            when hints.isNotEmpty)
+          Positioned(
+            top: 14,
+            left: 14,
+            right: 14,
+            child: _WalkPrompt(
+              hints,
+              liftRoute: liftRoute,
+              onTap: () => setState(() => fraction = .8),
+            ),
+          ),
         if (i != null)
           Positioned(
             right: 12,
-            top: 6,
+            top: leg?['footPath'] == null ? 6 : null,
+            bottom: leg?['footPath'] == null ? null : 30,
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: Theme.of(context).colorScheme.surface,
@@ -740,7 +799,7 @@ class _RouteGuideState extends State<_RouteGuide> {
         : diagram(i)
         ? 336.0
         : steps[i]['mode'] == 'WALK'
-        ? 258.0
+        ? 200.0
         : 410.0;
     return Scaffold(
       backgroundColor: c.surface,
@@ -810,7 +869,11 @@ class _RouteGuideState extends State<_RouteGuide> {
                 16,
                 10,
                 16,
-                i == null && !example ? 6 : 10,
+                example
+                    ? 10
+                    : i == null
+                    ? 16
+                    : 24,
               ),
               child: SizedBox(
                 height: 50,
@@ -867,4 +930,39 @@ class _RouteGuideState extends State<_RouteGuide> {
       ),
     );
   }
+}
+
+class _WalkPrompt extends StatelessWidget {
+  const _WalkPrompt(this.hints, {this.liftRoute = false, this.onTap});
+  final List hints;
+  final bool liftRoute;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Material(
+    elevation: 4,
+    color: Theme.of(context).colorScheme.primary,
+    borderRadius: BorderRadius.circular(20),
+    child: ListTile(
+      minTileHeight: 82,
+      leading: Icon(
+        liftRoute ? Icons.elevator_outlined : Icons.navigation_outlined,
+        color: Theme.of(context).colorScheme.onPrimary,
+      ),
+      title: Text(
+        hints.first.toString(),
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onPrimary,
+          fontSize: 18,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      subtitle: hints.length > 1
+          ? Text(
+              hints[1].toString(),
+              style: TextStyle(color: Theme.of(context).colorScheme.onPrimary),
+            )
+          : null,
+      onTap: onTap,
+    ),
+  );
 }

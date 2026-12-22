@@ -72,18 +72,26 @@ class _OfflinePainter extends CustomPainter {
     final xs = pts.map((p) => geo(p).dx).toList()..sort(),
         ys = pts.map((p) => geo(p).dy).toList()..sort();
     final rect = Rect.fromLTRB(xs.first, ys.first, xs.last, ys.last);
+    final guided =
+        legs.length == 1 &&
+        legs.first['mode'] == 'WALK' &&
+        legs.first['footPath'] != null;
     final x =
-        (size.width - 86).clamp(1.0, double.infinity) /
+        (size.width - (guided ? 186 : 86)).clamp(1.0, double.infinity) /
         rect.width.clamp(.00001, double.infinity);
     final y =
-        (size.height - 144).clamp(1.0, double.infinity) /
+        (size.height - (guided ? 264 : 144)).clamp(1.0, double.infinity) /
         rect.height.clamp(.00001, double.infinity);
     Offset pos(Json p) =>
-        size.center(Offset.zero) + (geo(p) - rect.center) * (x < y ? x : y);
+        size.center(Offset(0, guided ? 32 : 0)) +
+        (geo(p) - rect.center) * (x < y ? x : y);
     final used = <Rect>[];
     void mark(Json p, String label) {
       final at = pos(p);
-      if (showGrid) {
+      if (guided && identical(p, pts.first)) {
+        canvas.drawCircle(at, 14, brush..color = colors.surface);
+        canvas.drawCircle(at, 10, brush..color = colors.secondary);
+      } else if (showGrid) {
         final tip = at.translate(0, -11);
         final pin = Path()
           ..moveTo(at.dx, at.dy)
@@ -91,7 +99,7 @@ class _OfflinePainter extends CustomPainter {
           ..lineTo(at.dx + 9, at.dy - 12)
           ..close();
         brush
-          ..color = colors.onSurface
+          ..color = guided ? colors.primary : colors.onSurface
           ..style = PaintingStyle.fill;
         canvas.drawPath(pin, brush);
         canvas.drawCircle(tip, 10, brush);
@@ -146,7 +154,7 @@ class _OfflinePainter extends CustomPainter {
     for (final l in legs) {
       final path = _path(l).where(_located).map(pos).toList();
       brush
-        ..color = l['mode'] == 'WALK' ? colors.primary : _lineInk(l)
+        ..color = l['mode'] == 'WALK' ? colors.secondary : _lineInk(l)
         ..strokeWidth = l['mode'] == 'WALK' ? 4 : 5
         ..strokeCap = StrokeCap.round;
       if (l['mode'] == 'WALK') {
@@ -160,12 +168,12 @@ class _OfflinePainter extends CustomPainter {
       }
       for (int i = 1; i < path.length; i++) {
         final a = path[i - 1], b = path[i];
-        if (l['mode'] == 'WALK' && l['footPath'] == null) {
+        if (l['mode'] == 'WALK') {
           final d = (a - b).distance;
-          for (double j = 0; j < d; j += 12) {
+          for (double j = 0; j < d; j += 11) {
             canvas.drawLine(
               Offset.lerp(a, b, j / d)!,
-              Offset.lerp(a, b, ((j + 5) / d).clamp(0, 1))!,
+              Offset.lerp(a, b, ((j + 2) / d).clamp(0, 1))!,
               brush,
             );
           }

@@ -388,6 +388,11 @@ class CommuteTools extends StatefulWidget {
   State<CommuteTools> createState() => _CommuteToolsState();
 }
 
+String _fareText(int value) => value.toString().replaceAllMapped(
+  RegExp(r'([0-9])(?=([0-9]{3})+$)'),
+  (match) => '${match[1]},',
+);
+
 class _CommuteToolsState extends State<CommuteTools>
     with WidgetsBindingObserver {
   bool monthly = false;
@@ -684,8 +689,9 @@ class _CommuteToolsState extends State<CommuteTools>
       bottomNavigationBar: widget.section == CommuteSection.pass
           ? SafeArea(
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 26),
                 child: FilledButton(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
                   onPressed: (monthly ? paidValid : estimateValid)
                       ? () => Navigator.maybePop(context)
                       : null,
@@ -696,7 +702,9 @@ class _CommuteToolsState extends State<CommuteTools>
           : null,
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: widget.section == CommuteSection.pass
+              ? const EdgeInsets.fromLTRB(14, 10, 14, 16)
+              : const EdgeInsets.all(16),
           children: [
             if (widget.section == null ||
                 widget.section == CommuteSection.time) ...[
@@ -751,16 +759,34 @@ class _CommuteToolsState extends State<CommuteTools>
             if (widget.section == CommuteSection.pass)
               if (monthly && paidValid) ...[
                 _PageHero(
-                  'NT\$ $paid / $price',
+                  'NT\$ ${_fareText(paid)} / ${_fareText(price)}',
                   paid >= price
                       ? '已回本 · 已省 NT\$ ${paid - price}'
                       : '已達 ${(100 * paid / price).floor()}% · 距回本還差 ${price - paid} 元',
                   eyebrow: '本月累計搭乘票價',
+                  emphasize: true,
                 ),
-                LinearProgressIndicator(value: (paid / price).clamp(0.0, 1.0)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 14,
+                    horizontal: 12,
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      minHeight: 10,
+                      value: (paid / price).clamp(0.0, 1.0),
+                    ),
+                  ),
+                ),
+                _Metrics([
+                  ('本月累計', '\$$paid'),
+                  ('月票', '\$$price'),
+                  (paid >= price ? '已省' : '距回本', '\$${(paid - price).abs()}'),
+                ]),
               ] else if (!monthly && estimateValid) ...[
                 _PageHero(
-                  'NT\$ ${savings.abs()}',
+                  'NT\$ ${_fareText(savings.abs())}',
                   daily == 0
                       ? '請填每日車資'
                       : '往返 ${(price / daily).ceil()} 天回本 · 每月往返 $days 天',
