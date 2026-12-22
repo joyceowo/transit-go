@@ -39,6 +39,7 @@
         "nightMinutes":[2,5,8,11],
         "passPaid":1380,
         "scheduledOffsets":[4,3,6,7,6,4,10,5],
+        "plannerForm":{"origin":"台北車站","latestDepartureMinutes":1418},
         "home":{"district":"汐止區","unread":true,"reserve":0,"destinationDetail":"松仁路 · 市政府站旁","busEtaSeconds":180,"trainDirection":"南下","delayMinutes":0,"lineCode":"BL","platform":"月台 1","headwayMinutes":4,"exitLabel":"3 號出口"},
         "comparison":{
           "74":[["08:18","區間車","樹林","TPASS 適用",3],["08:24","自強 115","潮州","需訂位",0],["08:31","區間快","新竹","TPASS 適用",0],["08:36","區間車","苗栗","TPASS 適用",0],["08:45","普悠瑪","臺東","需訂位",6],["08:52","區間車","樹林","TPASS 適用",0],["09:06","區間車","樹林","TPASS 適用",0],["09:12","自強 127","潮州","需訂位",0],["09:19","區間快","新竹","TPASS 適用",0],["09:24","區間車","苗栗","TPASS 適用",0],["09:33","普悠瑪","臺東","需訂位",0],["09:40","區間車","樹林","TPASS 適用",0]],

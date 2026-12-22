@@ -2,6 +2,7 @@
 final captureRoot = GlobalKey();
 final output = Directory('${Directory.systemTemp.path}/v11');
 final fixture = replayCatalog['scenarios']['S07']['v11'] as Json;
+final plannerFixture = fixture['plannerForm'] as Json;
 final homeFixture = fixture['home'] as Json;
 final comparison = fixture['comparison'] as Json;
 final epoch = DateTime.parse(fixture['clock']);
@@ -722,6 +723,12 @@ Future<void> app(int n, {int? flow}) async {
       child: GreenWay(
         key: UniqueKey(),
         prefs: pref,
+        latestDepartureFromLocation: n == 2 && capturing
+            ? TimeOfDay(
+                hour: (plannerFixture['latestDepartureMinutes'] as int) ~/ 60,
+                minute: (plannerFixture['latestDepartureMinutes'] as int) % 60,
+              )
+            : null,
         query: n == 96 ? api : query,
         previewFirst: n == 88,
         locate: () async =>
@@ -818,10 +825,13 @@ Future<void> show(int n) async {
     await tab(0);
     final b = board;
     if (k == 2) {
+      if (capturing) {
+        b.origin = {...b.origin, 'label': plannerFixture['origin']};
+      }
       b.setState(
         () => owner.recentPlaces.addAll([
           (
-            _BoardState.hubs[0],
+            b.origin,
             _BoardState.hubs[1],
             _wallNow().subtract(const Duration(days: 1)),
             _journeyModes.first,

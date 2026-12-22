@@ -230,7 +230,10 @@ class GreenWay extends StatefulWidget {
     this.locate = locateOnce,
     this.search = searchAddress,
     this.reverse = reverseAddress,
+    this.latestDepartureFromLocation,
   });
+  // Optional last departure from the user's location, not a train's station time.
+  final TimeOfDay? latestDepartureFromLocation;
   final Future<Json> Function() locate;
   final Future<String?> Function(double, double) reverse;
   final Future<List<Json>> Function(String) search;
@@ -746,6 +749,7 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
   }
 
   bool get relayFront => tab == 4 && !dark && _hasRelayRoute(shortcuts);
+  bool get plannerFront => tab == 0 && !plannerResults;
   @override
   Widget build(BuildContext context) {
     final homePoint = shortcuts[relayReturningHome ? '公司' : '住家'];
@@ -993,18 +997,31 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
     );
   }
 
-  Widget navigation(BuildContext context) => ColoredBox(
-    color: (dark ? _darkTheme : _lightTheme).colorScheme.surface,
+  Widget navigation(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: (dark ? _darkTheme : _lightTheme).colorScheme.surface,
+      border: plannerFront
+          ? Border(
+              top: BorderSide(
+                color: (dark ? _darkTheme : _lightTheme)
+                    .colorScheme
+                    .outlineVariant,
+              ),
+            )
+          : null,
+    ),
     child: Padding(
       padding: EdgeInsets.only(
-        left: tab == 1 || relayFront ? 4 : 0,
-        right: tab == 1 || relayFront ? 4 : 0,
+        left: tab == 1 || relayFront || plannerFront ? 4 : 0,
+        right: tab == 1 || relayFront || plannerFront ? 4 : 0,
         bottom: tab == 2 || tab == 0 || tab == 1 || relayFront
-            ? (24.0 - MediaQuery.paddingOf(context).bottom).clamp(0.0, 20.0)
+            ? ((24.0 - MediaQuery.paddingOf(context).bottom).clamp(0.0, 20.0) -
+                      (plannerFront ? 1.0 : 0.0))
+                  .clamp(0.0, 20.0)
             : 0,
       ),
       child: _RelayNavigation(
-        front: relayFront,
+        front: relayFront || plannerFront,
         relay: true,
         child: NavigationBar(
           selectedIndex: (tab + 1) % 5,
@@ -1029,6 +1046,118 @@ class _GreenWayState extends State<GreenWay> with RestorationMixin {
       ),
     ),
   );
+}
+
+// Planner glyphs follow the 24-unit viewBox in the V11 artwork.
+enum _PlannerGlyph { home, office, moon, ticket, chevron, search, clock }
+
+class _PlannerIcon extends CustomPainter {
+  const _PlannerIcon(this.glyph, this.color);
+  final _PlannerGlyph glyph;
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    final pen = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth =
+          glyph == _PlannerGlyph.office || glyph == _PlannerGlyph.home
+          ? 2.2
+          : 1.9
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final path = Path();
+    switch (glyph) {
+      case _PlannerGlyph.home:
+        path
+          ..moveTo(4, 11)
+          ..lineTo(12, 4)
+          ..lineTo(20, 11)
+          ..moveTo(6, 9.5)
+          ..lineTo(6, 20)
+          ..lineTo(18, 20)
+          ..lineTo(18, 9.5)
+          ..moveTo(10, 20)
+          ..lineTo(10, 14.5)
+          ..lineTo(14, 14.5)
+          ..lineTo(14, 20);
+      case _PlannerGlyph.office:
+        path.addRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(5, 3.5, 14, 17),
+            const Radius.circular(1.5),
+          ),
+        );
+        for (final y in [8.0, 12.0]) {
+          path
+            ..moveTo(9, y)
+            ..lineTo(10.5, y)
+            ..moveTo(13.5, y)
+            ..lineTo(15, y);
+        }
+        path
+          ..moveTo(10.5, 20.5)
+          ..lineTo(10.5, 16)
+          ..lineTo(13.5, 16)
+          ..lineTo(13.5, 20.5);
+      case _PlannerGlyph.moon:
+        path
+          ..moveTo(19.5, 14.5)
+          ..arcToPoint(const Offset(9.5, 4.5), radius: const Radius.circular(8))
+          ..arcToPoint(
+            const Offset(19.5, 14.5),
+            radius: const Radius.circular(8),
+            largeArc: true,
+            clockwise: false,
+          )
+          ..close();
+      case _PlannerGlyph.ticket:
+        const r = Radius.circular(2);
+        path
+          ..moveTo(3.5, 8)
+          ..arcToPoint(const Offset(5.5, 6), radius: r)
+          ..lineTo(18.5, 6)
+          ..arcToPoint(const Offset(20.5, 8), radius: r)
+          ..lineTo(20.5, 10)
+          ..arcToPoint(const Offset(20.5, 14), radius: r, clockwise: false)
+          ..lineTo(20.5, 16)
+          ..arcToPoint(const Offset(18.5, 18), radius: r)
+          ..lineTo(5.5, 18)
+          ..arcToPoint(const Offset(3.5, 16), radius: r)
+          ..lineTo(3.5, 14)
+          ..arcToPoint(const Offset(3.5, 10), radius: r, clockwise: false)
+          ..close();
+        for (double y = 6.5; y < 17; y += 4.6) {
+          path
+            ..moveTo(14, y)
+            ..lineTo(14, y + 2);
+        }
+      case _PlannerGlyph.chevron:
+        path
+          ..moveTo(9.5, 5.5)
+          ..lineTo(16, 12)
+          ..lineTo(9.5, 18.5);
+      case _PlannerGlyph.search:
+        canvas.drawCircle(const Offset(11, 11), 6.5, pen);
+        path
+          ..moveTo(16, 16)
+          ..lineTo(20.5, 20.5);
+      case _PlannerGlyph.clock:
+        canvas.drawCircle(const Offset(12, 12), 8.5, pen);
+        path
+          ..moveTo(12, 7.5)
+          ..lineTo(12, 12)
+          ..lineTo(15, 14);
+    }
+    canvas.drawPath(path, pen);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PlannerIcon old) =>
+      old.glyph != glyph || old.color != color;
 }
 
 class _Board extends StatefulWidget {
@@ -1199,7 +1328,16 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       message: title,
       child: InkWell(
         child: Container(
-          constraints: const BoxConstraints(minHeight: 53.5),
+          constraints: const BoxConstraints(minHeight: 54),
+          foregroundDecoration: start
+              ? null
+              : BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                  ),
+                ),
           padding: const EdgeInsets.fromLTRB(16, 8, 60, 8),
           child: Row(
             children: [
@@ -1218,7 +1356,8 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0,
                     fontSize: 18,
                   ),
                 ),
@@ -2538,7 +2677,14 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     titleSpacing: 18,
     title: const Padding(
       padding: EdgeInsets.only(top: 22),
-      child: Text('路線規劃'),
+      child: Text(
+        '路線規劃',
+        style: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.54,
+        ),
+      ),
     ),
     actionsPadding: const EdgeInsets.only(top: 22, right: 2),
     actions: [
@@ -2560,13 +2706,35 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
     final accentSurface = c.brightness == Brightness.light
         ? const Color(0xffd9f0f0)
         : c.primary.withAlpha(26);
-    Widget panel(Widget child) => Material(
-      color: c.surface,
-      clipBehavior: Clip.antiAlias,
-      elevation: 1,
-      shadowColor: Colors.black26,
-      borderRadius: BorderRadius.circular(20),
-      child: child,
+    final light = c.brightness == Brightness.light;
+    final strong = light ? const Color(0xff00585f) : c.primary;
+    final outline = light ? const Color(0xff7c9296) : c.outline;
+    final latest = owner.widget.latestDepartureFromLocation;
+    Widget panel(Widget child, {bool form = false}) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: form ? 0 : 2),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            if (light)
+              const BoxShadow(
+                color: Color(0x08103d42),
+                offset: Offset(0, 2),
+                blurRadius: 5,
+              ),
+            BoxShadow(
+              color: light ? const Color(0x0c103d42) : c.outlineVariant,
+              spreadRadius: 1,
+            ),
+          ],
+        ),
+        child: Material(
+          color: c.surface,
+          clipBehavior: Clip.antiAlias,
+          borderRadius: BorderRadius.circular(20),
+          child: child,
+        ),
+      ),
     );
     Widget heading(String title, {Widget? action}) => Padding(
       padding: const EdgeInsets.only(top: 7, left: 6),
@@ -2579,7 +2747,8 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                 title,
                 style: TextStyle(
                   color: c.onSurfaceVariant,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.84,
                   fontSize: 14,
                 ),
               ),
@@ -2590,74 +2759,122 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
       ),
     );
     Widget tile(
-      IconData icon,
+      _PlannerGlyph glyph,
       String title,
       String description,
       VoidCallback tap, {
       bool recent = false,
       bool pinned = false,
-    }) => ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-      horizontalTitleGap: 12,
-      minTileHeight: 67.5,
-      leading: recent
-          ? CircleAvatar(
-              radius: 18,
-              backgroundColor: accentSurface,
-              child: Icon(icon, size: 19, color: c.primary),
-            )
-          : Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: accentSurface,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, color: c.primary, size: 21),
-            ),
-      title: Text(
-        title,
-        style: const TextStyle(
-          fontWeight: FontWeight.w800,
-          fontSize: 16,
-          height: 1.3,
-        ),
-      ),
-      subtitle: Text(
-        description,
-        style: TextStyle(fontSize: 13, color: c.onSurfaceVariant),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (pinned && MediaQuery.textScalerOf(context).scale(12) < 16)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: c.primary.withAlpha(26),
-                borderRadius: BorderRadius.circular(16),
-              ),
+      bool divider = false,
+    }) => Stack(
+      children: [
+        InkWell(
+          onTap: tap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 68),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: Row(
                 children: [
-                  Icon(Icons.device_hub, size: 14, color: c.primary),
-                  Text(
-                    ' 接力',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: c.primary,
-                      fontWeight: FontWeight.w800,
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: accentSurface,
+                      borderRadius: BorderRadius.circular(recent ? 18 : 10),
+                    ),
+                    child: Center(
+                      child: CustomPaint(
+                        size: const Size.square(20),
+                        painter: _PlannerIcon(glyph, strong),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 16,
+                            height: 1.3,
+                            letterSpacing: 0,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          description,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.4,
+                            letterSpacing: pinned ? 0.2 : 0,
+                            wordSpacing: recent ? 3 : 2,
+                            color: c.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                      ],
+                    ),
+                  ),
+                  if (pinned &&
+                      MediaQuery.textScalerOf(context).scale(12) < 16) ...[
+                    const SizedBox(width: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      constraints: const BoxConstraints(minHeight: 24),
+                      decoration: BoxDecoration(
+                        color: accentSurface,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          CustomPaint(
+                            size: const Size.square(13),
+                            painter: _NavPainter(_NavSymbol.relay, strong),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '接力',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: strong,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 12),
+                  CustomPaint(
+                    size: const Size.square(18),
+                    painter: _PlannerIcon(
+                      _PlannerGlyph.chevron,
+                      light ? const Color(0xff587075) : c.onSurfaceVariant,
                     ),
                   ),
                 ],
               ),
             ),
-          const SizedBox(width: 6),
-          Icon(Icons.chevron_right, size: 19, color: c.onSurfaceVariant),
-        ],
-      ),
-      onTap: tap,
+          ),
+        ),
+        if (divider)
+          Positioned(
+            top: 0,
+            left: 64,
+            right: 16,
+            child: Divider(height: 1, thickness: 1, color: c.outlineVariant),
+          ),
+      ],
     );
-    Widget history((Json, Json, DateTime, String) pair) {
+    Widget history(
+      (Json, Json, DateTime, String) pair, {
+      required bool divider,
+    }) {
       final date = pair.$3;
       final days = DateUtils.dateOnly(
         wall,
@@ -2671,7 +2888,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
           : '${date.month}/${date.day}';
       final pinned = owner.pins.containsKey(pairKey(pair.$1, pair.$2));
       return tile(
-        Icons.schedule,
+        _PlannerGlyph.clock,
         "${pair.$1['label']} → ${pair.$2['label']}",
         pinned
             ? '$day · 已釘選為接力'
@@ -2682,6 +2899,7 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
           searchRoutes();
         },
         recent: true,
+        divider: divider,
         pinned: pinned,
       );
     }
@@ -2694,8 +2912,16 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
             left: 0,
             right: 0,
             height: 57,
-            child: ColoredBox(
-              color: Theme.of(context).appBarTheme.backgroundColor ?? teal,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: light
+                      ? const [Color(0xff005960), Color(0xff008489)]
+                      : const [Color(0xff0b2428), Color(0xff105055)],
+                ),
+              ),
             ),
           ),
           Padding(
@@ -2704,17 +2930,14 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 panel(
+                  form: true,
                   Column(
                     children: [
                       Stack(
                         alignment: Alignment.centerRight,
                         children: [
                           Column(
-                            children: [
-                              pointPicker(true),
-                              const Divider(height: 1),
-                              pointPicker(false),
-                            ],
+                            children: [pointPicker(true), pointPicker(false)],
                           ),
                           Padding(
                             padding: const EdgeInsets.only(right: 10),
@@ -2722,10 +2945,14 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                               tooltip: '交換起訖點',
                               style: IconButton.styleFrom(
                                 backgroundColor: c.surface,
-                                foregroundColor: c.primary,
+                                foregroundColor: strong,
                                 minimumSize: const Size.square(44),
+                                side: BorderSide(color: outline, width: 1.5),
                               ),
-                              icon: const Icon(Icons.swap_vert, size: 24),
+                              icon: CustomPaint(
+                                size: const Size.square(20),
+                                painter: _NavPainter(_NavSymbol.plan, strong),
+                              ),
                               onPressed: () {
                                 final previous = origin;
                                 origin = destination;
@@ -2744,10 +2971,17 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                               child: TextButton(
                                 style: TextButton.styleFrom(
                                   minimumSize: const Size(0, 45),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    8,
+                                    0,
+                                    8,
+                                    2,
+                                  ),
+                                  foregroundColor: strong,
                                   tapTargetSize:
                                       MaterialTapTargetSize.shrinkWrap,
                                   textStyle: const TextStyle(
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w700,
                                     fontSize: 14,
                                   ),
                                 ),
@@ -2766,10 +3000,17 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                                 child: TextButton(
                                   style: TextButton.styleFrom(
                                     minimumSize: const Size(0, 45),
+                                    padding: const EdgeInsets.fromLTRB(
+                                      8,
+                                      0,
+                                      8,
+                                      2,
+                                    ),
+                                    foregroundColor: strong,
                                     tapTargetSize:
                                         MaterialTapTargetSize.shrinkWrap,
                                     textStyle: const TextStyle(
-                                      fontWeight: FontWeight.w800,
+                                      fontWeight: FontWeight.w700,
                                       fontSize: 14,
                                     ),
                                   ),
@@ -2785,17 +3026,22 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 14, 4, 12),
+                  padding: const EdgeInsets.fromLTRB(4, 14, 4, 14),
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 50),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
                       textStyle: const TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0,
                       ),
                     ),
                     onPressed: searchRoutes,
-                    icon: const Icon(Icons.search, size: 19),
+                    icon: CustomPaint(
+                      size: const Size.square(20),
+                      painter: _PlannerIcon(_PlannerGlyph.search, c.onPrimary),
+                    ),
                     label: const Text('搜尋路線'),
                   ),
                 ),
@@ -2804,13 +3050,19 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   child: ChipTheme(
                     data: ChipTheme.of(context).copyWith(
                       shape: const StadiumBorder(),
-                      side: BorderSide(color: c.outline),
+                      side: BorderSide(color: outline),
                       labelStyle: TextStyle(
                         color: c.onSurfaceVariant,
                         fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                        height: 20 / 13,
+                        letterSpacing: 0,
+                        fontWeight: FontWeight.w500,
                       ),
-                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 5),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 7,
+                      ),
                       backgroundColor: c.surface,
                     ),
                     child: Wrap(
@@ -2821,11 +3073,16 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                           ActionChip(
                             materialTapTargetSize:
                                 MaterialTapTargetSize.shrinkWrap,
-                            avatar: Icon(
-                              name == '住家'
-                                  ? Icons.home_outlined
-                                  : Icons.business_outlined,
-                              size: 16,
+                            avatar: Center(
+                              child: CustomPaint(
+                                size: const Size.square(15),
+                                painter: _PlannerIcon(
+                                  name == '住家'
+                                      ? _PlannerGlyph.home
+                                      : _PlannerGlyph.office,
+                                  c.onSurfaceVariant,
+                                ),
+                              ),
                             ),
                             label: Text(
                               owner.shortcuts[name]?['label'] ??
@@ -2855,6 +3112,10 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                           materialTapTargetSize:
                               MaterialTapTargetSize.shrinkWrap,
 
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 7,
+                          ),
                           label: const Text('路網選站'),
                           onPressed: () => owner.selectTab(2),
                         ),
@@ -2869,7 +3130,12 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                     '最近搜尋',
                     action: TextButton(
                       style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 40),
+                        minimumSize: const Size(40, 40),
+                        padding: EdgeInsets.zero,
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       onPressed: () => setState(owner.recentPlaces.clear),
@@ -2879,11 +3145,8 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   panel(
                     Column(
                       children: [
-                        for (final (i, pair) in owner.recentPlaces.indexed) ...[
-                          if (i > 0)
-                            const Divider(height: 1, indent: 64, endIndent: 16),
-                          history(pair),
-                        ],
+                        for (final (i, pair) in owner.recentPlaces.indexed)
+                          history(pair, divider: i > 0),
                       ],
                     ),
                   ),
@@ -2893,9 +3156,11 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                   Column(
                     children: [
                       tile(
-                        Icons.dark_mode_outlined,
+                        _PlannerGlyph.moon,
                         '末班車查詢',
-                        '查看離線時刻表與末班車倒數',
+                        latest == null
+                            ? '查看離線時刻表與末班車倒數'
+                            : '從目前位置出發 · 最晚 ${_clockText(latest.hour * 60 + latest.minute)} 出門',
                         () => Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -2907,12 +3172,12 @@ class _BoardState extends State<_Board> with WidgetsBindingObserver {
                           ),
                         ),
                       ),
-                      const Divider(height: 1, indent: 64, endIndent: 16),
                       tile(
-                        Icons.confirmation_number_outlined,
+                        _PlannerGlyph.ticket,
                         '站間票價',
                         '捷運、臺鐵票價與首末班車',
                         () => _openOfficialTransit(context, owner),
+                        divider: true,
                       ),
                     ],
                   ),
